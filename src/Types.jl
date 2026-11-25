@@ -26,10 +26,10 @@
 #   shares       Float64          number of shares; a negative value is a short sale
 #   usdg         Float64          number of USDG tokens (one token is worth about USD 1)
 #   α            Float64          firm-specific growth rate of a ticker from the single-index model (1/yr)
-#   β            Float64          market sensitivity of a ticker from the single-index model (no unit)
+#   β            Float64          market sensitivity of a ticker from the single-index model (dimensionless)
 #   σ_ε          Float64          volatility of the part of a ticker's growth rate the market does not explain (1/yr)
 #   g̃_M          Float64          smoothed growth rate of the market, from SPY (1/yr)
-#   ξ            Float64          market-state signal, from SPY (no unit)
+#   ξ            Float64          market-state signal, from SPY (dimensionless)
 #
 # Julia notes for this file:
 #   struct Name ... end           defines a type whose fields cannot change after the object is built

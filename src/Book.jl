@@ -29,7 +29,9 @@
 #  19. margin_requirement     the equity the maintenance rule asks the account to hold
 #  20. margin_shortfall       how far the equity is below the requirement
 #  21. margin_sale_amount     the value of stock to sell to meet the rule again
-#  22. margin_call_orders     the orders of a margin call
+#  22. net_short_contracts    the short contracts in one option group that no long option covers
+#  23. net_short_calls        the short calls on one stock that no long call covers, over every expiration
+#  24. margin_call_orders     the orders of a margin call
 #
 # Names used in this file, with their units:
 #   book           Book           the fund's books (src/Types.jl)
@@ -58,6 +60,9 @@
 #   get(table, key, default)      the entry key of a Dict, or default when the Dict has no such entry
 #   table[key] = x                sets the entry key of a Dict; delete!(table, key) removes it
 #   sort(collect(keys(table)))    the keys of a Dict as a list, in alphabetical order
+#   x in list                     is true when x is an entry of list; !(x in list) is true when it is not
+#   Date[], Dict{Date,Int}()      an empty list of dates, and an empty lookup table from dates to whole numbers
+#   min(a, b, c)                  the smallest of a, b, and c
 #   Order[], String[]             an empty list that holds orders, and one that holds text
 #   push!(list, x)                adds x at the end of list; deleteat!(list, k) removes entry k
 #   zeros(n), fill(false, n)      a list of n zeros, and a list of n values false
@@ -1051,6 +1056,91 @@ function margin_sale_amount(stock_value::Float64, loan::Float64, maintenance::Fl
 end
 
 """
+    net_short_contracts(book::Book, underlying::String, kind::Symbol, expiration::Date) -> Int
+
+Count the short contracts in one option group, the options of one kind, underlying, and expiration, that no long option of the group covers.
+
+### Arguments
+
+- `book`: The fund's books.
+- `underlying`: The underlying ticker, such as `"AAPL"`.
+- `kind`: `:call` or `:put`.
+- `expiration`: The expiration of the group.
+
+### Returns
+
+- The short contracts of the group less its long contracts, or `0` when the long contracts cover every short contract.
+
+### Method
+
+A long option of the same kind, underlying, and expiration covers a short option, as in a vertical spread, whatever the two strikes are. Add the short contracts and the long contracts of the group, and keep the difference when it is positive. Only these net short contracts need the shares (a call) or the full strike as collateral (a put).
+
+### Course references
+
+Vertical spreads, covered calls, and cash-secured puts, from the options lectures.
+"""
+function net_short_contracts(book::Book, underlying::String, kind::Symbol, expiration::Date)::Int
+
+    # Add the short and the long contracts of the group -
+    short = 0;
+    long = 0;
+    for k ∈ 1:length(book.options)
+        p = book.options[k];
+        if p.underlying == underlying && p.kind == kind && p.expiration == expiration
+            if p.contracts < 0
+                short = short - p.contracts;
+            else
+                long = long + p.contracts;
+            end
+        end
+    end
+
+    # The long contracts cover as many short contracts -
+    return max(short - long, 0);
+end
+
+"""
+    net_short_calls(book::Book, ticker::String) -> Int
+
+Count the short calls on one stock that no long call covers, over every expiration.
+
+### Arguments
+
+- `book`: The fund's books.
+- `ticker`: The stock.
+
+### Returns
+
+- The net short call contracts on the stock. Each one needs 100 shares of the stock to stay covered.
+
+### Method
+
+List the expirations of the calls on the stock, each once, and add `net_short_contracts` of each expiration.
+
+### Course references
+
+Covered calls and vertical spreads, from the options lectures.
+"""
+function net_short_calls(book::Book, ticker::String)::Int
+
+    # The expirations of the calls on the stock, each once -
+    expirations = Date[];
+    for k ∈ 1:length(book.options)
+        p = book.options[k];
+        if p.underlying == ticker && p.kind == :call && !(p.expiration in expirations)
+            push!(expirations, p.expiration);
+        end
+    end
+
+    # Add the net short calls of each expiration -
+    total = 0;
+    for e ∈ 1:length(expirations)
+        total = total + net_short_contracts(book, ticker, :call, expirations[e]);
+    end
+    return total;
+end
+
+"""
     margin_call_orders(book::Book, view::MarketView, settings::NamedTuple) -> Vector{Order}
 
 Build the orders of a margin call: just enough stock sales and short covers to meet the maintenance rule again.
@@ -1068,9 +1158,9 @@ Build the orders of a margin call: just enough stock sales and short covers to m
 ### Method
 
 1. When `margin_shortfall` is 0, return no orders.
-2. The gross stock value is `long + short`. USDG counts at its full value in the requirement, so the equity that backs the stock is the equity less the USDG value. Size the cut in the gross stock value with `margin_sale_amount(gross, gross − backing, maintenance)`, and never cut more than the gross stock value.
+2. The gross stock value is `long + short`. USDG counts at its full value in the requirement, so the equity that backs the stock is the equity less the USDG value. Size the cut in the gross stock value with `margin_sale_amount(gross, gross − backing, maintenance)`, and never cut more than the gross stock value. A cut of USD 0.01 or less places no orders.
 3. Cut every stock position by the same fraction, `cut / gross`, so each position's part of the cut is in proportion to its value. Sell part of each long position, and buy back part of each short position.
-4. Each short call needs 100 shares to stay covered. When a sale would leave fewer shares than that, first buy back enough of the short calls on that stock that the remaining shares cover the rest.
+4. Each net short call (`net_short_calls`) needs 100 shares to stay covered. A short call that a long call of the same expiration covers, as in a call spread, needs no shares. When a sale would leave fewer shares than the net short calls need, first buy back enough of the net short calls on that stock that the remaining shares cover the rest. A buy-back takes contracts only from the expirations that have net short calls, so every spread stays whole.
 
 The sale is sized without the half-spreads, so with trading costs a small shortfall can remain, and the next day's check clears it.
 
@@ -1102,6 +1192,12 @@ function margin_call_orders(book::Book, view::MarketView, settings::NamedTuple):
         cut = gross;
     end
 
+    # A cut of one cent or less places no orders. Rounding can leave a shortfall of a fraction of a cent, and the
+    # orders of such a cut would trade almost no shares -
+    if cut <= 0.01
+        return orders;
+    end
+
     # Every position shrinks by the same fraction, so each position's part of the cut is in proportion to its value -
     fraction = cut / gross;
 
@@ -1118,26 +1214,25 @@ function margin_call_orders(book::Book, view::MarketView, settings::NamedTuple):
             continue;
         end
 
-        # Count the short calls on this stock. Each one needs 100 shares to stay covered -
-        short_calls = 0;
-        for k ∈ 1:length(book.options)
-            p = book.options[k];
-            if p.underlying == ticker && p.kind == :call && p.contracts < 0
-                short_calls = short_calls - p.contracts;
-            end
-        end
+        # Count the net short calls on this stock. Each one needs 100 shares to stay covered -
+        short_calls = net_short_calls(book, ticker);
 
-        # The shares left after the sale cover floor(shares_left / 100) calls. Buy back the other short calls
-        # first, position by position -
+        # The shares left after the sale cover floor(shares_left / 100) calls. Buy back the other net short calls
+        # first, position by position, and only from the expirations that have net short calls -
         shares_left = shares - quantity;
         calls_to_buy = short_calls - floor(Int, shares_left / 100.0);
+        bought = Dict{Date,Int}();
         for k ∈ 1:length(book.options)
             p = book.options[k];
             if calls_to_buy > 0 && p.underlying == ticker && p.kind == :call && p.contracts < 0
-                contracts = min(calls_to_buy, -p.contracts);
-                leg = Leg(ticker, :call, p.strike, p.expiration, :buy, 1);
-                push!(orders, Order(:option, ticker, :buy, Float64(contracts), [leg], "", "margin call: buy back covered call"));
-                calls_to_buy = calls_to_buy - contracts;
+                uncovered = net_short_contracts(book, ticker, :call, p.expiration) - get(bought, p.expiration, 0);
+                contracts = min(calls_to_buy, -p.contracts, uncovered);
+                if contracts > 0
+                    leg = Leg(ticker, :call, p.strike, p.expiration, :buy, 1);
+                    push!(orders, Order(:option, ticker, :buy, Float64(contracts), [leg], "", "margin call: buy back covered call"));
+                    calls_to_buy = calls_to_buy - contracts;
+                    bought[p.expiration] = get(bought, p.expiration, 0) + contracts;
+                end
             end
         end
 

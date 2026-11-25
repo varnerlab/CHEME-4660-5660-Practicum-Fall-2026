@@ -18,9 +18,10 @@
 #   9. wheel_next                 the next stage of the wheel
 #
 # Names used in this file, with their units:
-#   β, σ_ε      Vector{Float64}  market sensitivity and residual risk of each stock (1/sqrt(yr))
-#   σ_m         Float64          risk of the market (1/sqrt(yr))
-#   γ           Vector{Float64}  expected growth rate of each stock (1/yr)
+#   β           Vector{Float64}  market sensitivity of each stock (dimensionless)
+#   σ_ε         Vector{Float64}  residual risk of each stock (1/yr)
+#   σ_m         Float64          risk of the market (1/yr)
+#   γ           Vector{Float64}  score of each stock, between -1 and 1 (dimensionless)
 #   w           Vector{Float64}  weight of each stock; the weights are not negative and add to 1
 #   shares      Float64          shares of the stock the fund holds
 #   price       Float64          price of the stock (USD per share)
@@ -61,7 +62,7 @@
 """
     minimum_variance_weights(β::Vector{Float64}, σ_ε::Vector{Float64}, σ_m::Float64) -> Vector{Float64}
 
-Find the weights of the minimum variance basket of stocks under the single index model. The model
+Find the weights of the minimum variance basket of stocks under the single-index model. The model
 gives the covariance matrix `Σ = σ_m² β βᵀ + diag(σ_ε²)`, and the weights that minimize the variance of
 the basket when they add to 1 are `w = Σ⁻¹ 1 / (1ᵀ Σ⁻¹ 1)`. The fund holds no short stocks in this sleeve,
 so each negative weight is set to `0.0`, and the remaining weights are divided by their sum once.
@@ -69,8 +70,8 @@ so each negative weight is set to `0.0`, and the remaining weights are divided b
 ### Arguments
 
 - `β`: The market sensitivity of each stock.
-- `σ_ε`: The residual risk of each stock, one entry per stock.
-- `σ_m`: The risk of the market.
+- `σ_ε`: The residual risk of each stock (1/yr), one entry per stock.
+- `σ_m`: The risk of the market (1/yr).
 
 ### Returns
 
@@ -85,7 +86,7 @@ and the residual part `σ_ε[i]²` added on the diagonal. The backslash solves `
 
 ### Course references
 
-- Course topic: the single index model and the covariance matrix it implies.
+- Course topic: the single-index model and the covariance matrix it implies.
 - Course topic: the minimum variance portfolio.
 """
 function minimum_variance_weights(β::Vector{Float64}, σ_ε::Vector{Float64}, σ_m::Float64)::Vector{Float64}
@@ -162,21 +163,21 @@ end
     utility_weights(γ::Vector{Float64}) -> Vector{Float64}
 
 Find the weights of the utility basket. An investor with Cobb–Douglas utility puts the share
-`wᵢ = max(γᵢ, 0) / Σⱼ max(γⱼ, 0)` of the wealth in stock `i`, where `γᵢ` is the expected growth rate
-of the stock. A stock with a growth rate that is not positive gets the weight `0.0`.
+`wᵢ = max(γᵢ, 0) / Σⱼ max(γⱼ, 0)` of the wealth in stock `i`, where `γᵢ` is the score of the stock, a
+number between -1 and 1. A stock with a score that is not positive gets the weight `0.0`.
 
 ### Arguments
 
-- `γ`: The expected growth rate of each stock (1/yr).
+- `γ`: The score of each stock, between `-1` and `1` (dimensionless).
 
 ### Returns
 
 - `w`: The weight of each stock, in the order of `γ`. The weights are not negative and add to `1.0`.
-  When no growth rate is positive, every weight is `0.0`, and the sleeve holds cash.
+  When no score is positive, every weight is `0.0`, and the sleeve holds cash.
 
 ### Method
 
-The supplied code replaces each negative growth rate with `0.0`, adds up the results, and divides
+The supplied code replaces each negative score with `0.0`, adds up the results, and divides
 each result by that sum.
 
 ### Course references
@@ -185,7 +186,7 @@ each result by that sum.
 """
 function utility_weights(γ::Vector{Float64})::Vector{Float64}
 
-    # Keep the positive part of each growth rate -
+    # Keep the positive part of each score -
     n = length(γ);
     positive = zeros(n);
     for i ∈ 1:n
@@ -476,7 +477,7 @@ Each sum is `δ` times the old sum, plus the new day's term: `1` for `Sw`, `g_m`
 
 ### Course references
 
-- Course topic: exponentially weighted least squares and adaptive estimates of the single index model.
+- Course topic: exponentially weighted least squares and adaptive estimates of the single-index model.
 """
 function ewls_update(state::Vector{Float64}, g_i::Float64, g_m::Float64, δ::Float64)::Vector{Float64}
 

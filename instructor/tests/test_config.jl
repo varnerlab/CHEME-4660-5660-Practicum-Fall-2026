@@ -51,3 +51,16 @@ end
 path = joinpath(folder, "broken.toml");
 write(path, "seed 5660\n");
 @test_throws ArgumentError load_config(path)
+
+# fund_setting returns the type it reads, or the default (ruling R49) -
+@testset "fund_setting" begin
+    table = Dict{String,Any}("days" => 30, "weight" => 1, "name" => "spy", "tickers" => ["KO", "PEP"]);
+    @test fund_setting(table, "fund_a", "days", Int, 7) === 30
+    @test fund_setting(table, "fund_a", "weight", Float64, 0.5) === 1.0
+    @test fund_setting(table, "fund_a", "name", String, "each_stock") == "spy"
+    @test fund_setting(table, "fund_a", "tickers", Vector{String}, String[]) == ["KO", "PEP"]
+    @test fund_setting(table, "fund_a", "leverage", Float64, 1.0) === 1.0
+    @test_throws ArgumentError fund_setting(table, "fund_a", "options", String, nothing)
+    @test_throws ArgumentError fund_setting(Dict{String,Any}("days" => 30.0), "fund_a", "days", Int, 7)
+    @test_throws ArgumentError fund_setting(Dict{String,Any}("weight" => true), "fund_a", "weight", Float64, 0.5)
+end

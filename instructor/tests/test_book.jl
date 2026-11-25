@@ -291,3 +291,44 @@ end
     @test length(b.options) == 2 && b.options[2].underlying == "BBB" && b.options[2].contracts == -1   # the short put stays
     @test margin_shortfall(b, v, s0) ≈ 0.0 atol = 1e-6
 end
+
+@testset "margin call counts only net short calls (ruling R40)" begin
+    s0 = merge(s, (stock_half_spread = 0.0, option_half_spread = 0.0, option_min_half_spread = 0.0))
+    v = test_view(["AAA"], [70.0])
+    e1 = Date(2026, 12, 18)
+    e2 = Date(2027, 1, 15)
+
+    # The net short calls of one expiration, and of every expiration -
+    b = new_book(0.0)
+    push!(b.options, OptionPosition("AAA", :call, 120.0, e1, -3))
+    push!(b.options, OptionPosition("AAA", :call, 130.0, e1, 2))
+    push!(b.options, OptionPosition("AAA", :call, 125.0, e2, -1))
+    push!(b.options, OptionPosition("AAA", :put, 60.0, e1, 1))
+    @test net_short_contracts(b, "AAA", :call, e1) == 1
+    @test net_short_contracts(b, "AAA", :call, e2) == 1
+    @test net_short_contracts(b, "AAA", :put, e1) == 0
+    @test net_short_calls(b, "AAA") == 2
+    @test net_short_calls(b, "BBB") == 0
+
+    # A call spread needs no shares: 3 short calls, 2 of them covered by long calls, need 100 shares, and the
+    # sale leaves 250, so the margin call buys back no call -
+    b = new_book(0.0); b.shares["AAA"] = 500.0; b.cash = -29_750.0
+    push!(b.options, OptionPosition("AAA", :call, 120.0, e1, -3))
+    push!(b.options, OptionPosition("AAA", :call, 130.0, e1, 2))
+    o = margin_call_orders(b, v, s0)
+    @test length(o) == 1 && o[1].asset == :stock && o[1].side == :sell && o[1].quantity ≈ 250.0
+
+    # A spread at one expiration and 3 uncovered calls at another: the buy-back takes the uncovered calls only -
+    b = new_book(0.0); b.shares["AAA"] = 500.0; b.cash = -29_750.0
+    push!(b.options, OptionPosition("AAA", :call, 120.0, e1, -2))
+    push!(b.options, OptionPosition("AAA", :call, 130.0, e1, 2))
+    push!(b.options, OptionPosition("AAA", :call, 125.0, e2, -3))
+    o = margin_call_orders(b, v, s0)
+    @test length(o) == 2
+    @test o[1].asset == :option && o[1].quantity == 1.0 && o[1].legs[1].expiration == e2 && o[1].legs[1].strike == 125.0
+    for order ∈ o
+        fill_order!(b, order, v, s0);
+    end
+    @test b.shares["AAA"] >= 100 * net_short_calls(b, "AAA")
+    @test net_short_contracts(b, "AAA", :call, e1) == 0      # the spread stays whole
+end

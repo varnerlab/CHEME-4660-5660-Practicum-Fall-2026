@@ -78,6 +78,15 @@ include(joinpath(_ROOT, "src", "Generator.jl"));
 # The paper test: the market view and the books from Alpaca, the ticket, and the sender -
 include(joinpath(_ROOT, "src", "Paper.jl"));
 
+# The menu fund: the pick days, the sleeves, the orders of each day, and the checks of every order -
+include(joinpath(_ROOT, "src", "Menu.jl"));
+
+# The daily engine: one trading day of a fund, and a run of a fund over a list of market views -
+include(joinpath(_ROOT, "src", "Engine.jl"));
+
+# The backtest on real prices: the market views, the measures of a run, and the four benchmarks -
+include(joinpath(_ROOT, "src", "Backtest.jl"));
+
 # The charts of the fund report, written as SVG text -
 include(joinpath(_ROOT, "src", "Svg.jl"));
 
