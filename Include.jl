@@ -60,6 +60,9 @@ const _SETTINGS = load_config(joinpath(_ROOT, "config", "defaults.toml"));
 # Option pricing, strikes, and expirations -
 include(joinpath(_ROOT, "src", "Pricing.jl"));
 
+# The readers of the data files: prices, universe, fixed estimates, and T-bill rates -
+include(joinpath(_ROOT, "src", "Data.jl"));
+
 # The types the engine passes between its steps: orders, option positions, the books, and the market view -
 include(joinpath(_ROOT, "src", "Types.jl"));
 
