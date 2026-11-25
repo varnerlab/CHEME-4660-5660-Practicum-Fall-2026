@@ -1,12 +1,48 @@
 # Paper evidence checks. The checker reads books.csv and fills.csv produced by paper mode.
 # Julia notes: Set{Date}() stores each date once. ismissing checks a blank CSV field.
 
-"""Return whether both paper log files exist."""
+"""
+Return whether both paper log files exist.
+
+### Arguments
+
+dir is the paper log folder.
+
+### Returns
+
+True when the check passes.
+
+### Method
+
+Look for both books.csv and fills.csv.
+
+### Course references
+
+None.
+"""
 function check_paper_files(dir::String)::Bool
     return isfile(joinpath(dir, "books.csv")) && isfile(joinpath(dir, "fills.csv"));
 end
 
-"""Return whether books.csv records runs on five distinct exchange trading days."""
+"""
+Return whether books.csv records runs on five distinct exchange trading days.
+
+### Arguments
+
+dir is the paper log folder.
+
+### Returns
+
+True when the check passes.
+
+### Method
+
+Collect unique dates from books.csv, then check those dates against the trading calendar.
+
+### Course references
+
+None.
+"""
 function check_paper_days(dir::String)::Bool
     # Check the dates against the same trading calendar used by the market views -
     books = read_log(joinpath(dir, "books.csv"));
@@ -26,7 +62,25 @@ function check_paper_days(dir::String)::Bool
     return length(intersect(dates, calendar)) >= 5;
 end
 
-"""Return whether the deployed fund has a matched fill in each of its three sleeves."""
+"""
+Return whether the deployed fund has a matched fill in each of its three sleeves.
+
+### Arguments
+
+dir is the paper log folder. fund contains the deployed fund settings.
+
+### Returns
+
+True when the check passes.
+
+### Method
+
+Use the filled quantity and the match flag in fills.csv. Match the symbol to the type of sleeve.
+
+### Course references
+
+None.
+"""
 function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
     # The fill must have reached Alpaca, match the ticket, and have a positive filled quantity -
     fills = read_log(joinpath(dir, "fills.csv"));
@@ -62,7 +116,25 @@ function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
     return equity && fixed_income && option;
 end
 
-"""Return whether books.csv records a finite fund value for its most recent run."""
+"""
+Return whether books.csv records a finite fund value for its most recent run.
+
+### Arguments
+
+dir is the paper log folder.
+
+### Returns
+
+True when the check passes.
+
+### Method
+
+Read the last row for the latest date and check that its fund value is finite.
+
+### Course references
+
+None.
+"""
 function check_paper_value(dir::String)::Bool
     books = read_log(joinpath(dir, "books.csv"));
     if nrow(books) == 0

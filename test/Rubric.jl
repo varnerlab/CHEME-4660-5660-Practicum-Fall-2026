@@ -7,7 +7,25 @@ using SHA: sha256;
 # The SHA-256 of the supplied graded settings -
 const PRACTICUM_DEFAULTS_SHA256 = "8296affafed995a5640ad857d06f4ba3b286b0f21e83cda48e0bee61c4ca4bf9";
 
-"""Run a check and record its error message if it fails."""
+"""
+Run a check and record its error message if it fails.
+
+### Arguments
+
+name is the check label. check is the function to call. arguments are the values passed to that function.
+
+### Returns
+
+A named tuple with the check name, a Boolean pass flag, and a detail message.
+
+### Method
+
+Call the check. An exception becomes a failed result with an error message.
+
+### Course references
+
+None.
+"""
 function check_result(name::String, check::Function, arguments...)::NamedTuple
     # A thrown check counts as failed and leaves the other checks available -
     try
@@ -20,7 +38,25 @@ function check_result(name::String, check::Function, arguments...)::NamedTuple
     end
 end
 
-"""Count passed checks."""
+"""
+Count passed checks.
+
+### Arguments
+
+checks is the vector of recorded check outcomes.
+
+### Returns
+
+The number of passing checks.
+
+### Method
+
+Add one for each result whose passed field is true.
+
+### Course references
+
+None.
+"""
 function number_passed(checks::AbstractVector{<:NamedTuple})::Int
     passed = 0;
     for check ∈ checks
@@ -67,7 +103,25 @@ function rubric_score(checks::AbstractVector{<:NamedTuple}; tests_ran::Bool, com
     return 3;
 end
 
-"""Find answer blocks that are missing, empty, or still contain a TODO."""
+"""
+Find answer blocks that are missing, empty, or still contain a TODO.
+
+### Arguments
+
+path is the response file for the selected track.
+
+### Returns
+
+A list of messages describing unfinished answers.
+
+### Method
+
+Read each marked answer and check for text and remaining placeholders.
+
+### Course references
+
+None.
+"""
 function response_issues(path::String)::Vector{String}
     if !isfile(path)
         return ["Restore the response file for this track."];

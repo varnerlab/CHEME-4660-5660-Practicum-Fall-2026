@@ -19,7 +19,25 @@ include(joinpath(@__DIR__, "test", "paper_log_checks.jl"));
 
 const PRACTICUM_PART_COUNTS = Dict("standard" => 6, "advanced" => 9, "expert" => 1);
 
-"""Return whether every part in the selected source file still has a completion marker."""
+"""
+Return whether every part in the selected source file still has a completion marker.
+
+### Arguments
+
+path is the selected Julia source. track is the name in TRACK.txt.
+
+### Returns
+
+True when each student function still has a completion error.
+
+### Method
+
+Find completion errors and count their function names once each.
+
+### Course references
+
+None.
+"""
 function original_starter(path::String, track::String)::Bool
     # Count each unfinished name once, even when a function has several steps -
     names = Set{String}();
@@ -29,7 +47,25 @@ function original_starter(path::String, track::String)::Bool
     return length(names) == PRACTICUM_PART_COUNTS[track];
 end
 
-"""Run both funds with the chosen test. A thrown run, an error note, or a dropped Expert order fails the check."""
+"""
+Run both funds with the chosen test. A thrown run, an error note, or a dropped Expert order fails the check.
+
+### Arguments
+
+funds holds both fund settings. settings holds the graded settings. mode chooses the backtest or quick stress test.
+
+### Returns
+
+True when both runs finish without an engine error or a dropped Expert order.
+
+### Method
+
+Use the configured test for each fund and read the engine notes.
+
+### Course references
+
+None.
+"""
 function check_both_funds(funds::NamedTuple, settings::NamedTuple, mode::String)::Bool
     # Run both funds using the graded settings -
     for k ∈ 1:length(funds.funds)
@@ -128,7 +164,25 @@ function submission_checks()::Vector{NamedTuple}
     return checks;
 end
 
-"""Write and print the check results, the rubric score, and the remaining answer blocks."""
+"""
+Write and print the check results, the rubric score, and the remaining answer blocks.
+
+### Arguments
+
+root is the practicum folder. track names the track. checks holds the results. setup_error is empty when the source loaded.
+
+### Returns
+
+nothing. Writes results/Report.md and prints the report.
+
+### Method
+
+Calculate the local score and list checks, missing answers, and any setup error.
+
+### Course references
+
+None.
+"""
 function write_check_report(root::String, track::String, checks::Vector{NamedTuple}, setup_error::String)::Nothing
     # Calculate the score and locate incomplete answer blocks -
     tests_ran = isempty(setup_error);
@@ -183,7 +237,25 @@ function write_check_report(root::String, track::String, checks::Vector{NamedTup
     return nothing;
 end
 
-"""Load the selected track, run the checks, and write the report."""
+"""
+Load the selected track, run the checks, and write the report.
+
+### Arguments
+
+root is the practicum folder.
+
+### Returns
+
+nothing. Writes the report even when the source cannot load.
+
+### Method
+
+Load Include.jl and hand the resulting checks or setup error to the report writer.
+
+### Course references
+
+None.
+"""
 function practicum_check(root::String)::Nothing
     # Save the load error in the report if the student source or settings cannot be loaded -
     problem = "";
