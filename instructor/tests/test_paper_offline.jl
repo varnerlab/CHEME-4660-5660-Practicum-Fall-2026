@@ -6,7 +6,7 @@
 # are hand-written in Alpaca's format. Every identifier in a fixture is zeros. Each fixture becomes the same DataFrame
 # that api returns, through Alpaca.jl's own response handler. The sender posts to a local mock server, so the tests
 # check the exact request bodies that Alpaca would receive.
-import Alpaca, VLQuantitativeFinancePackage
+import Alpaca, VLQuantitativeFinancePackage, Sockets
 using DataFrames, TOML, Logging
 
 # Read a fixture into the DataFrame that api returns for the model type -
@@ -236,14 +236,49 @@ end
     @test occursin("\"time_in_force\": \"gtc\"", md) && occursin("\"type\": \"limit\"", md)
     @test occursin("positive", md) && occursin("debit", md) && occursin("negative", md) && occursin("credit", md)
 
-    # The books are short the AAPL 360 call, so a spread that buys it would close one leg and open the other.
-    # Alpaca sends the legs of one order all to open or all to close, so the ticket leaves the order out, with a note -
+    # The books are short the AAPL 360 call, so a spread that buys it closes one leg and opens the other. Ruling 29:
+    # the ticket splits the spread into a closing order and an opening order, each with its own tag, and notes the split -
     short_book = alpaca_book(paper_account, paper_positions, DataFrame(), paper_universe.ticker)
     @test leg_intent(long_call, short_book) == "close" && leg_intent(short_call, short_book) == "open"
     @test leg_intent(Leg("SPY", :put, 575.0, Date(2026, 12, 18), :sell, 1), short_book) == "open"   # adds to the short
+    (split, split_notes) = split_mixed_orders(orders[3:3], short_book)
+    @test length(split) == 2 && length(split_notes) == 1 && occursin("bear call spread", split_notes[1])
+    @test [length(o.legs) for o ∈ split] == [1, 1] && split[1].legs[1] == long_call && split[2].legs[1] == short_call
+    @test split_mixed_orders(orders, book)[1] == orders                                       # nothing to split
     (toml_path, md_path) = write_ticket(orders[3:3], Date(2026, 11, 25), mktempdir(), short_book, quotes)
-    @test isempty(get(TOML.parsefile(toml_path), "orders", []))
-    @test occursin("bear call spread", read(md_path, String))
+    split_entries = TOML.parsefile(toml_path)["orders"]
+    @test [e["tag"] for e ∈ split_entries] == ["prac-20261125-01", "prac-20261125-02"]
+    @test [e["intent"] for e ∈ split_entries] == ["close", "open"]
+    @test [e["tool"] for e ∈ split_entries] == ["submit_order", "submit_option_order"]
+    @test [e["legs"][1]["symbol"] for e ∈ split_entries] == ["AAPL261218C00360000", "AAPL261218C00355000"]
+    @test [e["legs"][1]["side"] for e ∈ split_entries] == ["buy", "sell"]
+    @test [e["limit_price"] for e ∈ split_entries] == [7.0, 9.8]       # one AAPL leg at or above 3.00: steps of 0.10
+    split_md = read(md_path, String)
+    @test occursin("splits", split_md) && occursin("bear call spread", split_md)
+    @test !occursin("opens all of its legs or closes all of them", split_md)
+
+    # Ruling 31: one option leg rounds to 0.05 below 3.00 and to 0.10 at or above 3.00. SPY, QQQ, and IWM round to
+    # 0.01, and a net limit of two to four legs rounds to 0.01 -
+    ticks = DataFrame(symbol = ["AAPL261218C00400000", "AAPL261218C00401000", "AAPL261218C00402000",
+            "AAPL261218C00403000", "AAPL261218C00404000", "AAPL261218C00405000", "AAPL261218C00406000",
+            "QQQ261218P00500000", "IWM261218P00200000", "SPY261218P00500000"],
+        bid = [1.15, 1.17, 1.17, 2.98, 3.03, 3.04, 0.00, 1.15, 4.32, 4.32],
+        ask = [1.17, 1.19, 1.18, 3.00, 3.05, 3.06, 0.02, 1.17, 4.34, 4.34], note = fill("", 10))
+    one_leg(underlying, kind, strike) = Order(:option, underlying, :sell, 1.0,
+        [Leg(underlying, kind, strike, Date(2026, 12, 18), :sell, 1)], "", "")
+    @test limit_price(one_leg("AAPL", :call, 400.0), ticks) == 1.15     # mid 1.16
+    @test limit_price(one_leg("AAPL", :call, 401.0), ticks) == 1.2      # mid 1.18
+    @test limit_price(one_leg("AAPL", :call, 402.0), ticks) == 1.2      # mid 1.175, half a step rounds up
+    @test limit_price(one_leg("AAPL", :call, 403.0), ticks) == 3.0      # mid 2.99, below 3.00: steps of 0.05
+    @test limit_price(one_leg("AAPL", :call, 404.0), ticks) == 3.0      # mid 3.04, at or above 3.00: steps of 0.10
+    @test limit_price(one_leg("AAPL", :call, 405.0), ticks) == 3.1      # mid 3.05, half a step rounds up
+    @test limit_price(one_leg("AAPL", :call, 406.0), ticks) == 0.05     # mid 0.01: at least one step
+    @test limit_price(one_leg("QQQ", :put, 500.0), ticks) == 1.16       # QQQ: steps of 0.01
+    @test limit_price(one_leg("IWM", :put, 200.0), ticks) == 4.33       # IWM: steps of 0.01
+    @test limit_price(one_leg("SPY", :put, 500.0), ticks) == 4.33       # SPY: steps of 0.01
+    @test limit_price(Order(:option, "AAPL", :sell, 1.0, [Leg("AAPL", :call, 400.0, Date(2026, 12, 18), :sell, 1),
+        Leg("AAPL", :call, 401.0, Date(2026, 12, 18), :buy, 1)], "", ""), ticks) == 0.02   # net 1.18 - 1.16 = 0.02
+    @test occursin("0.05", md) && occursin("0.10", md) && occursin("3.00", md)
 
     # An option without a quote cannot be priced, so the ticket leaves it out, with a note -
     unlisted = Order(:option, "SPY", :sell, 1.0, [Leg("SPY", :put, 570.0, Date(2026, 12, 18), :sell, 1)], "", "cash-secured put")
@@ -290,7 +325,11 @@ end
     @test v.history[row(Date(2026, 10, 1)), 1] ≈ fetched("AAPL", Date(2026, 10, 1)) rtol = 1e-4
     @test v.history[cut + 3, 1] == fetched("AAPL", Date(2026, 11, 20))                 # 11-18, 11-19, then 11-20
     @test v.history[cut + 5, 2] == fetched("SPY", Date(2026, 11, 24))
-    @test v.expirations == sort(unique(paper_spy_chain.expiration_date)) && v.expirations[1] >= v.date
+    # Ruling 30: the last listed SPY expiration of each week, as in listed_expirations. A holiday week keeps its
+    # Thursday (2026-12-24, 2026-12-31, and 2027-06-17) -
+    @test v.expirations == Date.(["2026-11-27", "2026-12-04", "2026-12-11", "2026-12-18", "2026-12-24", "2026-12-31",
+        "2027-01-08", "2027-01-15", "2027-01-29", "2027-02-19", "2027-02-26", "2027-03-19", "2027-03-31", "2027-04-16",
+        "2027-04-30", "2027-06-17", "2027-06-30", "2027-09-17", "2027-09-30"])
     @test v.tbill == tbill_rate(paper_tbill, Date(2026, 11, 25))
     @test v.sector == ["Information Technology", "ETF", "ETF", "ETF", "ETF"]
     e_aapl = paper_estimates[paper_estimates.ticker .== "AAPL", :]
@@ -440,6 +479,209 @@ end
         @test [leg["symbol"] for leg ∈ mleg["legs"]] == ["AAPL261218C00360000", "AAPL261218C00355000"]
         @test [leg["side"] for leg ∈ mleg["legs"]] == ["sell", "buy"]
         @test [leg["position_intent"] for leg ∈ mleg["legs"]] == ["sell_to_close", "buy_to_close"]
+    finally
+        with_logger(NullLogger()) do
+            close(server)
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------------------------------------
+# Ruling 28: an Alpaca call that fails never shows the keys, and the client never shows them.
+# ---------------------------------------------------------------------------------------------------------
+
+# Planted fake keys. No real key is in this file -
+paper_planted_key = "PLANTED_KEY_ID_7Q";
+paper_planted_secret = "PLANTED_SECRET_9Z";
+
+# A request error of HTTP.jl, which shows the request and its headers when it is printed -
+paper_leaky_error = Alpaca.HTTP.RequestError(Alpaca.HTTP.Request("GET", "/v2/account",
+    ["APCA-API-KEY-ID" => paper_planted_key, "APCA-API-SECRET-KEY" => paper_planted_secret]), EOFError());
+function paper_throw_request_error(arguments...; options...)
+    throw(paper_leaky_error);
+end
+
+# The full text Julia prints for an uncaught error of f(arguments...), with every "caused by" error in the chain -
+function paper_error_text(f::Function, arguments...)::String
+    text = "";
+    try
+        f(arguments...);
+    catch
+        text = sprint(Base.display_error, Base.current_exceptions());
+    end
+    return text;
+end
+
+# A server that reads each request and then drops the connection, as a reset part-way through a request does -
+function paper_drop_connections(server)
+    while isopen(server)
+        socket = nothing;
+        try
+            socket = Sockets.accept(server);
+        catch
+            return nothing;
+        end
+        readavailable(socket);
+        close(socket);
+    end
+    return nothing;
+end
+
+@testset "alpaca errors" begin
+
+    # The client never shows its keys -
+    shown = Alpaca.AlpacaClient("https://paper-api.alpaca.markets/v2", "https://data.alpaca.markets/v2",
+        paper_planted_key, paper_planted_secret)
+    for text ∈ [sprint(show, shown), repr(shown), string(shown), sprint(show, MIME"text/plain"(), shown)]
+        @test occursin("paper-api.alpaca.markets", text) && !occursin(paper_planted_key, text) &&
+            !occursin(paper_planted_secret, text)
+    end
+
+    # A connection that drops part-way through a request, for every function that calls Alpaca -
+    (port, drop) = Sockets.listenany(Sockets.localhost, 20000)
+    drop_task = @async paper_drop_connections(drop)
+    try
+        dropped = Alpaca.AlpacaClient("http://127.0.0.1:$(port)/v2", "http://127.0.0.1:$(port)/v2",
+            paper_planted_key, paper_planted_secret)
+        put = Order(:option, "SPY", :sell, 1.0, [Leg("SPY", :put, 575.0, Date(2026, 12, 18), :sell, 1)], "", "cash-secured put")
+        calls = [(paper_book, (dropped, DataFrame()), "MyAccountEndpointModel"),
+            (paper_view, (dropped, _SETTINGS, "fixed", ["AAPL"]), "MyStockLatestTradesEndpointModel"),
+            (snap_orders, (dropped, [put], Date(2026, 11, 25)), "MyOptionContractsEndpointModel"),
+            (ticket_quotes, (dropped, [Order(:stock, "SPY", :buy, 1.0, Leg[], "", "")]), "MyStockLatestQuotesEndpointModel")]
+        for (f, arguments, endpoint) ∈ calls
+            text = paper_error_text(f, arguments...)
+            @test occursin("PaperRequestError", text) && occursin(endpoint, text)
+            @test !occursin(paper_planted_secret, text) && !occursin(paper_planted_key, text) && !occursin("caused by", text)
+        end
+
+        # The sender records the failed order without the keys, and prints no key -
+        dir = mktempdir()
+        (toml_path, md_path) = write_ticket([Order(:stock, "SPY", :buy, 1.0, Leg[], "", "equity sleeve")],
+            Date(2026, 11, 25), dir, new_book(100_000.0), quote_table(paper_quotes, paper_trades, paper_snapshots))
+        printed_path = joinpath(dir, "printed.txt")
+        sent = open(printed_path, "w") do io
+            redirect_stdout(io) do
+                send_ticket(dropped, toml_path; confirm = false)
+            end
+        end
+        @test sent.status == ["error"] && occursin("RequestError", sent.message[1])
+        @test !occursin(paper_planted_secret, sent.message[1]) && !occursin(paper_planted_secret, read(printed_path, String))
+    finally
+        close(drop)
+    end
+
+    # HTTP.jl shows the secret in a request error. alpaca_call keeps only the type, and throws after its try block -
+    @test occursin(paper_planted_secret, sprint(showerror, paper_leaky_error))
+    text = paper_error_text(alpaca_call, paper_throw_request_error, "the account (MyAccountEndpointModel)")
+    @test occursin("PaperRequestError", text) && occursin("RequestError", text) && occursin("MyAccountEndpointModel", text)
+    @test occursin("run the command again", text)
+    @test !occursin(paper_planted_secret, text) && !occursin(paper_planted_key, text) && !occursin("caused by", text)
+
+    # A credentials file that TOML cannot read: the parse error would show the line that holds the secret -
+    saved = get(ENV, "ALPACA_CREDENTIALS", nothing)
+    try
+        path = joinpath(mktempdir(), "apidata.toml")
+        write(path, "[Credentials]\nendpoint = \"https://paper-api.alpaca.markets/v2\"\nkey = \"$(paper_planted_key)\"\n" *
+            "secret = $(paper_planted_secret)\n")
+        ENV["ALPACA_CREDENTIALS"] = path
+        text = paper_error_text(paper_client)
+        @test occursin("PaperRequestError", text) && occursin("credentials file", text)
+        @test !occursin(paper_planted_secret, text) && !occursin(paper_planted_key, text) && !occursin("caused by", text)
+    finally
+        if saved === nothing
+            delete!(ENV, "ALPACA_CREDENTIALS")
+        else
+            ENV["ALPACA_CREDENTIALS"] = saved
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------------------------------------
+# paper_book and snap_orders against a mock server (the reviewer's Minors).
+# ---------------------------------------------------------------------------------------------------------
+
+@testset "mock requests" begin
+    HTTP = Alpaca.HTTP
+    account_text = read(joinpath(paper_fixtures, "account.json"), String)
+    positions_text = read(joinpath(paper_fixtures, "positions.json"), String)
+    aapl_text = read(joinpath(paper_fixtures, "aapl_contracts.json"), String)
+    untradable_text = replace(replace(aapl_text, "AAPL" => "MSFT"), "\"tradable\":true" => "\"tradable\":false")
+    empty_text = """{"option_contracts":[],"next_page_token":null}"""
+    targets = String[]
+
+    # The mock answers the account, the positions, and the contracts of AAPL (as recorded), MSFT (none tradable),
+    # and any other underlying (none listed). A request with the key BAD_KEY gets Alpaca's 401 -
+    server = with_logger(NullLogger()) do
+        HTTP.serve!("127.0.0.1", 0; listenany = true) do request
+            push!(targets, request.target)
+            if HTTP.header(request, "APCA-API-KEY-ID") == "BAD_KEY"
+                return HTTP.Response(401, """{"code":40110000,"message":"request is not authorized"}""")
+            end
+            path = split(request.target, "?")[1]
+            if path == "/v2/account"
+                return HTTP.Response(200, account_text)
+            elseif path == "/v2/positions"
+                return HTTP.Response(200, positions_text)
+            elseif path == "/v2/options/contracts" && occursin("underlying_symbols=AAPL", request.target)
+                return HTTP.Response(200, aapl_text)
+            elseif path == "/v2/options/contracts" && occursin("underlying_symbols=MSFT", request.target)
+                return HTTP.Response(200, untradable_text)
+            elseif path == "/v2/options/contracts"
+                return HTTP.Response(200, empty_text)
+            end
+            return HTTP.Response(404, """{"code":40410000,"message":"endpoint not found"}""")
+        end
+    end
+    try
+        url = "http://127.0.0.1:$(HTTP.port(server))/v2"
+        client = Alpaca.AlpacaClient(url, url, "TEST", "TEST")
+
+        # paper_book reads the account and the positions, and builds the same books as alpaca_book -
+        book = paper_book(client, DataFrame())
+        expected = alpaca_book(paper_account, paper_positions, DataFrame(), paper_universe.ticker)
+        @test book.cash == expected.cash && book.shares == expected.shares && book.usdg == expected.usdg
+        @test [(p.underlying, p.kind, p.strike, p.expiration, p.contracts) for p ∈ book.options] ==
+            [(p.underlying, p.kind, p.strike, p.expiration, p.contracts) for p ∈ expected.options]
+        @test any(t -> startswith(t, "/v2/account"), targets) && any(t -> startswith(t, "/v2/positions"), targets)
+
+        # Alpaca's 401 becomes a short error with the status, Alpaca's message, and what to fix -
+        caught = nothing
+        try
+            paper_book(Alpaca.AlpacaClient(url, url, "BAD_KEY", "BAD_SECRET"), DataFrame())
+        catch e
+            caught = e
+        end
+        @test caught isa PaperRequestError && caught.status == 401
+        @test occursin("401", caught.msg) && occursin("not authorized", caught.msg) && occursin("credentials file", caught.msg)
+        @test !occursin("BAD_SECRET", caught.msg)
+
+        # snap_orders: a stock order stays, a holiday leg snaps, and a listed spread stays. A structure whose legs
+        # snap onto one contract or onto two expirations is left out, and so is an order on a chain with no tradable
+        # contract or no contract at all. Each order left out gets a note, and the run goes on -
+        d18 = Date(2026, 12, 18)
+        d24 = Date(2026, 12, 24)
+        stock = Order(:stock, "SPY", :buy, 1.0, Leg[], "", "equity sleeve")
+        holiday_put = Order(:option, "AAPL", :sell, 1.0, [Leg("AAPL", :put, 352.5, Date(2026, 12, 25), :sell, 1)], "", "cash-secured put")
+        one_contract = Order(:option, "AAPL", :sell, 1.0, [Leg("AAPL", :call, 351.0, d24, :sell, 1),
+            Leg("AAPL", :call, 352.0, d24, :buy, 1)], "", "narrow call spread")
+        two_expirations = Order(:option, "AAPL", :sell, 1.0, [Leg("AAPL", :put, 350.0, d18, :sell, 1),
+            Leg("AAPL", :put, 345.0, Date(2026, 12, 31), :buy, 1)], "", "put spread")
+        untradable = Order(:option, "MSFT", :sell, 1.0, [Leg("MSFT", :call, 355.0, d18, :sell, 1)], "", "covered call")
+        unlisted = Order(:option, "KO", :sell, 1.0, [Leg("KO", :put, 60.0, d18, :sell, 1)], "", "cash-secured put")
+        spread = Order(:option, "AAPL", :sell, 1.0, [Leg("AAPL", :call, 355.0, d18, :sell, 1),
+            Leg("AAPL", :call, 360.0, d18, :buy, 1)], "", "bear call spread")
+        (snapped, notes) = snap_orders(client, [stock, holiday_put, one_contract, two_expirations, untradable, unlisted, spread],
+            Date(2026, 11, 25))
+        @test [o.reason for o ∈ snapped] == ["equity sleeve", "cash-secured put", "bear call spread"]
+        @test snapped[1] == stock && snapped[3].legs == spread.legs
+        @test snapped[2].legs[1].strike == 350.0 && snapped[2].legs[1].expiration == d24
+        @test length(notes) == 5
+        @test occursin("352.5", notes[1]) && occursin("2026-12-24", notes[1])
+        @test any(n -> occursin("narrow call spread", n) && occursin("AAPL261224C00350000", n), notes)
+        @test any(n -> occursin("put spread", n) && occursin("2026-12-18", n) && occursin("2026-12-31", n), notes)
+        @test any(n -> occursin("MSFT", n) && occursin("tradable", n), notes)
+        @test any(n -> occursin("KO", n) && occursin("cash-secured put", n), notes)
+        @test any(t -> occursin("underlying_symbols=AAPL", t) && occursin("type=put", t), targets)
     finally
         with_logger(NullLogger()) do
             close(server)

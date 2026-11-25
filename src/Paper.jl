@@ -9,33 +9,40 @@
 # and asks y/n before each order.
 #
 # The file reads from top to bottom:
-#   1. inside_folder       checks whether a path is inside a folder
-#   2. paper_client        the Alpaca client of the paper account, from the credentials file outside this folder
-#   3. occ_symbol          the contract symbol of an option leg, such as AAPL261218C00250000
-#   4. parse_occ           the root, kind, strike, and expiration of a contract symbol
-#   5. snap_leg            moves an option leg to the nearest listed contract
-#   6. snap_orders         snaps every leg of the option orders to the contracts Alpaca lists
-#   7. view_tickers        the fund's tickers, plus SPY, TLT, SGOV, and USDG
-#   8. latest_trade_date   the New York date of SPY's latest trade, which is today in the paper view
-#   9. splice_view         builds today's market view from the stored prices and the tables Alpaca returned
-#  10. paper_view          reads the live prices from Alpaca and builds today's market view
-#  11. alpaca_book         builds the books from Alpaca's account and positions tables and the ledger
-#  12. paper_book          reads the account and the positions from Alpaca and builds the books
-#  13. quote_table         the bid and the ask of each stock and option contract of a ticket
-#  14. ticket_quotes       reads the quotes of the orders from Alpaca
-#  15. quote_mid           the middle of the bid and the ask of one symbol
-#  16. round_cents         rounds a price to USD 0.01
-#  17. limit_price         the limit price of one order: the mid of its quote, or the net mid of its legs
-#  18. whole_share_orders  rounds the stock and USDG orders to whole shares and whole tokens
-#  19. leg_intent          whether an option leg opens a position or closes one
-#  20. next_ticket         the number and the file paths of the next ticket of a day
-#  21. ticket_entry        one order of the ticket, with its tag, its limit price, and its MCP tool
-#  22. entry_summary       one line that says what an order of the ticket trades
-#  23. order_arguments     the arguments of one order for its MCP tool, as JSON text
-#  24. ticket_markdown     the text of the Markdown file of a ticket
-#  25. write_ticket        writes the ticket: the TOML file and the Markdown file
-#  26. send_order          sends one order of the ticket through Alpaca.jl
-#  27. send_ticket         sends the orders of a ticket, with a y/n prompt for each
+#   1. PaperRequestError   the error of a call to Alpaca that failed, without your keys
+#   2. Base.show           shows an Alpaca client without its keys
+#   3. alpaca_call         runs one call of Alpaca.jl, and replaces any error with a PaperRequestError
+#   4. inside_folder       checks whether a path is inside a folder
+#   5. paper_client        the Alpaca client of the paper account, from the credentials file outside this folder
+#   6. occ_symbol          the contract symbol of an option leg, such as AAPL261218C00250000
+#   7. parse_occ           the root, kind, strike, and expiration of a contract symbol
+#   8. listed_rows         the rows of a chain that hold a tradable contract of a leg's underlying and kind
+#   9. snap_leg            moves an option leg to the nearest listed contract
+#  10. snap_orders         snaps every leg of the option orders to the contracts Alpaca lists
+#  11. view_tickers        the fund's tickers, plus SPY, TLT, SGOV, and USDG
+#  12. latest_trade_date   the New York date of SPY's latest trade, which is today in the paper view
+#  13. weekly_expirations  the last listed expiration of each week
+#  14. splice_view         builds today's market view from the stored prices and the tables Alpaca returned
+#  15. paper_view          reads the live prices from Alpaca and builds today's market view
+#  16. alpaca_book         builds the books from Alpaca's account and positions tables and the ledger
+#  17. paper_book          reads the account and the positions from Alpaca and builds the books
+#  18. quote_table         the bid and the ask of each stock and option contract of a ticket
+#  19. ticket_quotes       reads the quotes of the orders from Alpaca
+#  20. quote_mid           the middle of the bid and the ask of one symbol
+#  21. round_tick          rounds a price to the nearest multiple of a price step
+#  22. option_tick         the price step of one option contract: USD 0.01, 0.05, or 0.10
+#  23. limit_price         the limit price of one order: the mid of its quote, or the net mid of its legs
+#  24. whole_share_orders  rounds the stock and USDG orders to whole shares and whole tokens
+#  25. leg_intent          whether an option leg opens a position or closes one
+#  26. split_mixed_orders  splits a structure that closes some positions and opens others into two orders
+#  27. next_ticket         the number and the file paths of the next ticket of a day
+#  28. ticket_entry        one order of the ticket, with its tag, its limit price, and its MCP tool
+#  29. entry_summary       one line that says what an order of the ticket trades
+#  30. order_arguments     the arguments of one order for its MCP tool, as JSON text
+#  31. ticket_markdown     the text of the Markdown file of a ticket
+#  32. write_ticket        writes the ticket: the TOML file and the Markdown file
+#  33. send_order          sends one order of the ticket through Alpaca.jl
+#  34. send_ticket         sends the orders of a ticket, with a y/n prompt for each
 #
 # Names used in this file, with their units:
 #   PAPER_ENDPOINT  String        the address of Alpaca's paper trading API, the only endpoint the paper test uses
@@ -57,6 +64,9 @@
 #   strike          Float64       the strike of an option (USD per share)
 #   expiration      Date          the last day of an option
 #   ratio           Int           the contracts of one leg in one structure of an option order
+#   request         String        what one call to Alpaca asks for, with its endpoint, for the message of a failed call
+#   status          Int           the HTTP status of Alpaca's answer, such as 401, or 0 when no answer arrived
+#   tick            Float64       the price step of an option: a limit price is a whole number of steps (USD per share)
 #
 # Julia notes for this file:
 #   using Alpaca: a, b              makes only the names a and b of the Alpaca.jl package available
@@ -88,6 +98,7 @@
 #   @sprintf("%.2f", x)             writes x with 2 decimals, such as "716.89" (the Printf package)
 #   try ... catch e ... end         runs the code after try; when that code stops with an error e, runs the code after catch
 #   e isa AlpacaError               is true when the error e is Alpaca's answer that it refused a request
+#   throw(InterruptException())     stops the program as Ctrl-C does
 #   rethrow()                       stops the program with the error that the catch block received
 #   readline()                      reads one line that you type
 #   floor(x)                        the largest whole number at or below x
@@ -99,6 +110,13 @@
 #   sort!(list)                     sorts list in place, smallest first
 #   isdir(dir), readdir(dir)        is true when the folder dir exists, and the names of the files in dir
 #   mkpath(dir)                     makes the folder dir, and the folders above it, when they do not exist
+#   struct Name <: Exception ... end   defines a new kind of error, with the named fields listed inside
+#   function Base.show(io, x::T)    sets the text that Julia shows for a value of type T
+#   f(x, arguments...; options...)  a function that takes any number of arguments and keyword arguments; inside it,
+#                                   action(arguments...; options...) passes them on to the function action
+#   nameof(typeof(e))               the name of the type of e without its package, such as RequestError
+#   rstrip(text, '.')               the text without the periods at its end
+#   dayofweek(date)                 the day of the week of a date: 1 for Monday through 7 for Sunday
 
 # Alpaca.jl talks to the paper account. The other packages read and write the tables, the dates, and the ticket -
 using Alpaca: AlpacaClient, AlpacaError, load_client, api, submit, MyEquityOrderModel, MyCryptoOrderModel,
@@ -108,6 +126,187 @@ using DataFrames, Dates, TOML, Printf;
 
 # The paper trading API. The paper test refuses every other endpoint, so that no order reaches a live account -
 const PAPER_ENDPOINT = "https://paper-api.alpaca.markets/v2";
+
+"""
+    PaperRequestError
+
+The error of a call to Alpaca from the paper test that failed. It holds only the parts of the failure that cannot
+hold your keys.
+
+### Fields
+
+- `status::Int`: The HTTP status of Alpaca's answer, such as `401`, or `0` when no answer arrived.
+- `msg::String`: What the call asked for, why it failed, and how to retry.
+
+### Method
+
+`alpaca_call` throws this error in place of the error that Alpaca.jl or HTTP.jl threw. The error of HTTP.jl shows the
+request that it sent, and the headers of that request hold your key and your secret.
+"""
+struct PaperRequestError <: Exception
+    status::Int
+    msg::String
+end
+
+"""
+    Base.showerror(io::IO, e::PaperRequestError) -> Nothing
+
+Print a `PaperRequestError` as its message.
+
+### Arguments
+
+- `io`: Where the text goes, such as the REPL or a notebook cell.
+- `e`: The error.
+
+### Returns
+
+- `nothing`. The text is `PaperRequestError: ` and the message of the error.
+
+### Course references
+
+None. This function prints an error and uses no method from the lectures.
+"""
+function Base.showerror(io::IO, e::PaperRequestError)::Nothing
+
+    # The name of the error and its message -
+    print(io, "PaperRequestError: ", e.msg);
+    return nothing;
+end
+
+"""
+    Base.show(io::IO, client::AlpacaClient) -> Nothing
+
+Show an Alpaca client without its keys.
+
+### Arguments
+
+- `io`: Where the text goes, such as the REPL or a notebook cell.
+- `client`: The client.
+
+### Returns
+
+- `nothing`. The text names the trading endpoint of the client and says that the keys are hidden, such as
+  `AlpacaClient("https://paper-api.alpaca.markets/v2", keys hidden)`.
+
+### Method
+
+An `AlpacaClient` holds your key and your secret in its fields `key_id` and `secret_key`, and Julia shows every field
+of a value unless a `show` method says otherwise. A line such as `client = paper_client()` without a `;` at its end
+shows the client in the REPL, or in the saved output of a notebook cell, which is a file inside the practicum folder.
+This method replaces that text, so that the keys never appear.
+
+### Course references
+
+None. This function hides the keys and uses no method from the lectures.
+"""
+function Base.show(io::IO, client::AlpacaClient)::Nothing
+
+    # The trading endpoint, and no key -
+    print(io, "AlpacaClient(\"", client.trading_url, "\", keys hidden)");
+    return nothing;
+end
+
+"""
+    alpaca_call(action::Function, request::String, arguments...; options...)
+
+Run one call of Alpaca.jl, and replace any error with a short `PaperRequestError` that cannot show your keys. Every
+call to Alpaca in this file goes through this function.
+
+### Arguments
+
+- `action`: The function of Alpaca.jl to run: `api`, `submit`, `close`, or `load_client`.
+- `request`: What the call asks for, with its endpoint, such as
+  `"the latest stock trades (MyStockLatestTradesEndpointModel)"`. The message of a failed call names it.
+- `arguments...`: The arguments of `action`, such as the client and the model.
+- `options...`: The keyword arguments of `action`, such as `limit_price = 1.11`.
+
+### Returns
+
+- What `action` returns: a table from `api`, an order from `submit` or `close`, or the client from `load_client`.
+
+### Errors
+
+- A `PaperRequestError` when the call fails. Its message names the request, the type of the error, the HTTP status
+  when Alpaca answered, and Alpaca's message when its answer had one, and says how to retry.
+- An `InterruptException` when you press Ctrl-C during the call.
+
+### Method
+
+1. Run the call inside `try`. When the call fails, keep only the safe parts of the error: the name of its type, and,
+   for an `AlpacaError`, the HTTP status and the message that Alpaca wrote in its answer. The error itself is not
+   kept, because the error of HTTP.jl shows the request it sent, with the headers that hold your key and your secret.
+2. After the `try` block ends, throw the `PaperRequestError`. An error thrown inside a `catch` block also prints the
+   first error, under "caused by:", so the new error is thrown only after the block.
+3. The advice depends on the status: no answer (status 0) asks you to check your connection and your credentials
+   file, 401 asks you to check your keys, 429 or a status of 500 or more asks you to wait a minute, and any other
+   status with a message from Alpaca asks you to fix the problem that Alpaca names.
+
+### Course references
+
+None. This function guards the keys and uses no method from the lectures.
+"""
+function alpaca_call(action::Function, request::String, arguments...; options...)
+
+    # Run the call. On a failure, keep only the type of the error, the HTTP status, and Alpaca's message -
+    result = nothing;
+    failed = false;
+    interrupted = false;
+    error_type = "";
+    status = 0;
+    alpaca_message = "";
+    try
+        result = action(arguments...; options...);
+    catch e
+        failed = true;
+        error_type = string(nameof(typeof(e)));
+        if e isa InterruptException
+            interrupted = true;
+        end
+        if e isa AlpacaError
+            status = e.status;
+
+            # Alpaca's message is the message field of its JSON answer. An answer that is not JSON is not kept -
+            if e.message != e.body
+                alpaca_message = rstrip(e.message, '.');
+            end
+        end
+    end
+
+    # The call worked -
+    if !failed
+        return result;
+    end
+
+    # Ctrl-C stops the program -
+    if interrupted
+        throw(InterruptException());
+    end
+
+    # How to retry, from the HTTP status -
+    advice = "Check the request, then run the command again.";
+    if status == 0
+        advice = "Check your internet connection and your credentials file, then run the command again.";
+    elseif status == 401
+        advice = "Alpaca did not accept your keys. Check the key and the secret of your paper account in your " *
+            "credentials file, then run the command again.";
+    elseif status == 429 || status >= 500
+        advice = "Alpaca is busy. Wait a minute, then run the command again.";
+    elseif alpaca_message != ""
+        advice = "Fix the problem that Alpaca names, then run the command again.";
+    end
+
+    # The message: the request, the type of the error, the status, Alpaca's message, and how to retry -
+    text = "The call to Alpaca.jl for $(request) failed ($(error_type)";
+    if status > 0
+        text = text * ", HTTP status $(status)";
+    end
+    text = text * ").";
+    if alpaca_message != ""
+        text = text * " Alpaca says: $(alpaca_message).";
+    end
+    text = text * " " * advice;
+    throw(PaperRequestError(status, text));
+end
 
 """
     inside_folder(path::String, folder::String) -> Bool
@@ -172,6 +371,7 @@ Open the Alpaca client of your paper account, from the credentials file outside 
 - An `ArgumentError` when the credentials file is inside the practicum folder, when there is no file at the path, or
   when the endpoint in the file is not the paper endpoint `https://paper-api.alpaca.markets/v2`. Each message says how
   to fix the problem.
+- A `PaperRequestError` when Alpaca.jl cannot read the file, for example when a value in the file has no quotes.
 
 ### Method
 
@@ -202,8 +402,9 @@ function paper_client()::AlpacaClient
             "PAPER-TRADING.md shows, or set ALPACA_CREDENTIALS to the path of your credentials file."));
     end
 
-    # Read the file with Alpaca.jl -
-    client = load_client(path);
+    # Read the file with Alpaca.jl. A file that TOML cannot read gives a short error, because the error of the TOML
+    # reader shows the line it could not read, and that line can hold your secret -
+    client = alpaca_call(load_client, "the client from the credentials file $(path)", path);
 
     # Only the paper endpoint is allowed -
     if client.trading_url != PAPER_ENDPOINT
@@ -318,6 +519,46 @@ function parse_occ(symbol::String)::NamedTuple
 end
 
 """
+    listed_rows(leg::Leg, chain::DataFrame) -> Vector{Int}
+
+Find the rows of a chain that hold a tradable contract of a leg's underlying and kind.
+
+### Arguments
+
+- `leg`: The option leg.
+- `chain`: The listed contracts, from `MyOptionContractsEndpointModel`, with the columns `underlying_symbol`, `type`,
+  `strike_price`, `expiration_date`, and `tradable`.
+
+### Returns
+
+- The row numbers, in order. The list is empty when the chain has no row, or when no row is a tradable contract of
+  the leg's underlying and kind.
+
+### Method
+
+Keep each row whose type (`"call"` or `"put"`) and underlying match the leg, whose strike and expiration are not
+missing, and whose `tradable` flag is not `false`.
+
+### Course references
+
+None. This function reads the listed contracts and uses no method from the lectures.
+"""
+function listed_rows(leg::Leg, chain::DataFrame)::Vector{Int}
+
+    # Keep the tradable contracts of the leg's underlying and kind -
+    kind_text = String(leg.kind);
+    rows = Int[];
+    for k ∈ 1:nrow(chain)
+        if isequal(chain.type[k], kind_text) && isequal(chain.underlying_symbol[k], leg.underlying) &&
+            !isequal(chain.tradable[k], false) && !ismissing(chain.strike_price[k]) &&
+            !ismissing(chain.expiration_date[k])
+            push!(rows, k);
+        end
+    end
+    return rows;
+end
+
+"""
     snap_leg(leg::Leg, chain::DataFrame) -> Tuple{Leg,String}
 
 Move an option leg to the nearest contract that Alpaca lists.
@@ -340,7 +581,7 @@ Move an option leg to the nearest contract that Alpaca lists.
 
 ### Method
 
-1. Keep the tradable contracts of the leg's underlying and kind.
+1. Keep the tradable contracts of the leg's underlying and kind, with `listed_rows`.
 2. Pick the listed expiration nearest to the leg's expiration. A tie goes to the earlier expiration. An expiration on
    a holiday, such as Friday, December 25, 2026, moves to the trading day the exchanges list instead.
 3. Among the contracts of that expiration, pick the strike nearest to the leg's strike. A tie goes to the lower
@@ -354,13 +595,7 @@ function snap_leg(leg::Leg, chain::DataFrame)::Tuple{Leg,String}
 
     # Keep the tradable contracts of the leg's underlying and kind -
     kind_text = String(leg.kind);
-    rows = Int[];
-    for k ∈ 1:nrow(chain)
-        if chain.type[k] == kind_text && chain.underlying_symbol[k] == leg.underlying &&
-            !isequal(chain.tradable[k], false) && !ismissing(chain.strike_price[k])
-            push!(rows, k);
-        end
-    end
+    rows = listed_rows(leg, chain);
     if isempty(rows)
         throw(ArgumentError("Alpaca lists no $(kind_text) options of $(leg.underlying) near $(leg.expiration)."));
     end
@@ -416,14 +651,24 @@ Snap every leg of the option orders to the contracts that Alpaca lists for its u
 ### Returns
 
 - A tuple `(snapped, notes)`. `snapped` holds the orders in the same order, with every option leg on a listed
-  contract. Stock and USDG orders are unchanged. An option order whose underlying lists no contract near a leg is
-  left out. `notes` holds one sentence for each leg that moved and for each order left out.
+  contract. Stock and USDG orders are unchanged. `notes` holds one sentence for each leg that moved and one for each
+  order left out. These option orders are left out:
+  - an order with a leg that has no tradable contract near it, including a chain with no contract at all;
+  - an order with two legs on the same contract after the snap;
+  - an order whose legs are on different expirations after the snap.
+
+### Errors
+
+- A `PaperRequestError` when a request to Alpaca fails (see `alpaca_call`).
 
 ### Method
 
-For each leg, read from Alpaca the tradable contracts of the leg's underlying and kind with an expiration within 21
-calendar days of the leg's expiration (and not before today) and a strike within 10% of the leg's strike, then move
-the leg with `snap_leg`.
+1. For each leg, read from Alpaca the contracts of the leg's underlying and kind with an expiration within 21 calendar
+   days of the leg's expiration (and not before today) and a strike within 10% of the leg's strike. Move the leg with
+   `snap_leg`.
+2. Check the snapped structure. Two legs on one contract, such as a call spread of 351 and 352 when the chain lists
+   only 350 and 355, cancel each other. Legs on two expirations are a different structure from the one the fund asked
+   for. Leave out either order with a note. The notes of the legs of an order that is left out are dropped with it.
 
 ### Course references
 
@@ -444,7 +689,8 @@ function snap_orders(client::AlpacaClient, orders::Vector{Order}, date::Date)::T
 
         # Snap each leg to the listed contracts near its strike and expiration -
         legs = Leg[];
-        listed = true;
+        order_notes = String[];
+        drop_note = "";
         for j ∈ 1:length(order.legs)
             leg = order.legs[j];
             first_day = max(date, leg.expiration - Day(21));
@@ -452,26 +698,51 @@ function snap_orders(client::AlpacaClient, orders::Vector{Order}, date::Date)::T
             model = MyOptionContractsEndpointModel(underlying_symbols = leg.underlying, type = String(leg.kind),
                 expiration_date_gte = first_day, expiration_date_lte = last_day,
                 strike_price_gte = 0.9 * leg.strike, strike_price_lte = 1.1 * leg.strike, limit = 10000);
-            chain = api(client, model);
+            chain = alpaca_call(api, "the $(leg.underlying) option contracts (MyOptionContractsEndpointModel)",
+                client, model);
 
-            # An underlying with no listed contract near the leg cannot trade this order -
-            if nrow(chain) == 0
-                push!(notes, "Alpaca lists no $(leg.underlying) $(leg.kind) near strike $(leg.strike) and expiration " *
-                    "$(leg.expiration), so the ticket leaves out the order \"$(order.reason)\".");
-                listed = false;
+            # A leg with no tradable contract near it cannot trade, so the order is left out -
+            if isempty(listed_rows(leg, chain))
+                drop_note = "Alpaca lists no tradable $(leg.underlying) $(leg.kind) near strike $(leg.strike) and " *
+                    "expiration $(leg.expiration), so the ticket leaves out the order \"$(order.reason)\".";
                 break;
             end
             (snapped, note) = snap_leg(leg, chain);
             push!(legs, snapped);
             if note != ""
-                push!(notes, note);
+                push!(order_notes, note);
             end
         end
 
-        # Keep the order with its snapped legs -
-        if listed
-            push!(snapped_orders, Order(order.asset, order.symbol, order.side, order.quantity, legs, order.tag, order.reason));
+        # Two legs on one contract cancel each other -
+        if drop_note == ""
+            for j ∈ 1:length(legs)
+                for m ∈ (j + 1):length(legs)
+                    if drop_note == "" && occ_symbol(legs[j]) == occ_symbol(legs[m])
+                        drop_note = "Two legs of the order \"$(order.reason)\" on $(order.symbol) snap onto the same " *
+                            "contract, $(occ_symbol(legs[j])), so the ticket leaves out the order.";
+                    end
+                end
+            end
         end
+
+        # Legs on two expirations are a different structure -
+        if drop_note == ""
+            for j ∈ 2:length(legs)
+                if drop_note == "" && legs[j].expiration != legs[1].expiration
+                    drop_note = "The legs of the order \"$(order.reason)\" on $(order.symbol) snap onto two " *
+                        "expirations, $(legs[1].expiration) and $(legs[j].expiration), so the ticket leaves out the order.";
+                end
+            end
+        end
+
+        # Leave the order out with one note, or keep it with its snapped legs and their notes -
+        if drop_note != ""
+            push!(notes, drop_note);
+            continue;
+        end
+        append!(notes, order_notes);
+        push!(snapped_orders, Order(order.asset, order.symbol, order.side, order.quantity, legs, order.tag, order.reason));
     end
     return (snapped_orders, notes);
 end
@@ -563,6 +834,61 @@ function latest_trade_date(trades::DataFrame)::Date
 end
 
 """
+    weekly_expirations(dates::Vector{Date}, date::Date) -> Vector{Date}
+
+Keep the last listed expiration of each week, from a date on.
+
+### Arguments
+
+- `dates`: The listed expirations, in any order and with repeats, such as the `expiration_date` column of a chain.
+- `date`: Today's date. The expirations before it are left out.
+
+### Returns
+
+- The last listed expiration of each week from `date` on, in order. A week starts on a Monday.
+
+### Method
+
+SPY lists an expiration on most trading days, and the backtest has one expiration each week: the Friday, or the last
+trading day of the week when the Friday is a holiday (see `listed_expirations` in src/Pricing.jl). Sort the listed
+dates from `date` on, without repeats, and keep each date whose next date falls in a later week. A holiday week, such
+as the week of Friday, December 25, 2026, keeps its Thursday, because SPY lists no expiration on the holiday.
+
+### Course references
+
+None. This function sets the expirations of the paper view and uses no method from the lectures.
+"""
+function weekly_expirations(dates::Vector{Date}, date::Date)::Vector{Date}
+
+    # The listed dates from today on, in order, without repeats -
+    listed = Date[];
+    for k ∈ 1:length(dates)
+        if dates[k] >= date && !(dates[k] in listed)
+            push!(listed, dates[k]);
+        end
+    end
+    sort!(listed);
+
+    # Keep each date whose next date is in a later week. The week of a day starts on the Monday,
+    # day - (dayofweek(day) - 1) days. The last date has no next date, so it is the last of its week -
+    expirations = Date[];
+    number_of_dates = length(listed);
+    for k ∈ 1:number_of_dates
+        day = listed[k];
+        if k == number_of_dates
+            push!(expirations, day);
+        else
+            week_of_day = day - Day(dayofweek(day) - 1);
+            week_of_next = listed[k + 1] - Day(dayofweek(listed[k + 1]) - 1);
+            if week_of_next > week_of_day
+                push!(expirations, day);
+            end
+        end
+    end
+    return expirations;
+end
+
+"""
     splice_view(prices::NamedTuple, universe::DataFrame, estimates::DataFrame, tbill::DataFrame,
         tickers::Vector{String}, trades::DataFrame, bars::DataFrame, contracts::DataFrame) -> MarketView
 
@@ -601,7 +927,8 @@ Build today's market view from the stored prices and the tables that Alpaca retu
 3. Today's close of each ticker is its latest trade. USDG has a close of 1.0 on every day.
 4. The sector and the fixed estimates come from the data files. USDG has no row in those files, so its sector is
    `"ETF"`, as for the other tickers that are not stocks, and its α, β, and σ_ε are 0.
-5. The T-bill rate is the rate on today's date, and the expirations are SPY's listed expirations from today on.
+5. The T-bill rate is the rate on today's date. The expirations are the last listed SPY expiration of each week
+   from today on (see `weekly_expirations`), so that the paper view has the same expirations as the backtest.
 6. `g̃_M` and `ξ` come from `market_signals` on the SPY column of the history, with the gain `G` of the `_market` row.
 
 ### Course references
@@ -742,15 +1069,14 @@ function splice_view(prices::NamedTuple, universe::DataFrame, estimates::DataFra
     # The T-bill rate on today's date -
     rate = tbill_rate(tbill, view_date);
 
-    # SPY's listed expirations from today on, in order, without repeats -
-    expirations = Date[];
+    # SPY's listed expirations, then the last one of each week from today on -
+    listed = Date[];
     for i ∈ 1:nrow(contracts)
-        expiration = contracts.expiration_date[i];
-        if expiration >= view_date && !(expiration in expirations)
-            push!(expirations, expiration);
+        if !ismissing(contracts.expiration_date[i])
+            push!(listed, contracts.expiration_date[i]);
         end
     end
-    sort!(expirations);
+    expirations = weekly_expirations(listed, view_date);
 
     # The market signals from the SPY closes up to today, with the gain G of the _market row -
     k_spy = 0;
@@ -801,6 +1127,7 @@ Read the live prices from Alpaca, and build today's market view for the paper te
 - An error when `estimates_mode` is `"updated"`: the updated estimates are not supported in the paper view yet.
 - An `ArgumentError` when `estimates_mode` is neither `"fixed"` nor `"updated"`, or when a ticker is not in the
   practicum universe.
+- A `PaperRequestError` when a request to Alpaca fails (see `alpaca_call`).
 
 ### Method
 
@@ -809,7 +1136,8 @@ Read the live prices from Alpaca, and build today's market view for the paper te
    Today is the New York date of SPY's latest trade.
 3. Read the daily bars from 400 calendar days before the stored prices end through yesterday, adjusted for splits and
    distributions (`adjustment = "all"`), from all US exchanges (`feed = "sip"`).
-4. Read SPY's call contracts within 2% of SPY's price for the next year, for the listed expirations.
+4. Read SPY's call contracts within 2% of SPY's price through the Sunday after a year from today, for the listed
+   expirations.
 5. Build the view with `splice_view`.
 
 ### Course references
@@ -842,24 +1170,31 @@ function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::
     end
 
     # Today's latest trades, and today's date -
-    trades = api(client, MyStockLatestTradesEndpointModel(symbols = stock_tickers, feed = "iex"));
+    trades = alpaca_call(api, "the latest stock trades (MyStockLatestTradesEndpointModel)", client,
+        MyStockLatestTradesEndpointModel(symbols = stock_tickers, feed = "iex"));
     view_date = latest_trade_date(trades);
 
     # The daily bars from 400 calendar days before the stored prices end through yesterday -
     first_day = prices.dates[end] - Day(400);
-    bars = api(client, MyStockBarsEndpointModel(symbols = stock_tickers, timeframe = "1Day", start = first_day,
+    bars = alpaca_call(api, "the daily bars (MyStockBarsEndpointModel)", client,
+        MyStockBarsEndpointModel(symbols = stock_tickers, timeframe = "1Day", start = first_day,
         finish = view_date - Day(1), adjustment = "all", feed = "sip", limit = 10000));
 
-    # SPY's price, and SPY's call contracts near that price for the next year -
+    # SPY's price -
     spy_price = 0.0;
     for i ∈ 1:nrow(trades)
         if isequal(trades.symbol[i], "SPY")
             spy_price = trades.price[i];
         end
     end
-    contracts = api(client, MyOptionContractsEndpointModel(underlying_symbols = "SPY", type = "call",
-        expiration_date_gte = view_date, expiration_date_lte = view_date + Day(366),
-        strike_price_gte = 0.98 * spy_price, strike_price_lte = 1.02 * spy_price, limit = 10000));
+
+    # SPY's call contracts near that price, through the Sunday after a year from today, so that the last week is whole -
+    last_day = view_date + Day(366);
+    last_day = last_day + Day(7 - dayofweek(last_day));
+    contracts = alpaca_call(api, "the SPY option contracts (MyOptionContractsEndpointModel)", client,
+        MyOptionContractsEndpointModel(underlying_symbols = "SPY", type = "call", expiration_date_gte = view_date,
+        expiration_date_lte = last_day, strike_price_gte = 0.98 * spy_price, strike_price_lte = 1.02 * spy_price,
+        limit = 10000));
 
     # Build the view -
     return splice_view(prices, universe, estimates, tbill, view_list, trades, bars, contracts);
@@ -988,6 +1323,10 @@ Read the account and the positions of the paper account from Alpaca, and build t
 
 - The fund's `Book`, from `alpaca_book`.
 
+### Errors
+
+- A `PaperRequestError` when a request to Alpaca fails (see `alpaca_call`).
+
 ### Method
 
 Read the account and the positions from Alpaca, read the tickers of the universe from `data/universe.csv`, and pass
@@ -1000,8 +1339,8 @@ None. This function reads the broker's records and uses no method from the lectu
 function paper_book(client::AlpacaClient, ledger::DataFrame)::Book
 
     # The account and the positions, from Alpaca -
-    account = api(client, MyAccountEndpointModel());
-    positions = api(client, MyPositionsEndpointModel());
+    account = alpaca_call(api, "the account (MyAccountEndpointModel)", client, MyAccountEndpointModel());
+    positions = alpaca_call(api, "the positions (MyPositionsEndpointModel)", client, MyPositionsEndpointModel());
 
     # The tickers of the universe name the underlying of each option contract -
     universe = load_universe(joinpath(_ROOT, "data", "universe.csv"));
@@ -1113,6 +1452,10 @@ Read from Alpaca the quotes of the stocks, ETFs, and option contracts of a list 
 
 - The table of `quote_table`, with one row for each stock, ETF, and option contract of the orders.
 
+### Errors
+
+- A `PaperRequestError` when a request to Alpaca fails (see `alpaca_call`).
+
 ### Method
 
 Collect the stock and ETF symbols and the contract symbols of the option legs. Read the latest quotes and trades of the
@@ -1148,11 +1491,14 @@ function ticket_quotes(client::AlpacaClient, orders::Vector{Order})::DataFrame
 
     # Read the quotes and trades of the stocks, and the snapshots of the contracts -
     if !isempty(stock_symbols)
-        stock_quotes = api(client, MyStockLatestQuotesEndpointModel(symbols = stock_symbols, feed = "iex"));
-        stock_trades = api(client, MyStockLatestTradesEndpointModel(symbols = stock_symbols, feed = "iex"));
+        stock_quotes = alpaca_call(api, "the latest stock quotes (MyStockLatestQuotesEndpointModel)", client,
+            MyStockLatestQuotesEndpointModel(symbols = stock_symbols, feed = "iex"));
+        stock_trades = alpaca_call(api, "the latest stock trades (MyStockLatestTradesEndpointModel)", client,
+            MyStockLatestTradesEndpointModel(symbols = stock_symbols, feed = "iex"));
     end
     if !isempty(contract_symbols)
-        snapshots = api(client, MyOptionSnapshotsEndpointModel(symbols = contract_symbols));
+        snapshots = alpaca_call(api, "the option snapshots (MyOptionSnapshotsEndpointModel)", client,
+            MyOptionSnapshotsEndpointModel(symbols = contract_symbols));
     end
     return quote_table(stock_quotes, stock_trades, snapshots);
 end
@@ -1192,33 +1538,77 @@ function quote_mid(quotes::DataFrame, symbol::String)::Float64
 end
 
 """
-    round_cents(x::Float64) -> Float64
+    round_tick(x::Float64, tick::Float64) -> Float64
 
-Round a price to USD 0.01. Half a cent rounds up.
+Round a price to the nearest multiple of a price step. Half a step rounds up.
 
 ### Arguments
 
-- `x`: The price (USD), positive or negative.
+- `x`: The price (USD per share), positive or negative.
+- `tick`: The price step (USD per share), such as `0.01`, `0.05`, or `0.10`.
 
 ### Returns
 
-- The price rounded to a whole number of cents. `82.565` gives `82.57`, and `-2.845` gives `-2.84`.
+- The multiple of `tick` nearest to `x`, with at most 2 decimals. With `tick = 0.01`, `82.565` gives `82.57` and
+  `-2.845` gives `-2.84`. With `tick = 0.05`, `1.175` gives `1.2`.
 
 ### Method
 
-Count the cents, `100 x`, add half a cent and round down. A quote with a spread of 1 cent has its mid on half a cent,
-and the binary number for a price such as 82.565 is a little below it, so a millionth of a cent is added before
-rounding down.
+Count the steps, `x / tick`, add half a step, and round down. A quote with a spread of one step has its mid on half a
+step, and the binary number for a price such as 82.565 is a little below it, so a millionth of a step is added before
+rounding down. The steps times `tick` are rounded to 2 decimals, so that 29 steps of 0.05 give 1.45 and not
+1.4500000000000002.
 
 ### Course references
 
 None. This function rounds a price and uses no method from the lectures.
 """
-function round_cents(x::Float64)::Float64
+function round_tick(x::Float64, tick::Float64)::Float64
 
-    # Whole cents, with half a cent rounding up -
-    cents = floor(100.0 * x + 0.5 + 1e-6);
-    return cents / 100.0;
+    # Whole steps, with half a step rounding up -
+    steps = floor(x / tick + 0.5 + 1e-6);
+
+    # The price of those steps, without the rounding error of the multiplication -
+    return round(steps * tick; digits = 2);
+end
+
+"""
+    option_tick(underlying::String, price::Float64) -> Float64
+
+Find the price step of one option contract, for the limit price of an order of one leg.
+
+### Arguments
+
+- `underlying`: The underlying ticker of the option, such as `"AAPL"`.
+- `price`: The price of the option (USD per share of the underlying), such as the mid of its quote.
+
+### Returns
+
+- `0.01` for an option on SPY, QQQ, or IWM. For an option on any other underlying, `0.05` when `price` is below USD
+  3.00, and `0.10` when `price` is USD 3.00 or more.
+
+### Method
+
+The options of SPY, QQQ, and IWM trade in steps of USD 0.01 at every price. The step of another option depends on its
+underlying: USD 0.01 or 0.05 below USD 3.00, and 0.05 or 0.10 at or above USD 3.00. A multiple of 0.05 below USD 3.00,
+and of 0.10 at or above it, is a valid price for both kinds of underlying, so the paper test uses those steps.
+
+### Course references
+
+None. This function sets the price step of an order and uses no method from the lectures.
+"""
+function option_tick(underlying::String, price::Float64)::Float64
+
+    # SPY, QQQ, and IWM trade in steps of one cent -
+    if underlying == "SPY" || underlying == "QQQ" || underlying == "IWM"
+        return 0.01;
+    end
+
+    # Every other option: 0.05 below USD 3.00, and 0.10 at or above it -
+    if price < 3.0
+        return 0.05;
+    end
+    return 0.10;
 end
 
 """
@@ -1233,14 +1623,15 @@ Compute the limit price of one order of the ticket.
 
 ### Returns
 
-- The limit price, rounded to USD 0.01 with `round_cents`, or `NaN` when a quote the order needs is missing.
-  - A stock or ETF: the mid of its quote (USD per share).
+- The limit price, or `NaN` when a quote the order needs is missing.
+  - A stock or ETF: the mid of its quote, rounded to USD 0.01 (USD per share).
   - USDG: `1.0` (USD per token), its peg.
-  - An option order of one leg: the mid of the contract, a positive price (USD per share of the underlying), at least
-    USD 0.01.
-  - An option order of two to four legs: the net mid of one structure (USD per share of the underlying). It is
-    positive for a debit (the account pays) and negative for a credit (the account receives), as Alpaca.jl and the
-    MCP server read it.
+  - An option order of one leg: the mid of the contract (USD per share of the underlying), rounded to the step of
+    `option_tick`, and at least one step. The price is positive, and the side of the leg says whether the order buys
+    or sells.
+  - An option order of two to four legs: the net mid of one structure (USD per share of the underlying), rounded to
+    USD 0.01. It is positive for a debit (the account pays) and negative for a credit (the account receives), as
+    Alpaca.jl and the MCP server read it.
 
 ### Errors
 
@@ -1269,7 +1660,7 @@ function limit_price(order::Order, quotes::DataFrame)::Float64
         if isnan(mid)
             return NaN;
         end
-        return round_cents(mid);
+        return round_tick(mid, 0.01);
     end
 
     # Only options are left -
@@ -1277,13 +1668,15 @@ function limit_price(order::Order, quotes::DataFrame)::Float64
         throw(ArgumentError("The asset of an order must be :stock, :crypto, or :option."));
     end
 
-    # One leg trades at the mid of its contract, a positive price -
+    # One leg trades at the mid of its contract, rounded to the price step of the contract, and at least one step -
     if length(order.legs) == 1
-        mid = quote_mid(quotes, occ_symbol(order.legs[1]));
+        leg = order.legs[1];
+        mid = quote_mid(quotes, occ_symbol(leg));
         if isnan(mid)
             return NaN;
         end
-        return max(round_cents(mid), 0.01);
+        tick = option_tick(leg.underlying, mid);
+        return max(round_tick(mid, tick), tick);
     end
 
     # A structure trades at its net mid: the legs that buy, less the legs that sell, each times its ratio -
@@ -1300,7 +1693,7 @@ function limit_price(order::Order, quotes::DataFrame)::Float64
             net = net - leg.ratio * mid;
         end
     end
-    return round_cents(net);
+    return round_tick(net, 0.01);
 end
 
 """
@@ -1412,6 +1805,74 @@ function leg_intent(leg::Leg, book::Book)::String
 end
 
 """
+    split_mixed_orders(orders::Vector{Order}, book::Book) -> Tuple{Vector{Order},Vector{String}}
+
+Split each option structure that closes some positions and opens others into a closing order and an opening order.
+
+### Arguments
+
+- `orders`: The fund's orders, with listed option legs (see `snap_orders`).
+- `book`: The fund's books, to decide whether each leg opens or closes a position (see `leg_intent`).
+
+### Returns
+
+- A tuple `(result, notes)`. `result` holds the orders in the same order. An option order whose legs all open or all
+  close positions stays as it is, and so does every stock and USDG order. An option order with legs of both kinds
+  becomes two orders, the legs that close first and the legs that open second, each with the same number of
+  structures. `notes` holds one sentence for each order that was split.
+
+### Method
+
+Sort the legs of each option order with `leg_intent`. The ticket gives each order its own tag, and the MCP server's
+`submit_option_order` opens positions only, so a structure such as a roll, which buys back one contract and sells
+another, goes into the ticket as two orders.
+
+### Course references
+
+None. This function sorts the legs of an order and uses no method from the lectures.
+"""
+function split_mixed_orders(orders::Vector{Order}, book::Book)::Tuple{Vector{Order},Vector{String}}
+
+    result = Order[];
+    notes = String[];
+    for i ∈ 1:length(orders)
+        order = orders[i];
+
+        # Stock and USDG orders have no legs -
+        if order.asset != :option
+            push!(result, order);
+            continue;
+        end
+
+        # Sort the legs: the legs that close positions, and the legs that open them -
+        closing = Leg[];
+        opening = Leg[];
+        for j ∈ 1:length(order.legs)
+            if leg_intent(order.legs[j], book) == "close"
+                push!(closing, order.legs[j]);
+            else
+                push!(opening, order.legs[j]);
+            end
+        end
+
+        # An order whose legs all close or all open stays as it is -
+        if isempty(closing) || isempty(opening)
+            push!(result, order);
+            continue;
+        end
+
+        # Two orders: the legs that close, then the legs that open -
+        push!(result, Order(:option, order.symbol, order.side, order.quantity, closing, order.tag,
+            order.reason * " (the legs that close)"));
+        push!(result, Order(:option, order.symbol, order.side, order.quantity, opening, order.tag,
+            order.reason * " (the legs that open)"));
+        push!(notes, "The order \"$(order.reason)\" on $(order.symbol) closes some positions and opens others, so " *
+            "the ticket splits it into two orders: one for the legs that close and one for the legs that open.");
+    end
+    return (result, notes);
+end
+
+"""
     next_ticket(dir::String, date::Date) -> NamedTuple
 
 Find the number and the file paths of the next ticket of a day, and the number of its first order.
@@ -1494,7 +1955,8 @@ Build one order of the ticket: its tag, its quantity, its limit price, its time 
 
 ### Arguments
 
-- `order`: The order, with a whole quantity (see `whole_share_orders`) and listed option legs (see `snap_orders`).
+- `order`: The order, with a whole quantity (see `whole_share_orders`), listed option legs (see `snap_orders`), and
+  legs that all open or all close positions (see `split_mixed_orders`).
 - `tag`: The tag of the order, `prac-YYYYMMDD-NN`.
 - `book`: The fund's books, to decide whether the option legs open or close positions.
 - `quotes`: The table of `quote_table`.
@@ -1503,8 +1965,13 @@ Build one order of the ticket: its tag, its quantity, its limit price, its time 
 
 - A tuple `(entry, note)`. `entry` holds the fields `tag`, `asset`, `symbol`, `side`, `qty`, `type` (`"limit"`),
   `limit_price`, `time_in_force`, `tool`, and `reason`, and for an option order also `legs` (each with `symbol`, `side`,
-  and `ratio`) and `intent`. `note` is `""`. An order that cannot be priced, or an option order whose legs would open
-  some positions and close others, gives an empty `entry` and a note that says why the ticket leaves it out.
+  and `ratio`) and `intent`. `note` is `""`. An order that cannot be priced gives an empty `entry` and a note that
+  says why the ticket leaves it out.
+
+### Errors
+
+- An `ArgumentError` when the legs of an option order open some positions and close others. Split such an order
+  with `split_mixed_orders` first.
 
 ### Method
 
@@ -1576,12 +2043,11 @@ function ticket_entry(order::Order, tag::String, book::Book, quotes::DataFrame):
         push!(intents, leg_intent(leg, book));
     end
 
-    # An Alpaca order opens all of its legs or closes all of them -
+    # The legs of one entry all open or all close positions. split_mixed_orders splits the other orders first -
     for k ∈ 2:length(intents)
         if intents[k] != intents[1]
-            return (Dict{String,Any}(), "The order \"$(order.reason)\" on $(order.symbol) has legs that open positions " *
-                "and legs that close positions. An Alpaca order opens all of its legs or closes all of them, so the " *
-                "ticket leaves it out.");
+            throw(ArgumentError("The order \"$(order.reason)\" on $(order.symbol) has legs that open positions and " *
+                "legs that close positions. Split it with split_mixed_orders before ticket_entry."));
         end
     end
     entry["legs"] = legs;
@@ -1781,6 +2247,11 @@ function ticket_markdown(entries::Vector{Dict{String,Any}}, date::Date, number::
         "the `limit_price` is the net price of one structure: a positive price is a debit (the account pays), and a " *
         "negative price is a credit (the account receives).");
     println(io);
+    println(io, "Each limit price is the mid of the latest quote, rounded to a price step. The step is USD 0.01 for a " *
+        "stock, an ETF, an option on SPY, QQQ, or IWM, and the net price of two to four legs. For one option leg on " *
+        "any other underlying, the step is USD 0.05 below USD 3.00 and USD 0.10 at or above USD 3.00. The limit " *
+        "price of USDG is USD 1.0000.");
+    println(io);
 
     # A ticket without orders -
     if isempty(entries)
@@ -1848,7 +2319,8 @@ Write the day's ticket: a TOML file for the sender and a Markdown file for an AI
 
 ### Method
 
-1. Round the orders with `whole_share_orders`.
+1. Round the orders with `whole_share_orders`, and split each structure that closes some positions and opens others
+   with `split_mixed_orders`.
 2. Find the file paths and the first order number with `next_ticket`.
 3. Give each order the next tag of the day, `prac-YYYYMMDD-NN`, and build its entry with `ticket_entry`. An order
    that cannot be priced is left out, and its note goes into the ticket.
@@ -1863,9 +2335,13 @@ function write_ticket(orders::Vector{Order}, date::Date, dir::String, book::Book
     notes::Vector{String} = String[])::Tuple{String,String}
 
     # Whole shares, whole tokens, and whole structures -
-    (kept, share_notes) = whole_share_orders(orders, book);
+    (whole, share_notes) = whole_share_orders(orders, book);
     ticket_notes = copy(notes);
     append!(ticket_notes, share_notes);
+
+    # A structure that closes some positions and opens others becomes two orders -
+    (kept, split_notes) = split_mixed_orders(whole, book);
+    append!(ticket_notes, split_notes);
 
     # The file paths of the next ticket of the day, and its first order number -
     mkpath(dir);
@@ -1927,8 +2403,8 @@ Send one order of the ticket to the paper account through Alpaca.jl.
 
 ### Errors
 
-- An `AlpacaError` when Alpaca refuses the order, and an `ArgumentError` when Alpaca.jl finds the order not valid
-  before it sends anything.
+- A `PaperRequestError` when the order fails (see `alpaca_call`): its status is Alpaca's HTTP status when Alpaca
+  refused the order, and `0` when the order did not reach Alpaca or Alpaca.jl found it not valid before sending it.
 
 ### Method
 
@@ -1936,7 +2412,7 @@ Every order is a limit order with the tag as its `client_order_id`. A stock or E
 `MyEquityOrderModel`, and a USDG order with a `MyCryptoOrderModel`. An option order that opens positions goes through
 `submit` with its legs, and one that closes positions goes through `close` with its legs. `close` takes the side that
 opened each leg and sends the opposite side, with the intent `buy_to_close` or `sell_to_close`, so a leg that buys back
-a short contract is given to `close` with the side `"sell"`.
+a short contract is given to `close` with the side `"sell"`. Each call goes through `alpaca_call`.
 
 ### Course references
 
@@ -1953,16 +2429,16 @@ function send_order(client::AlpacaClient, entry::Dict{String,Any})::NamedTuple
     # A stock or ETF order -
     if entry["asset"] == "stock"
         model = MyEquityOrderModel(symbol = entry["symbol"], side = entry["side"], qty = quantity);
-        sent = submit(client, model; type = "limit", time_in_force = time_in_force, limit_price = price,
-            client_order_id = tag);
+        sent = alpaca_call(submit, "the order $(tag) (submit, the orders endpoint)", client, model; type = "limit",
+            time_in_force = time_in_force, limit_price = price, client_order_id = tag);
         return (status = sent.status, order_id = sent.id);
     end
 
     # A USDG order -
     if entry["asset"] == "crypto"
         model = MyCryptoOrderModel(symbol = entry["symbol"], side = entry["side"], qty = quantity);
-        sent = submit(client, model; type = "limit", time_in_force = time_in_force, limit_price = price,
-            client_order_id = tag);
+        sent = alpaca_call(submit, "the order $(tag) (submit, the orders endpoint)", client, model; type = "limit",
+            time_in_force = time_in_force, limit_price = price, client_order_id = tag);
         return (status = sent.status, order_id = sent.id);
     end
 
@@ -1984,11 +2460,11 @@ function send_order(client::AlpacaClient, entry::Dict{String,Any})::NamedTuple
     structures = Int(quantity);
     sent = nothing;
     if closing
-        sent = close(client, legs; qty = structures, type = "limit", time_in_force = time_in_force, limit_price = price,
-            client_order_id = tag);
+        sent = alpaca_call(close, "the order $(tag) (close, the orders endpoint)", client, legs; qty = structures,
+            type = "limit", time_in_force = time_in_force, limit_price = price, client_order_id = tag);
     else
-        sent = submit(client, legs; qty = structures, type = "limit", time_in_force = time_in_force, limit_price = price,
-            client_order_id = tag);
+        sent = alpaca_call(submit, "the order $(tag) (submit, the orders endpoint)", client, legs; qty = structures,
+            type = "limit", time_in_force = time_in_force, limit_price = price, client_order_id = tag);
     end
     return (status = sent.status, order_id = sent.id);
 end
@@ -2008,16 +2484,16 @@ Send the orders of a ticket to the paper account through Alpaca.jl, with a y/n p
 
 - A table with one row for each order of the ticket and the columns `tag`, `asset`, `symbol`, `side`, `qty`,
   `limit_price`, `status`, `order_id`, and `message`. The status is Alpaca's status of a sent order (such as
-  `"accepted"`), `"skipped"` for an order you did not confirm, `"rejected"` when Alpaca refused the order, or `"error"`
-  when the order did not reach Alpaca. The message says why an order was rejected or did not reach Alpaca.
+  `"accepted"`), `"skipped"` for an order you did not confirm, `"rejected"` when Alpaca answered and refused the
+  order, or `"error"` when the order did not reach Alpaca. The message is the message of the `PaperRequestError`
+  (see `alpaca_call`): it says why the order failed and how to retry.
 
 ### Method
 
 Read the ticket. For each order, print one line that says what it trades. With `confirm`, read your answer, and send
-the order only when the answer is `y`. Send the order with `send_order`. An order that Alpaca refuses, such as an
-order whose tag Alpaca has seen before, is recorded with Alpaca's message, and the next order is sent. For any other
-error, the message names only the type of the error, because the message of a failed request can hold the request,
-and the request holds the keys.
+the order only when the answer is `y`. Send the order with `send_order`. An order that fails, such as an order whose
+tag Alpaca has seen before, is recorded with the message of its `PaperRequestError`, and the next order is sent. Any
+other error is recorded with the name of its type only. Ctrl-C stops the sender.
 
 ### Course references
 
@@ -2057,15 +2533,15 @@ function send_ticket(client::AlpacaClient, ticket_path::String; confirm::Bool = 
             catch e
                 if e isa InterruptException
                     rethrow();
-                elseif e isa AlpacaError
+                elseif e isa PaperRequestError && e.status > 0
                     status = "rejected";
-                    message = e.message;
-                elseif e isa ArgumentError
+                    message = e.msg;
+                elseif e isa PaperRequestError
                     status = "error";
                     message = e.msg;
                 else
                     status = "error";
-                    message = "The order did not reach Alpaca ($(typeof(e))).";
+                    message = "The order was not sent ($(nameof(typeof(e)))).";
                 end
             end
         end
