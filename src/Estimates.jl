@@ -4,11 +4,13 @@
 # exponentially weighted regression of the growth rate of the stock on the growth rate of the market. The
 # regression keeps six sums, and the function ewls_update (in your track file, on Advanced) adds one day to them.
 # This file holds the other two steps: the first seeds the six sums from the fitted estimates in
-# data/estimates.csv, and the second turns the six sums back into the estimates.
+# data/estimates.csv, and the second turns the six sums back into the estimates. The file also computes the two
+# market signals of the last day from the SPY closes: the smoothed growth rate of the market and the market-state signal.
 #
 # The file reads from top to bottom:
 #   1. ewls_start      seeds the six sums from a fitted α, β, and σ_ε, as if the fit had seen prior_weight days
 #   2. ewls_estimates  recovers α, β, and σ_ε from the six sums
+#   3. market_signals  the smoothed growth rate of the market, g̃_M, and the market-state signal, ξ, on the last day
 #
 # Names used in this file, with their units:
 #   state            Vector{Float64}  the six sums [Sw, Swx, Swy, Swxx, Swxy, Swyy]; x is the growth rate of the
@@ -19,6 +21,10 @@
 #   market_mean      Float64          mean growth rate of the market in the fit window (1/yr)
 #   market_variance  Float64          variance of the growth rate of the market in the fit window (1/yr²)
 #   prior_weight     Float64          number of days of data that the fitted estimates are worth (days)
+#   spy_closes       Vector{Float64}  the SPY closes up to the last day, oldest first (USD per share)
+#   G                Float64          gain of the market-state signal (dimensionless)
+#   g̃_M              Float64          smoothed growth rate of the market (1/yr)
+#   ξ                Float64          market-state signal (dimensionless)
 #
 # Julia notes for this file:
 #   zeros(n)    a list of n zeros
@@ -26,6 +32,9 @@
 #   sqrt(x)     the square root of x
 #   a^2         a squared
 #   (a = 1, b = 2)   a named tuple; the entry a is read with t.a
+#   log(x)      the natural logarithm of x
+#   isfinite(x) is true when x is a number that is not NaN and not infinite
+#   push!(list, x)   adds x at the end of list
 
 """
     ewls_start(α::Float64, β::Float64, σ_ε::Float64, market_mean::Float64, market_variance::Float64,
@@ -125,4 +134,82 @@ function ewls_estimates(state::Vector{Float64})::NamedTuple
     σ_ε = sqrt(max(mean_squared_error, 0.0));
 
     return (α = α, β = β, σ_ε = σ_ε);
+end
+
+"""
+    market_signals(spy_closes::Vector{Float64}, G::Float64) -> NamedTuple
+
+Compute the two market signals of the last day from the SPY closes: the smoothed growth rate of the market and the
+market-state signal.
+
+### Arguments
+
+- `spy_closes`: The SPY closes up to and including the last day, oldest first (USD per share). An entry that is `NaN`
+  is skipped.
+- `G`: The gain of the market-state signal (dimensionless): the `σ_ε` entry of the `_market` row of
+  `data/estimates.csv`.
+
+### Returns
+
+- A named tuple `(g̃_M, ξ)`: the smoothed growth rate of the market on the last day (1/yr), and the market-state signal
+  on the last day (dimensionless).
+
+### Errors
+
+- An `ArgumentError` when fewer than 2 closes are finite.
+
+### Method
+
+1. The growth rate of each day is `g = (1/Δt) ln(S(t+Δt)/S(t))` with `Δt = 1/252`. The smoothed growth rate `g̃_M` is
+   the exponential moving average of the growth rates with a span of 252 days, which puts the weight `2/253` on each
+   new day. The average starts at the first growth rate.
+2. The short and the long averages are exponential moving averages of the closes, with spans of 21 and 63 days
+   (weights `2/22` and `2/64`). Both start at the first close. The market-state signal is
+   `ξ = −G (short/long − 1)`, which is positive when the short average is below the long average, after the market
+   has fallen.
+
+### Course references
+
+- Course topic: exponential moving averages, the smoothed growth rate of the market, and the market-state signal of
+  the utility portfolio.
+"""
+function market_signals(spy_closes::Vector{Float64}, G::Float64)::NamedTuple
+
+    # Keep the finite closes -
+    closes = Float64[];
+    for k ∈ 1:length(spy_closes)
+        if isfinite(spy_closes[k])
+            push!(closes, spy_closes[k]);
+        end
+    end
+
+    # A growth rate needs two closes -
+    number_of_closes = length(closes);
+    if number_of_closes < 2
+        throw(ArgumentError("The market signals need at least 2 SPY closes."));
+    end
+
+    # The smoothed growth rate: an exponential moving average of the daily growth rates, started at the first one -
+    Δt = 1.0 / 252.0;
+    a = 2.0 / (252.0 + 1.0);
+    g̃_M = (1.0 / Δt) * log(closes[2] / closes[1]);
+    for k ∈ 3:number_of_closes
+        g = (1.0 / Δt) * log(closes[k] / closes[k - 1]);
+        g̃_M = a * g + (1.0 - a) * g̃_M;
+    end
+
+    # The short (21-day) and the long (63-day) moving averages of the closes, both started at the first close -
+    a_short = 2.0 / (21.0 + 1.0);
+    a_long = 2.0 / (63.0 + 1.0);
+    short_average = closes[1];
+    long_average = closes[1];
+    for k ∈ 2:number_of_closes
+        short_average = a_short * closes[k] + (1.0 - a_short) * short_average;
+        long_average = a_long * closes[k] + (1.0 - a_long) * long_average;
+    end
+
+    # The market-state signal is positive when the short average is below the long average -
+    ξ = -G * (short_average / long_average - 1.0);
+
+    return (g̃_M = g̃_M, ξ = ξ);
 end

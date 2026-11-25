@@ -69,8 +69,11 @@ include(joinpath(_ROOT, "src", "Types.jl"));
 # The books: fills, option settlement, income, margin interest, and margin calls. They price options with Pricing.jl -
 include(joinpath(_ROOT, "src", "Book.jl"));
 
-# The running estimates of a stock: the seed of the six sums, and the estimates recovered from them -
+# The running estimates of a stock (the seed of the six sums, and the estimates recovered from them) and the market signals -
 include(joinpath(_ROOT, "src", "Estimates.jl"));
+
+# The paper test: the market view and the books from Alpaca, the ticket, and the sender -
+include(joinpath(_ROOT, "src", "Paper.jl"));
 
 # The track source: the starter in src/, or the instructor's reference with --solution. The track name picks the file -
 _TRACK_FILE = "";
