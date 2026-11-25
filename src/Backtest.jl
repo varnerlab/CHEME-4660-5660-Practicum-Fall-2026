@@ -54,6 +54,9 @@
 #   joinpath(_ROOT, "data", "x")   the path of the file x in the data folder of the practicum
 #   view(A, rows, columns)         a window into the matrix A that reads the same memory instead of copying it
 #   zeros(n, m), fill(x, n)        an n × m matrix of zeros, and a list of n copies of x
+#   zeros(Int, n)                  a list of n integer zeros
+#   isempty(list)                  is true when list has no entries
+#   x[end]                         the last entry of the list x
 #   Dict{String,Int}()             an empty lookup table from tickers to column numbers
 #   Dict{String,Vector{Float64}}() an empty lookup table from benchmark names to lists of numbers
 #   get(table, key, 0)             the entry key of a Dict, or 0 when the Dict has no such entry
@@ -318,12 +321,14 @@ Find the largest fall of the wealth below its peak.
 
 ### Returns
 
-- The largest drawdown, as a share of the peak wealth: `0.0` when the wealth never falls below an earlier peak.
+- The largest drawdown, as a share of the peak wealth: `0.0` when the wealth never falls below an earlier peak, and
+  `1.0` when the wealth reaches zero or falls below zero.
 
 ### Method
 
 The peak starts at `capital`. At each close, the peak is the largest wealth so far, and the drawdown is
-`1 − wealth / peak`. Keep the largest drawdown.
+`1 − wealth / peak`. A wealth at or below zero has lost the whole peak, so its drawdown is `1.0`. Keep the largest
+drawdown.
 
 ### Course references
 
@@ -339,6 +344,10 @@ function max_drawdown(wealth::Vector{Float64}, capital::Float64)::Float64
             peak = wealth[t];
         end
         drawdown = 1.0 - wealth[t] / peak;
+        # A wealth at or below zero has lost the whole peak -
+        if wealth[t] <= 0.0
+            drawdown = 1.0;
+        end
         if drawdown > largest
             largest = drawdown;
         end
@@ -360,14 +369,16 @@ Compute the Sharpe ratio of the growth rate of the wealth over the T-bill rate.
 
 ### Returns
 
-- The Sharpe ratio, per year. `NaN` when the excess growth rates do not vary, or when the wealth is not positive
-  at every close.
+- The Sharpe ratio, per year. `NaN` when the excess growth rates do not vary, when there are fewer than two days, or
+  when the wealth is not positive at every close.
 
 ### Method
 
 The growth rate of day `t` is `g = (1/Δt) ln(wealth[t] / wealth[t − 1])`, with `capital` before the first day, and the
 excess growth rate is `g − rates[t]`. The Sharpe ratio is `mean(excess) / (std(excess) × sqrt(Δt))`: the mean excess
-growth rate divided by its volatility over one year.
+growth rate divided by its volatility over one year. The rounding of the logarithms leaves a tiny standard deviation
+in excess growth rates that do not vary, such as those of a wealth that grows at the T-bill rate. So a standard
+deviation of at most `1e-12 × max(abs(mean(excess)), 1.0)` counts as no variation, and the Sharpe ratio is `NaN`.
 
 ### Course references
 
@@ -388,15 +399,16 @@ function sharpe_ratio(wealth::Vector{Float64}, capital::Float64, rates::Vector{F
         previous = wealth[t];
     end
 
-    # The Sharpe ratio needs excess growth rates that vary -
+    # The Sharpe ratio needs excess growth rates that vary by more than their rounding -
     if n < 2
         return NaN;
     end
+    average = mean(excess);
     spread = std(excess);
-    if !(spread > 0.0)
+    if !(spread > 1e-12 * max(abs(average), 1.0))
         return NaN;
     end
-    return mean(excess) / (spread * sqrt(Δt));
+    return average / (spread * sqrt(Δt));
 end
 
 """
@@ -418,9 +430,10 @@ Compute the measures of a run of a fund.
   - `growth_rate`: the growth rate of the equity over the run, `(1/T) ln(terminal / start_capital)` with `T` the number
     of days times `Δt` (1/yr), or `-Inf` when the terminal equity is not positive;
   - `sharpe`: the Sharpe ratio from `sharpe_ratio`;
-  - `max_drawdown`: the largest drawdown from `max_drawdown`, as a share of the peak wealth;
+  - `max_drawdown`: the largest drawdown from `max_drawdown`, as a share of the peak wealth, and `1.0` when the
+    equity reaches zero or falls below zero;
   - `turnover`: the value traded per year divided by the average equity, where the value traded adds the size of the
-    cash of every fill;
+    cash of every fill, or `NaN` when the average equity is not positive;
   - `margin_calls`: the number of days with a margin call, an `Int`.
 
 ### Errors
@@ -464,12 +477,16 @@ function fund_metrics(records::Vector{DayRecord}, trades::DataFrame, rates::Vect
         growth_rate = log(terminal / capital) / years;
     end
 
-    # The value traded per year, divided by the average equity -
+    # The value traded per year, divided by the average equity. An average equity at or below zero gives no turnover -
     traded = 0.0;
     for k ∈ 1:nrow(trades)
         traded = traded + abs(trades.cash[k]);
     end
-    turnover = traded / years / mean(wealth);
+    average_equity = mean(wealth);
+    turnover = NaN;
+    if average_equity > 0.0
+        turnover = traded / years / average_equity;
+    end
 
     return (terminal = terminal, growth_rate = growth_rate, sharpe = sharpe_ratio(wealth, capital, rates, settings.Δt),
         max_drawdown = max_drawdown(wealth, capital), turnover = turnover, margin_calls = margin_calls);

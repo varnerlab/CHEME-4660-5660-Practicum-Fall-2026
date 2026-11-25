@@ -58,6 +58,7 @@
 #   isempty(list)    is true when list has no entries; copy(list) is a new list with the same entries
 #   isdefined(@__MODULE__, :ewls_update)   is true when a function named ewls_update is loaded
 #   throw(ArgumentError(text))   stops the program with an error message
+#   throw(ErrorException(text))  stops the program with an error message, for a setup problem rather than a bad input
 
 # The DataFrames package holds the table of the fixed estimates -
 using DataFrames;
