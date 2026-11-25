@@ -8,7 +8,8 @@
 # T-bill rate. USDG closes at 1.00, except during a depeg. A path holds a depeg with the chance depeg_chance times the
 # length of the path in years, 0.02 for a one-year path. The depeg starts on a random trading day of the path, holds the
 # USDG close at 1 - depeg_depth (0.88) for depeg_days trading days (5), or until the path ends, and then the close
-# returns to 1.00. The depeg draws its own random numbers, so that it never changes the market of a path.
+# returns to 1.00. A day-one depeg precedes a fund's first purchase at the close. The depeg draws its own random
+# numbers, so that it never changes the rest of the market.
 #
 # On each path, the engine runs the fund one trading day at a time, as in the backtest. The four benchmarks and the
 # comparison fund run on the same path. The five deployment gates then test the fund across the paths:
@@ -615,8 +616,7 @@ Run a fund on synthetic paths, with the four benchmarks and the comparison fund 
   - `percentiles`: the 5th, 25th, 50th, 75th, and 95th percentiles of the fund's wealth across the paths, one row for
     each day from day 0, when the wealth is the starting capital, `(stress_days + 1) × 5` (USD);
   - `comparison`: the name of the comparison fund, from `comparison_name`;
-  - `notes`: the notes of the fund's runs that start with `"error"`, with the number of the path after `"error: "`,
-    such as `"error: path 3: 2027-02-05: ..."`. The list is empty when no order stopped.
+  - `notes`: errors from either fund, with the path number. For Expert funds, this list also includes dropped orders.
 
 ### Errors
 
@@ -632,7 +632,7 @@ Read the generator with `load_generator` and the stored prices with `load_prices
    the wealth of each day, and the notes that start with `"error"`.
 3. Compute the NPV of the path with `net_present_value`.
 4. Compute the four benchmarks on the same views with `view_benchmarks`, and keep the wealth of each at the end of the
-   path.
+   path. Cash also earns the first day's T-bill rate, so its interest covers the horizon used for NPV.
 5. The comparison fund is the 60/40 benchmark, or, for a fund with updated estimates, the same fund with fixed
    estimates, run with `run_fund` on the views of the same path in the fixed mode. Both views hold the same market,
    because the market of a path depends only on its seed.
@@ -702,8 +702,11 @@ function stress(fund::NamedTuple, settings::NamedTuple; paths::Int)::NamedTuple
 
         # The notes of the run that start with "error", with the number of the path -
         for k ∈ 1:length(fund_run.notes)
-            if startswith(fund_run.notes[k], "error")
-                push!(notes, "error: path $(p): " * chopprefix(fund_run.notes[k], "error: "));
+            note = fund_run.notes[k];
+            if startswith(note, "error")
+                push!(notes, "error: path $(p): " * chopprefix(note, "error: "));
+            elseif fund.design == "expert" && occursin(": dropped the order to ", note)
+                push!(notes, "path $(p): " * note);
             end
         end
 
@@ -715,6 +718,7 @@ function stress(fund::NamedTuple, settings::NamedTuple; paths::Int)::NamedTuple
         for j ∈ 1:length(benchmark_names)
             benchmarks[benchmark_names[j]][p] = path_benchmarks[benchmark_names[j]][days];
         end
+        benchmarks["T-bills"][p] *= exp(rates[1] * settings.Δt);
 
         # 5. The comparison fund on the same path: the 60/40 benchmark, or the same fund with fixed estimates -
         if comparison == "60/40"
@@ -724,6 +728,12 @@ function stress(fund::NamedTuple, settings::NamedTuple; paths::Int)::NamedTuple
                 estimates_mode = "fixed");
             fixed_run = run_fund(fixed_fund, fixed_views, settings);
             comparison_terminal[p] = fixed_run.records[days].equity;
+            for k ∈ 1:length(fixed_run.notes)
+                if startswith(fixed_run.notes[k], "error")
+                    push!(notes, "error: path $(p), fixed comparison: " * chopprefix(fixed_run.notes[k], "error: "));
+                    comparison_terminal[p] = NaN;
+                end
+            end
         end
     end
 
@@ -764,7 +774,8 @@ Test a fund with the five deployment gates of the stress test.
 
 ### Method
 
-Compute the five values and compare each with its limit. A gate passes at its limit. A path whose Sharpe ratio is
+Compute the five values and compare each with its limit. A gate passes at its limit. If the fixed comparison run
+fails on any path, the comparison gate has no limit and fails. A path whose Sharpe ratio is
 `NaN`, such as a path whose wealth reached zero, counts as the lowest Sharpe ratio, so that the path counts against the
 Sharpe gate.
 
@@ -810,6 +821,12 @@ function gates(result::NamedTuple, settings::NamedTuple)::DataFrame
     # Gate 4: the median terminal wealth of the fund and of the comparison fund -
     median_terminal = median(result.terminal);
     comparison_median = median(result.comparison_terminal);
+    for k ∈ 1:n
+        if !isfinite(result.comparison_terminal[k])
+            comparison_median = NaN;
+            break;
+        end
+    end
 
     # Gate 5: the median NPV -
     median_npv = median(result.npv);

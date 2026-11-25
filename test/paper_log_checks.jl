@@ -1,0 +1,79 @@
+# Paper evidence checks. The checker reads books.csv and fills.csv produced by paper mode.
+# Julia notes: Set{Date}() stores each date once. ismissing checks a blank CSV field.
+
+"""Return whether both paper log files exist."""
+function check_paper_files(dir::String)::Bool
+    return isfile(joinpath(dir, "books.csv")) && isfile(joinpath(dir, "fills.csv"));
+end
+
+"""Return whether books.csv records runs on five distinct exchange trading days."""
+function check_paper_days(dir::String)::Bool
+    # Check the dates against the same trading calendar used by the market views -
+    books = read_log(joinpath(dir, "books.csv"));
+    if nrow(books) == 0
+        return false;
+    end
+    dates = Set{Date}();
+    for k ∈ 1:nrow(books)
+        if !ismissing(books.date[k])
+            push!(dates, Date(books.date[k]));
+        end
+    end
+    if isempty(dates)
+        return false;
+    end
+    calendar = trading_days(minimum(dates), maximum(dates));
+    return length(intersect(dates, calendar)) >= 5;
+end
+
+"""Return whether the deployed fund has a matched fill in each of its three sleeves."""
+function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
+    # The fill must have reached Alpaca, match the ticket, and have a positive filled quantity -
+    fills = read_log(joinpath(dir, "fills.csv"));
+    equity = false;
+    fixed_income = false;
+    option = false;
+    income_symbols = (fund.fixed_income,);
+    if fund.design == "expert"
+        income_symbols = ("SGOV", "TLT", "USDG");
+    end
+    universe = load_universe(joinpath(_ROOT, "data", "universe.csv"));
+    for k ∈ 1:nrow(fills)
+        if fills.matched[k] !== true || ismissing(fills.filled[k]) || !(0.0 < fills.filled[k] < Inf)
+            continue;
+        end
+        symbol = String(fills.symbol[k]);
+        normalized = replace(symbol, "USDG/USD" => "USDG", "USDGUSD" => "USDG");
+        legs = split(symbol);
+        contracts = !isempty(legs);
+        for leg ∈ legs
+            contracts = contracts && occursin(r"^[A-Z][A-Z0-9.]*\d{6}[CP]\d{8}$", leg);
+        end
+        if contracts
+            option = true;
+        elseif normalized in income_symbols
+            fixed_income = true;
+        elseif fund.design == "expert" && normalized in universe.ticker
+            equity = true;
+        elseif normalized in fund.tickers
+            equity = true;
+        end
+    end
+    return equity && fixed_income && option;
+end
+
+"""Return whether books.csv records a finite fund value for its most recent run."""
+function check_paper_value(dir::String)::Bool
+    books = read_log(joinpath(dir, "books.csv"));
+    if nrow(books) == 0
+        return false;
+    end
+    latest = maximum(skipmissing(books.date));
+    for k ∈ nrow(books):-1:1
+        if isequal(books.date[k], latest)
+            value = books.fund_value[k];
+            return value isa Real && isfinite(value);
+        end
+    end
+    return false;
+end

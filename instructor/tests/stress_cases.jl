@@ -276,8 +276,9 @@ end
     @test first_run.benchmarks isa Dict{String,Vector{Float64}}
     @test sort(collect(keys(first_run.benchmarks))) == ["60/40", "Equal weight", "SPY", "T-bills"]
     @test all(name -> length(first_run.benchmarks[name]) == 2, collect(keys(first_run.benchmarks)))
-    # Cash at the T-bill rate grows for every trading day after the first -
-    @test first_run.benchmarks["T-bills"] ≈ fill(s.start_capital * exp(last_rate * s.Δt * (days - 1)), 2) rtol = 1e-12
+    # Cash at the T-bill rate grows over the same horizon as the NPV discount -
+    @test first_run.benchmarks["T-bills"] ≈ fill(s.start_capital * exp(last_rate * s.Δt * days), 2) rtol = 1e-12
+    @test net_present_value(first_run.benchmarks["T-bills"][1], fill(last_rate, days), s) ≈ 0.0 atol = 1e-8
     # The comparison fund of a Standard fund is the 60/40 benchmark, on the same paths, and it is never empty -
     @test first_run.comparison == "60/40"
     @test first_run.comparison_terminal == first_run.benchmarks["60/40"]
@@ -319,7 +320,7 @@ end
     @test isempty(spy_run.notes) && isempty(lever_run.notes)
 end
 
-@testset "with depeg_chance = 1.0, a USDG-only fund's minimum path value is ≤ 0.88 × its start" begin
+@testset "a USDG-only fund loses 12% when a depeg follows its first purchase" begin
     # The reward is 0 here, so that the reward credited before the depeg does not lift the fund's value -
     usdg_fund = stress_fund(fixed_income = "USDG", fixed_income_weight = 1.0);
     depeg_settings = merge(s, (depeg_chance = 1.0, usdg_rate = 0.0));
@@ -334,6 +335,13 @@ end
     # The same fund without the depeg never falls below its start by more than the half-spread -
     calm_run = stress(usdg_fund, merge(calm_settings, (usdg_rate = 0.0,)); paths = 2);
     @test minimum(calm_run.percentiles) >= s.start_capital * (1.0 - 2 * s.usdg_half_spread)
+
+    # If a depeg starts on day one, the fund buys at the lower close -
+    @test usdg_closes(depeg_settings; path = 1, days = s.stress_days, seed = 126)[1] == 1.0 - s.depeg_depth
+    first_day = synthetic_views(generator, prices, depeg_settings; path = 1, days = s.stress_days, seed = 126,
+        estimates_mode = "fixed");
+    first_day_run = run_fund(usdg_fund, first_day, depeg_settings);
+    @test first_day_run.records[1].equity >= s.start_capital * (1.0 - 2 * s.usdg_half_spread)
 end
 
 updated_a = merge(fund_a, (estimates = "updated",));
