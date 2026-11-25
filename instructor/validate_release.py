@@ -31,7 +31,9 @@ def run_julia(root: Path, environment: dict, *arguments: str) -> str:
         env=environment, capture_output=True, text=True, timeout=900,
     )
     if process.returncode != 0:
-        raise RuntimeError(f"{arguments[0]} failed in {root.name}:\n{(process.stdout + process.stderr)[-5000:]}")
+        raise RuntimeError(
+            f"{arguments[0]} failed in {root.name}:\n{process.stdout[-16000:]}\n{process.stderr[-4000:]}"
+        )
     return process.stdout
 
 
@@ -98,6 +100,7 @@ def validate(commit: str) -> Path:
             "LANG": "en_US.UTF-8",
             "JULIA_DEPOT_PATH": os.pathsep.join((str(depot), os.environ.get("JULIA_DEPOT_PATH", str(home / ".julia")))),
             "JULIA_PKG_OFFLINE": "true",
+            "JULIA_PKG_PRECOMPILE_AUTO": "0",
             "ALPACA_CREDENTIALS": str(work / "absent" / "apidata.toml"),
         }
         references = ROOT / "instructor" / "reference"

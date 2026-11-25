@@ -24,7 +24,9 @@ const JUMP_ALLOWLIST = Tuple{String,Date,String}[
     ("EPAM", Date(2022, 2, 28), "invasion of Ukraine; raw close 382.43 to 207.75"),
     ("FISV", Date(2025, 10, 29), "earnings and a guidance cut; raw close 126.17 to 70.60"),
     ("GL", Date(2024, 4, 11), "short-seller report; raw close 104.93 to 49.17"),
-    ("MRNA", Date(2026, 8, 19), "raw close also jumps, 62.96 to 174.38 (cause not researched)"),
+    # Moderna's August 19 announcement of the INTerpath-001 Phase 3 results -
+    # https://www.modernatx.com/ir-insights-phase-3-intesmeran
+    ("MRNA", Date(2026, 8, 19), "positive Phase 3 melanoma trial results; raw close 62.96 to 174.38"),
     ("PCG", Date(2019, 1, 14), "bankruptcy warning; raw close 17.59 to 8.38"),
     ("SMCI", Date(2020, 1, 14), "raw close is 15.65 for three days, then 27.00 when trading resumed"),
 ];

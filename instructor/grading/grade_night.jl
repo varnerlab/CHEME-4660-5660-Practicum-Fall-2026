@@ -163,7 +163,7 @@ function read_nightly_report(work::String, track::String)::NamedTuple
     # Failed check names identify the next step without copying runtime text into the CSV -
     failures = String[];
     for entry ∈ eachmatch(r"(?m)^- FAIL ([^—\r\n]+) —", report)
-        push!(failures, strip(entry.captures[1]));
+        push!(failures, Base.strip(entry.captures[1]));
     end
     if occursin(r"(?m)^Setup error: ", report)
         push!(failures, "Track source or fund settings could not load.");
@@ -186,7 +186,7 @@ function grade_archive(zip::String, identity::NamedTuple, root::String, python::
             environment = grading_environment(work);
             extractor = joinpath(@__DIR__, "extract_submission.py");
             command = ignorestatus(`$python -I $extractor $zip $work`);
-            response = strip(read(pipeline(setenv(command, environment); stdin = devnull, stderr = devnull), String));
+            response = Base.strip(read(pipeline(setenv(command, environment); stdin = devnull, stderr = devnull), String));
             extraction = match(r"^track=(standard|advanced|expert)$", response);
             if isnothing(extraction)
                 if isempty(response)
@@ -210,6 +210,7 @@ function grade_archive(zip::String, identity::NamedTuple, root::String, python::
         if err isa InterruptException
             rethrow();
         end
+        failure = "$(chop(failure; tail = 1)) ($(nameof(typeof(err)))).";
     finally
         rm(work; recursive = true, force = true);
     end
