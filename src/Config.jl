@@ -40,7 +40,7 @@
 #   throw(...)        stops the program with an error message
 
 # TOML reads the settings file, and Dates holds the Date type -
-using TOML, Dates
+using TOML, Dates;
 
 """
     config_setting(settings::Dict, key::String, T::Type)
@@ -62,6 +62,14 @@ Read one setting from a parsed TOML file and convert it to type `T`.
 - An `ArgumentError` when the setting is missing or cannot be converted to `T`. An integer setting
   must be written as a whole number (`100`, not `100.0`), and a date setting as a TOML date
   (`2025-01-02`, without quotes).
+
+### Method
+
+Look up the key in the parsed file, check that the value has the kind of type `T` needs, and convert it.
+
+### Course references
+
+None. This function reads the settings file and uses no method from the lectures.
 """
 function config_setting(settings::Dict, key::String, T::Type)
 
@@ -112,6 +120,14 @@ Stop with a one-sentence message when a setting fails a check.
 ### Errors
 
 - An `ArgumentError` with `message` when `ok` is `false`.
+
+### Method
+
+Throw the error when `ok` is `false`; otherwise return `nothing`.
+
+### Course references
+
+None. This function checks the settings file and uses no method from the lectures.
 """
 function check_setting(ok::Bool, message::String)
 
@@ -138,6 +154,14 @@ Read a TOML settings file and check every value.
 ### Errors
 
 - An `ArgumentError` with a one-sentence message when a setting is missing or not valid.
+
+### Method
+
+Parse the TOML file, read each setting with `config_setting`, check each value with `check_setting`, and return the settings in a `NamedTuple`.
+
+### Course references
+
+None. This function reads the settings file and uses no method from the lectures.
 """
 function load_config(path::String)::NamedTuple
 
