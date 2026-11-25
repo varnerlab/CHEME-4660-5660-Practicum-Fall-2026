@@ -1,4 +1,4 @@
-# Pick the tickers of the example fund B in config/funds.toml. Instructor only.
+# Pick the tickers of the example funds A and B in config/funds.toml. Instructor only.
 #
 # Run from the practicum folder after pull_prices.jl:
 #
@@ -13,7 +13,11 @@
 #   3. The 10 sectors whose best stock has the highest R²: the 10 tickers of the equity sleeve, one per sector.
 #   4. The option tickers: the two of those 10 stocks with the lowest close on the last day of the fit window, so that
 #      a put on each stock fits the collateral of the option sleeve.
-# The script prints the table that the comments of config/funds.toml record.
+# The rule of fund A's option tickers (utility basket, covered calls bought as a buy-write, SGOV 0.40):
+#   5. The two stocks, from different sectors, with the highest R² (as in step 1) among the stocks that closed under
+#      USD 80 on the last day of the data, so that the option sleeve's budget of USD 10,000 per ticker buys at least
+#      one lot of 100 shares.
+# The script prints the tables that the comments of config/funds.toml record.
 using Printf, DataFrames, Statistics;
 
 include(joinpath(@__DIR__, "..", "..", "Include.jl"));
@@ -30,6 +34,8 @@ g_m = log.(spy_close[2:end] ./ spy_close[1:end - 1]) ./ Δt;
 # The R² of each stock, and the stock with the highest R² in each sector -
 best_ticker = Dict{String,String}();
 best_r2 = Dict{String,Float64}();
+r2_of = Dict{String,Float64}();
+sector_of = Dict{String,String}();
 for j ∈ 1:length(prices.tickers)
     row = universe_row(universe, prices.tickers[j]);
     if row == 0 || universe.kind[row] != "stock"
@@ -46,6 +52,8 @@ for j ∈ 1:length(prices.tickers)
     end
     r2 = cor(x, y)^2;
     sector = universe.sector[row];
+    r2_of[prices.tickers[j]] = r2;
+    sector_of[prices.tickers[j]] = sector;
     if !haskey(best_r2, sector) || r2 > best_r2[sector]
         best_r2[sector] = r2;
         best_ticker[sector] = prices.tickers[j];
@@ -90,3 +98,20 @@ cheapest = chosen[sortperm(closes)[1:2]];
 println();
 println("tickers = [" * join(["\"$(t)\"" for t ∈ chosen], ", ") * "]");
 println("option_tickers = [" * join(["\"$(t)\"" for t ∈ cheapest], ", ") * "]");
+
+# Fund A: the stocks from the highest R² to the lowest, and the first two from different sectors that closed under
+# USD 80 on the last day of the data -
+last_day = length(prices.dates);
+ranked = collect(keys(r2_of));
+ranked = ranked[sortperm([r2_of[t] for t ∈ ranked]; rev = true)];
+picked = String[];
+for k ∈ 1:length(ranked)
+    ticker = ranked[k];
+    close = prices.close[last_day, findfirst(==(ticker), prices.tickers)];
+    if length(picked) < 2 && isfinite(close) && close < 80.0 && !(sector_of[ticker] in [sector_of[t] for t ∈ picked])
+        push!(picked, ticker);
+        println(@sprintf("Fund A option ticker %d: %-6s R² %.4f  %-24s close %s %.2f", length(picked), ticker,
+            r2_of[ticker], sector_of[ticker], prices.dates[last_day], close));
+    end
+end
+println("option_tickers = [" * join(["\"$(t)\"" for t ∈ picked], ", ") * "]");

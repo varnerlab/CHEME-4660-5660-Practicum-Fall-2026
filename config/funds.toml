@@ -10,8 +10,11 @@ deploy = "fund_a"
 
 # ------------------------------------------------------------------------------------------------------------------
 # Fund A, an example fund: a utility basket with covered calls, and SGOV.
-# The rule that chose it: the utility basket picks from every stock of the universe, and covered calls earn a premium
-# on the shares the basket holds.
+# The rule that chose it: the utility basket picks from every stock of the universe. The covered calls go on the two
+# stocks, from different sectors, with the highest R² against SPY over 2016-01-04 to 2024-12-31 among the stocks that
+# closed under USD 80 on 2026-11-24, so that the option sleeve's USD 10,000 per stock buys at least 100 shares.
+# instructor/universe/example_funds.jl printed these values:
+#   APH 0.6398 (Information Technology, close USD 73.47), FTV 0.5089 (Industrials, close USD 65.77).
 # ------------------------------------------------------------------------------------------------------------------
 [fund_a]
 
@@ -21,8 +24,8 @@ design = "menu"
 # The equity sleeve holds the utility basket: the stocks with the highest γ scores in each sector, with your utility weights.
 equity = "utility_basket"
 
-# The equity sleeve holds 60% of the fund's equity.
-equity_weight = 0.60
+# The equity sleeve holds 40% of the fund's equity.
+equity_weight = 0.40
 
 # The stocks the basket picks from. An empty list means every stock of the universe.
 tickers = []
@@ -33,11 +36,11 @@ basket_per_sector = 3
 # The sleeve uses the fixed estimates, fitted on 2016 to 2024.
 estimates = "fixed"
 
-# The option sleeve sells covered calls on the stocks the equity sleeve holds, 1 call for each 100 shares.
+# The option sleeve buys shares of each option ticker in lots of 100, and sells 1 call for each 100 shares the fund holds.
 options = "covered_calls"
 
-# The stocks to sell calls on. An empty list means every stock the equity sleeve holds.
-option_tickers = []
+# The stocks to sell calls on.
+option_tickers = ["APH", "FTV"]
 
 # Each call's strike is 5% above the stock's price.
 moneyness = 0.05
@@ -48,7 +51,7 @@ days_to_expiration = 30
 # The fixed income sleeve holds SGOV, a fund of short-term Treasury bills.
 fixed_income = "SGOV"
 
-# The fixed income sleeve holds 40% of the fund's equity.
+# The fixed income sleeve holds 40% of the fund's equity. The other 20% buys the shares of the covered calls.
 fixed_income_weight = 0.40
 
 # The fund does not borrow to buy stock: the equity sleeve holds 1.0 times its share of the equity.

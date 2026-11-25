@@ -17,7 +17,7 @@
 #                                     market and y is the growth rate of the stock
 #   α                Float64          baseline growth rate of the stock (1/yr)
 #   β                Float64          market sensitivity of the stock (dimensionless)
-#   σ_ε              Float64          residual risk of the stock (1/sqrt(yr))
+#   σ_ε              Float64          residual risk of the stock (1/yr)
 #   market_mean      Float64          mean growth rate of the market in the fit window (1/yr)
 #   market_variance  Float64          variance of the growth rate of the market in the fit window (1/yr²)
 #   prior_weight     Float64          number of days of data that the fitted estimates are worth (days)
@@ -107,7 +107,7 @@ The residual variance is the mean squared error of the line, `(Swyy - 2 β Swxy 
 
 ### Course references
 
-- Course topic: exponentially weighted least squares, and the estimates of the single index model.
+- Course topic: exponentially weighted least squares, and the estimates of the single-index model.
 """
 function ewls_estimates(state::Vector{Float64})::NamedTuple
 

@@ -46,7 +46,7 @@
 #   basket_per_sector    stocks the utility basket picks in each sector (count)
 #   estimates            "fixed" (fitted on 2016 to 2024) or "updated" (updated every trading day)
 #   options              "covered_calls", "cash_secured_puts", "protective_puts", "vertical_spreads", "wheel", or "none"
-#   option_tickers       the stocks the option sleeve trades options on
+#   option_tickers       the stocks the option sleeve trades options on. Covered calls also buy their shares in lots of 100
 #   put_kind             "each_stock" or "spy", for protective puts
 #   moneyness            distance of a strike from the price (fraction of the price)
 #   width                distance between the two strikes of a vertical spread (fraction of the price)
@@ -436,10 +436,10 @@ Read and check the settings of one fund.
   the wrong type, or breaks a rule of the menu. The rules: the choices of each sleeve must be on the menu, and
   `betting_against_beta`, `wheel`, and `updated` need the Advanced track; the two weights must add up to at most 1;
   the leverage is from 1.0 to 2.0; every ticker is in the universe and is listed once; minimum variance needs at least
-  two tickers; betting against beta sells short, so its tickers must be shortable and easy to borrow; covered calls
-  and protective puts need an equity sleeve; cash-secured puts, vertical spreads, and the wheel need at least one
-  option ticker; the wheel's tickers stay out of the equity sleeve; the fixed income asset is not one of the fund's
-  tickers.
+  two tickers; betting against beta sells short, so its tickers must be shortable and easy to borrow; protective
+  puts need an equity sleeve, and their option tickers must be among its tickers; covered calls, cash-secured puts,
+  vertical spreads, and the wheel need at least one option ticker; the wheel's tickers stay out of the equity sleeve;
+  the fixed income asset is not one of the fund's tickers.
 
 ### Method
 
@@ -609,15 +609,15 @@ function fund_settings(name::String, table::Dict, track::String, universe::DataF
     end
 
     # The rules of each option choice -
-    if options == "covered_calls" || options == "protective_puts"
+    if options == "protective_puts"
         check_setting(equity != "none",
-            "The fund $(name) uses $(options), which trades options on the stocks of the equity sleeve, so it needs an equity sleeve.");
+            "The fund $(name) uses protective_puts, which buys puts on the stocks of the equity sleeve, so it needs an equity sleeve.");
         for k ∈ 1:length(option_tickers)
             check_setting(option_tickers[k] in tickers,
-                "The option ticker $(option_tickers[k]) of the fund $(name) must be one of its tickers, because $(options) trades options on the stocks of the equity sleeve.");
+                "The option ticker $(option_tickers[k]) of the fund $(name) must be one of its tickers, because protective_puts buys puts on the stocks of the equity sleeve.");
         end
     end
-    if options == "cash_secured_puts" || options == "vertical_spreads" || options == "wheel"
+    if options == "covered_calls" || options == "cash_secured_puts" || options == "vertical_spreads" || options == "wheel"
         check_setting(length(option_tickers) >= 1, "The fund $(name) uses $(options), so list at least one option ticker in option_tickers.");
     end
 

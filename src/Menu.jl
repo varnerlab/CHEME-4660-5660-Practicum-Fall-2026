@@ -10,7 +10,8 @@
 #     repick_interval trading days after the last pick, and each day the market state ξ changes sign (a market turn).
 #   - Every day, the option sleeve opens a new structure on each option ticker that has no option open, with your
 #     option function. The option sleeve's budget is the rest of the equity, (1 - equity_weight - fixed_income_weight) ×
-#     equity, held in cash.
+#     equity, held in cash. A covered call sleeve spends its budget on whole lots of 100 shares of each option ticker,
+#     and sells one call for each 100 shares the fund holds (a buy-write).
 #   - check_orders drops each order that would break a rule of the broker, and writes a note that says why.
 #
 # The file reads from top to bottom:
@@ -24,28 +25,32 @@
 #   8. utility_basket_targets   the target shares of the utility basket
 #   9. bab_targets              the target shares of the betting against beta sleeve
 #  10. equity_targets           the target shares of the fund's equity sleeve
-#  11. short_calls              the short call contracts on one stock
-#  12. sleeve_tickers           the stocks the equity sleeve holds
-#  13. rebalance_orders         the orders that trade the equity and the fixed income sleeves to their targets
-#  14. has_open_option          whether the books hold an option on a ticker
-#  15. put_requirement          the cash, SGOV, and TLT that the short puts need
-#  16. fixed_income_value       the value of the SGOV and TLT shares
-#  17. option_sleeve_cash       the cash the option sleeve may use
-#  18. covered_call_sleeve      the covered calls to open today
-#  19. cash_secured_put_sleeve  the cash-secured puts to open today
-#  20. protective_put_sleeve    the protective puts to open today
-#  21. vertical_spread_sleeve   the vertical spreads to open today
-#  22. wheel_sleeve             the next stage of the wheel on each ticker, and its orders
-#  23. option_orders            the orders of the fund's option sleeve today
-#  24. menu_orders              all the orders of a menu fund today
-#  25. fund_orders              the orders of a fund today: a menu fund, or an Expert fund's decide
-#  26. order_label              one line that says what an order trades
-#  27. call_shortage            the shares the short calls on a stock need beyond the shares the fund holds
-#  28. collateral               the cash, SGOV, and TLT that secure the short puts
-#  29. put_shortfall            the part of the short puts' requirement that the collateral does not secure
-#  30. short_sale_problem       why a fund may not sell a stock short, or "" when it may
-#  31. order_problem            why an order has the wrong form, or "" when the form is right
-#  32. check_orders             keeps the orders that follow the rules, and drops the others with a note
+#  11. sleeve_tickers           the stocks the equity sleeve holds
+#  12. has_open_option          whether the books hold an option on a ticker
+#  13. call_lot_targets         the shares of each covered call ticker that the option sleeve holds, in lots of 100
+#  14. trade_to_target!         adds the order that trades one stock or ETF to its target
+#  15. rebalance_orders         the orders that trade the sleeves to their targets on a pick day
+#  16. lot_orders               the orders that trade the covered call lots on another day
+#  17. collateral_requirement   the cash, SGOV, and TLT that the short options need
+#  18. fixed_income_value       the value of the SGOV and TLT shares
+#  19. option_sleeve_cash       the cash the option sleeve may use
+#  20. covered_call_sleeve      the covered calls to open today
+#  21. cash_secured_put_sleeve  the cash-secured puts to open today
+#  22. protective_put_sleeve    the protective puts to open today
+#  23. vertical_spread_sleeve   the vertical spreads to open today
+#  24. wheel_sleeve             the next stage of the wheel on each ticker, and its orders
+#  25. option_orders            the orders of the fund's option sleeve today
+#  26. menu_orders              all the orders of a menu fund today
+#  27. fund_orders              the orders of a fund today: a menu fund, or an Expert fund's decide
+#  28. order_label              one line that says what an order trades
+#  29. call_shortage            the shares the net short calls on a stock need beyond the shares the fund holds
+#  30. collateral               the cash, SGOV, and TLT that secure the short options
+#  31. collateral_shortfall     the part of the short options' requirement that the collateral does not secure
+#  32. short_sale_problem       why a fund may not sell a stock short, or "" when it may
+#  33. order_problem            why an order has the wrong form, or "" when the form is right
+#  34. check_orders             keeps the orders that follow the rules, and drops the others with a note
+# The books supply net_short_calls and net_short_contracts (src/Book.jl): the short calls or puts that no long
+# option of the same kind and expiration covers.
 #
 # Names used in this file, with their units:
 #   fund            NamedTuple       one fund's settings, from load_funds (see src/Config.jl)
@@ -53,24 +58,27 @@
 #   book            Book             the fund's books (src/Types.jl)
 #   plan            Book             a copy of the books after today's stock, ETF, and USDG orders
 #   state           Dict{String,Any} what the fund keeps from one day to the next: "ξ_history" (the market state of
-#                                    each day the fund ran), "wheel_stage" (the stage of the wheel on each ticker),
-#                                    and "σ_m" (the risk of the market)
+#                                    each day the fund ran), "equity_targets" (the equity sleeve's targets of the last
+#                                    pick day), "call_lots" (the shares of the covered call lots of each ticker),
+#                                    "wheel_stage" (the stage of the wheel on each ticker), and "σ_m" (the risk of
+#                                    the market)
 #   settings        NamedTuple       the graded settings (see src/Config.jl)
 #   notes           Vector{String}   the notes of the run; the functions add a note for each event worth a look
-#   ξ               Float64          market-state signal: positive when the market is falling (no unit)
+#   ξ               Float64          market-state signal: positive when the market is falling (dimensionless)
 #   g̃_M             Float64          smoothed growth rate of the market (1/yr)
-#   α, β, σ_ε       Vector{Float64}  the estimates of each ticker: growth rate (1/yr), market sensitivity (no unit),
-#                                    and the volatility the market does not explain (1/yr)
+#   α, β, σ_ε       Vector{Float64}  the estimates of each ticker: growth rate (1/yr), market sensitivity
+#                                    (dimensionless), and residual risk (1/yr)
 #   σ_m             Float64          the risk of the market: the standard deviation of the growth rate of SPY (1/yr)
-#   γ               Vector{Float64}  the γ score of each stock, between -1 and 1 (no unit)
+#   γ               Vector{Float64}  the γ score of each stock, between -1 and 1, from tanh (dimensionless)
 #   w               Vector{Float64}  the weight of each stock in the sleeve (fraction)
 #   equity          Float64          the fund's equity today, before its orders (USD)
 #   sleeve_value    Float64          the value the equity sleeve trades to: equity_weight × leverage × equity (USD)
 #   targets         Dict{String,Float64}   the target shares of each stock; a short position is negative
+#   lots            Dict{String,Float64}   the shares of each covered call ticker that the option sleeve holds
 #   expiration      Date             the expiration of the options the sleeve opens today
 #   contracts       Int              option contracts, each on 100 shares
 #   strike          Float64          strike of an option (USD per share)
-#   requirement     Float64          the cash, SGOV, and TLT that the short puts need (USD)
+#   requirement     Float64          the cash, SGOV, and TLT that the short options need (USD)
 #   result          NamedTuple       what one of your option functions returns, such as (contracts, strike)
 #   SMALLEST_TRADE  Float64          the smallest stock, ETF, or USDG trade of a rebalance (USD)
 #
@@ -79,22 +87,26 @@
 #   state["key"]                   the entry key of a Dict; haskey(state, "key") is true when it exists
 #   get(table, key, default)       the entry key of a Dict, or default when the Dict has no such entry
 #   Dict{String,Float64}()         an empty lookup table from tickers to numbers
+#   Date[], Order[]                an empty list of dates, and an empty list of orders
 #   deepcopy(book)                 a copy of the books that the code can change without changing the books
 #   sort(collect(keys(table)))     the keys of a Dict as a list, in alphabetical order
 #   sort(unique(list))             the entries of a list, each once, in alphabetical order
 #   sortperm(x; rev = true)        the positions of the entries of x from the largest to the smallest; equal entries
 #                                  keep their order in x
 #   push!(list, x), vcat(a, b)     adds x at the end of list, and joins two lists into one
+#   sort!(list)                    sorts list in place, in alphabetical order for texts
+#   f!(sales, purchases, ...)      a name that ends with ! marks a function that changes its first arguments
 #   x in list                      is true when x is an entry of list
 #   isempty(list)                  is true when list has no entries
 #   tanh(x), abs(x), sqrt(x)       the hyperbolic tangent, the size, and the square root of x
 #   a^b                            a to the power b
-#   floor(Int, x)                  the largest whole number at or below x
+#   floor(Int, x), floor(x)        the largest whole number at or below x, as an Int or as a Float64 such as 2.0
 #   isfinite(x)                    is true when x is a number that is not NaN and not infinite
 #   isinteger(x), Int(x)           is true when x is a whole number such as 2.0, and converts it to the integer 2
 #   round(x; digits = 2)           rounds x to 2 decimals
 #   replace(text, "_" => " ")      the text with every "_" replaced by a space
-#   isdefined(Main, :decide)       is true when a function named decide is loaded
+#   isdefined(@__MODULE__, :decide)  is true when a function named decide is loaded; @__MODULE__ is the module
+#                                  that holds this file, Main in a run of the practicum
 #   try ... catch err ... end      runs the code after try; when that code stops with an error err, runs the code after catch
 #   err isa ArgumentError          is true when err is the kind of error the books throw for an order they cannot fill
 #   rethrow()                      stops the program with the error that the catch block received
@@ -692,41 +704,6 @@ function equity_targets(fund::NamedTuple, view::MarketView, equity::Float64, sta
 end
 
 """
-    short_calls(book::Book, ticker::String) -> Int
-
-Count the short call contracts on one stock.
-
-### Arguments
-
-- `book`: The fund's books.
-- `ticker`: The stock.
-
-### Returns
-
-- The number of short call contracts on the stock, as a positive number, over every strike and expiration.
-
-### Method
-
-Add the size of the contracts of every short call position on the stock.
-
-### Course references
-
-Covered calls, from the options lectures.
-"""
-function short_calls(book::Book, ticker::String)::Int
-
-    # Add the short call contracts of every position on the stock -
-    count = 0;
-    for k ∈ 1:length(book.options)
-        p = book.options[k];
-        if p.underlying == ticker && p.kind == :call && p.contracts < 0
-            count = count - p.contracts;
-        end
-    end
-    return count;
-end
-
-"""
     sleeve_tickers(fund::NamedTuple, book::Book) -> Vector{String}
 
 List the stocks the equity sleeve holds.
@@ -768,108 +745,6 @@ function sleeve_tickers(fund::NamedTuple, book::Book)::Vector{String}
 end
 
 """
-    rebalance_orders(fund::NamedTuple, view::MarketView, book::Book, targets::Dict{String,Float64}, equity::Float64,
-        reason::String) -> Vector{Order}
-
-Build the orders that trade the equity sleeve and the fixed income sleeve to their targets on a pick day.
-
-### Arguments
-
-- `fund`: The fund's settings.
-- `view`: Today's market view.
-- `book`: The fund's books.
-- `targets`: The target shares of the equity sleeve, from `equity_targets`.
-- `equity`: The fund's equity today, before its orders (USD).
-- `reason`: The reason for today's pick, such as `"scheduled"`.
-
-### Returns
-
-- The orders: every sale first, then every purchase, so that the sales bring in the cash the purchases use.
-
-### Method
-
-1. Each stock the sleeve holds or targets trades the difference between its target and its shares. A stock the
-   sleeve holds without a target has a target of 0. A short call on a stock needs 100 shares, so the target of a
-   stock with short calls never falls below `100 ×` its short calls: the sleeve sells those shares after the calls
-   are gone.
-2. The fixed income sleeve trades to `fixed_income_weight × equity`, in shares of TLT or SGOV, or in USDG tokens.
-3. A trade worth less than `SMALLEST_TRADE` is skipped.
-
-### Course references
-
-None. This function builds orders and uses no method from the lectures.
-"""
-function rebalance_orders(fund::NamedTuple, view::MarketView, book::Book, targets::Dict{String,Float64},
-    equity::Float64, reason::String)::Vector{Order}
-
-    # Sales first, then purchases -
-    sales = Order[];
-    purchases = Order[];
-    label = "equity sleeve ($(reason) pick)";
-
-    # The stocks to trade: every stock the sleeve holds, and every stock with a target, in alphabetical order -
-    tickers = sleeve_tickers(fund, book);
-    targeted = sort(collect(keys(targets)));
-    for k ∈ 1:length(targeted)
-        if !(targeted[k] in tickers)
-            push!(tickers, targeted[k]);
-        end
-    end
-    sort!(tickers);
-
-    # Trade each stock to its target, and keep the shares the short calls need -
-    for k ∈ 1:length(tickers)
-        ticker = tickers[k];
-        held = get(book.shares, ticker, 0.0);
-        target = get(targets, ticker, 0.0);
-        covered = 100.0 * short_calls(book, ticker);
-        if covered > 0.0 && target < covered
-            target = covered;
-        end
-
-        # Skip a trade worth less than the smallest trade -
-        change = target - held;
-        price = ticker_close(view, ticker);
-        if abs(change) * price < SMALLEST_TRADE
-            continue;
-        end
-
-        # A negative change is a sale, and a positive change is a purchase -
-        if change < 0.0
-            push!(sales, Order(:stock, ticker, :sell, -change, Leg[], "", label));
-        else
-            push!(purchases, Order(:stock, ticker, :buy, change, Leg[], "", label));
-        end
-    end
-
-    # The fixed income sleeve: USDG is held in tokens and traded as crypto, TLT and SGOV in shares -
-    asset = :stock;
-    symbol = fund.fixed_income;
-    held = get(book.shares, fund.fixed_income, 0.0);
-    if fund.fixed_income == "USDG"
-        asset = :crypto;
-        symbol = "USDG/USD";
-        held = book.usdg;
-    end
-
-    # A fund without a fixed income sleeve, and without the asset in its books, trades nothing -
-    if fund.fixed_income_weight > 0.0 || held != 0.0
-        price = ticker_close(view, fund.fixed_income);
-        change = fund.fixed_income_weight * equity / price - held;
-        fixed_income_label = "fixed income sleeve ($(reason) pick)";
-        if abs(change) * price >= SMALLEST_TRADE
-            if change < 0.0
-                push!(sales, Order(asset, symbol, :sell, -change, Leg[], "", fixed_income_label));
-            else
-                push!(purchases, Order(asset, symbol, :buy, change, Leg[], "", fixed_income_label));
-            end
-        end
-    end
-
-    return vcat(sales, purchases);
-end
-
-"""
     has_open_option(book::Book, ticker::String) -> Bool
 
 Check whether the books hold an option on a ticker.
@@ -903,9 +778,260 @@ function has_open_option(book::Book, ticker::String)::Bool
 end
 
 """
-    put_requirement(book::Book) -> Float64
+    call_lot_targets(fund::NamedTuple, view::MarketView, book::Book, equity::Float64,
+        state::Dict{String,Any}) -> Dict{String,Float64}
 
-Compute the cash, SGOV, and TLT that the short puts of the books need.
+Find the shares of each option ticker that the covered call sleeve holds, in whole lots of 100 shares.
+
+### Arguments
+
+- `fund`: The fund's settings. The sleeve holds lots of each of `fund.option_tickers`.
+- `view`: Today's market view.
+- `book`: The fund's books.
+- `equity`: The fund's equity today, before its orders (USD).
+- `state`: What the fund keeps between days. `state["call_lots"]` holds the shares of the lots of each ticker.
+
+### Returns
+
+- The shares of the lots of each option ticker.
+
+### Method
+
+A ticker with an open call keeps its lots, so that the shares under the call stay in the books. A ticker with no
+open call sizes its lots again from the option sleeve's budget, `(1 - equity_weight - fixed_income_weight) × equity`,
+split equally across the option tickers: `lots = floor(budget / (number of option tickers × 100 × close))`. The
+sleeve holds `100 × lots` shares of the ticker.
+
+### Course references
+
+Covered calls bought as a buy-write: buy the shares, and sell one call for each 100 shares, from the options lectures.
+"""
+function call_lot_targets(fund::NamedTuple, view::MarketView, book::Book, equity::Float64,
+    state::Dict{String,Any})::Dict{String,Float64}
+
+    # The shares of the lots of each ticker, kept between days -
+    if !haskey(state, "call_lots")
+        state["call_lots"] = Dict{String,Float64}();
+    end
+    lots = state["call_lots"];
+
+    # The option sleeve's budget, split equally across the option tickers -
+    budget = (1.0 - fund.equity_weight - fund.fixed_income_weight) * equity;
+    number_of_tickers = length(fund.option_tickers);
+
+    # A ticker with no open call sizes its lots again, and a ticker with an open call keeps them -
+    targets = Dict{String,Float64}();
+    for k ∈ 1:number_of_tickers
+        ticker = fund.option_tickers[k];
+        if !has_open_option(book, ticker)
+            # The weights such as 0.2 are not exact in binary, so a lot that the budget just pays for gets an allowance
+            # of 1e-9 lots -
+            price = ticker_close(view, ticker);
+            number_of_lots = floor(max(budget, 0.0) / (number_of_tickers * 100.0 * price) + 1e-9);
+            lots[ticker] = 100.0 * number_of_lots;
+        end
+        targets[ticker] = get(lots, ticker, 0.0);
+    end
+    return targets;
+end
+
+"""
+    trade_to_target!(sales::Vector{Order}, purchases::Vector{Order}, view::MarketView, book::Book, ticker::String,
+        target::Float64, label::String) -> Nothing
+
+Add the order that trades one stock or ETF to its target shares.
+
+### Arguments
+
+- `sales`, `purchases`: The lists of sales and of purchases. The function adds the order to one of them.
+- `view`: Today's market view.
+- `book`: The fund's books.
+- `ticker`: The stock or ETF.
+- `target`: The target shares. A short position is negative.
+- `label`: The reason of the order, such as `"equity sleeve (scheduled pick)"`.
+
+### Returns
+
+- `nothing`. The order goes into `sales` or into `purchases`.
+
+### Method
+
+A short call needs 100 shares, so the target of a stock with net short calls (`net_short_calls`) never falls below
+`100 ×` its net short calls: the fund keeps the shares that cover its open calls. The order trades the difference
+between the target and the shares in the books. A trade worth less than `SMALLEST_TRADE` is skipped.
+
+### Course references
+
+None. This function builds an order and uses no method from the lectures.
+"""
+function trade_to_target!(sales::Vector{Order}, purchases::Vector{Order}, view::MarketView, book::Book,
+    ticker::String, target::Float64, label::String)::Nothing
+
+    # Keep the shares that cover the open calls -
+    covered = 100.0 * net_short_calls(book, ticker);
+    if covered > 0.0 && target < covered
+        target = covered;
+    end
+
+    # Skip a trade worth less than the smallest trade -
+    change = target - get(book.shares, ticker, 0.0);
+    price = ticker_close(view, ticker);
+    if abs(change) * price < SMALLEST_TRADE
+        return nothing;
+    end
+
+    # A negative change is a sale, and a positive change is a purchase -
+    if change < 0.0
+        push!(sales, Order(:stock, ticker, :sell, -change, Leg[], "", label));
+    else
+        push!(purchases, Order(:stock, ticker, :buy, change, Leg[], "", label));
+    end
+    return nothing;
+end
+
+"""
+    rebalance_orders(fund::NamedTuple, view::MarketView, book::Book, targets::Dict{String,Float64},
+        lots::Dict{String,Float64}, equity::Float64, reason::String) -> Vector{Order}
+
+Build the orders that trade the equity sleeve, the covered call lots, and the fixed income sleeve to their targets on
+a pick day.
+
+### Arguments
+
+- `fund`: The fund's settings.
+- `view`: Today's market view.
+- `book`: The fund's books.
+- `targets`: The target shares of the equity sleeve, from `equity_targets`.
+- `lots`: The shares of the covered call lots, from `call_lot_targets`. An empty table when the fund sells no covered calls.
+- `equity`: The fund's equity today, before its orders (USD).
+- `reason`: The reason for today's pick, such as `"scheduled"`.
+
+### Returns
+
+- The orders: every sale first, then every purchase, so that the sales bring in the cash the purchases use.
+
+### Method
+
+1. Each stock the sleeve holds or targets, and each covered call ticker, trades to its equity target plus its lots,
+   with `trade_to_target!`. Adding the two targets lets the two sleeves share a ticker without trading against each
+   other. A stock the sleeve holds without a target has a target of 0, and the shares that cover an open call stay.
+2. The fixed income sleeve trades to `fixed_income_weight × equity`, in shares of TLT or SGOV, or in USDG tokens.
+3. A trade worth less than `SMALLEST_TRADE` is skipped.
+
+### Course references
+
+None. This function builds orders and uses no method from the lectures.
+"""
+function rebalance_orders(fund::NamedTuple, view::MarketView, book::Book, targets::Dict{String,Float64},
+    lots::Dict{String,Float64}, equity::Float64, reason::String)::Vector{Order}
+
+    # Sales first, then purchases -
+    sales = Order[];
+    purchases = Order[];
+
+    # The stocks to trade: every stock the sleeve holds, every stock with a target, and every covered call ticker -
+    tickers = sleeve_tickers(fund, book);
+    targeted = vcat(sort(collect(keys(targets))), sort(collect(keys(lots))));
+    for k ∈ 1:length(targeted)
+        if !(targeted[k] in tickers)
+            push!(tickers, targeted[k]);
+        end
+    end
+    sort!(tickers);
+
+    # Trade each stock to its equity target plus its covered call lots -
+    for k ∈ 1:length(tickers)
+        ticker = tickers[k];
+        label = "equity sleeve ($(reason) pick)";
+        if get(lots, ticker, 0.0) > 0.0
+            label = "equity sleeve and covered call shares ($(reason) pick)";
+        end
+        target = get(targets, ticker, 0.0) + get(lots, ticker, 0.0);
+        trade_to_target!(sales, purchases, view, book, ticker, target, label);
+    end
+
+    # The fixed income sleeve: USDG is held in tokens and traded as crypto, TLT and SGOV in shares -
+    asset = :stock;
+    symbol = fund.fixed_income;
+    held = get(book.shares, fund.fixed_income, 0.0);
+    if fund.fixed_income == "USDG"
+        asset = :crypto;
+        symbol = "USDG/USD";
+        held = book.usdg;
+    end
+
+    # A fund without a fixed income sleeve, and without the asset in its books, trades nothing -
+    if fund.fixed_income_weight > 0.0 || held != 0.0
+        price = ticker_close(view, fund.fixed_income);
+        change = fund.fixed_income_weight * equity / price - held;
+        fixed_income_label = "fixed income sleeve ($(reason) pick)";
+        if abs(change) * price >= SMALLEST_TRADE
+            if change < 0.0
+                push!(sales, Order(asset, symbol, :sell, -change, Leg[], "", fixed_income_label));
+            else
+                push!(purchases, Order(asset, symbol, :buy, change, Leg[], "", fixed_income_label));
+            end
+        end
+    end
+
+    return vcat(sales, purchases);
+end
+
+"""
+    lot_orders(fund::NamedTuple, view::MarketView, book::Book, lots::Dict{String,Float64},
+        state::Dict{String,Any}) -> Vector{Order}
+
+Build the orders that trade the covered call lots on a day that is not a pick day.
+
+### Arguments
+
+- `fund`: The fund's settings.
+- `view`: Today's market view.
+- `book`: The fund's books.
+- `lots`: The shares of the covered call lots, from `call_lot_targets`.
+- `state`: What the fund keeps between days. `state["equity_targets"]` holds the equity sleeve's targets of the last
+  pick day.
+
+### Returns
+
+- The orders: every sale first, then every purchase.
+
+### Method
+
+Each option ticker with no open call trades to the equity sleeve's target of the last pick day plus its lots, with
+`trade_to_target!`. A ticker with an open call trades nothing, so that the shares under the call stay in the books.
+
+### Course references
+
+Covered calls bought as a buy-write, from the options lectures.
+"""
+function lot_orders(fund::NamedTuple, view::MarketView, book::Book, lots::Dict{String,Float64},
+    state::Dict{String,Any})::Vector{Order}
+
+    # The equity sleeve's targets of the last pick day -
+    sales = Order[];
+    purchases = Order[];
+    targets = Dict{String,Float64}();
+    if haskey(state, "equity_targets")
+        targets = state["equity_targets"];
+    end
+
+    # Trade each option ticker with no open call to its equity target plus its lots -
+    for k ∈ 1:length(fund.option_tickers)
+        ticker = fund.option_tickers[k];
+        if has_open_option(book, ticker)
+            continue;
+        end
+        target = get(targets, ticker, 0.0) + get(lots, ticker, 0.0);
+        trade_to_target!(sales, purchases, view, book, ticker, target, "covered call shares");
+    end
+    return vcat(sales, purchases);
+end
+
+"""
+    collateral_requirement(book::Book) -> Float64
+
+Compute the cash, SGOV, and TLT that the short options of the books need.
 
 ### Arguments
 
@@ -917,45 +1043,58 @@ Compute the cash, SGOV, and TLT that the short puts of the books need.
 
 ### Method
 
-A short put needs `100 × strike × contracts`, the cost of the shares an assignment buys. A short put that is a leg
-of a spread, with a long put of the same underlying and expiration, needs only the width of the spread, `100 ×
-(short strike - long strike) × contracts`, or nothing when the long strike is higher, because the long put pays the
-rest of a loss. Each long contract pairs with one short contract.
+A long option of the same kind, underlying, and expiration covers a short option, contract by contract, in the
+order of the books. Each long contract pairs with one short contract.
+
+1. A short put that no long put covers needs `100 × strike × contracts`, the cost of the shares an assignment buys.
+2. A covered short put, a leg of a put spread, needs the most the spread can lose, `100 × (short strike - long strike)`
+   for each contract, or nothing when the long strike is higher.
+3. A covered short call, a leg of a call spread, needs the most the spread can lose, `100 × (long strike - short
+   strike)` for each contract, or nothing when the long strike is lower.
+4. A short call that no long call covers needs no cash. It needs 100 shares instead (see `call_shortage`).
 
 ### Course references
 
 Cash-secured puts and vertical spreads, from the options lectures.
 """
-function put_requirement(book::Book)::Float64
+function collateral_requirement(book::Book)::Float64
 
-    # The long put contracts that are still free to pair with a short put, one entry per position -
+    # The long contracts that are still free to cover a short option, one entry per position -
     number_of_positions = length(book.options);
     free = zeros(Int, number_of_positions);
     for k ∈ 1:number_of_positions
-        p = book.options[k];
-        if p.kind == :put && p.contracts > 0
-            free[k] = p.contracts;
+        if book.options[k].contracts > 0
+            free[k] = book.options[k].contracts;
         end
     end
 
-    # Each short put needs its strike, or the width of the spread for the contracts that pair with a long put -
+    # Each short option pairs with the long options of its kind, underlying, and expiration -
     requirement = 0.0;
     for i ∈ 1:number_of_positions
         p = book.options[i];
-        if !(p.kind == :put && p.contracts < 0)
+        if p.contracts >= 0
             continue;
         end
         left = -p.contracts;
         for k ∈ 1:number_of_positions
             q = book.options[k];
-            if left > 0 && free[k] > 0 && q.underlying == p.underlying && q.expiration == p.expiration
+            if left > 0 && free[k] > 0 && q.kind == p.kind && q.underlying == p.underlying && q.expiration == p.expiration
+                # A covered contract needs the gap between the strikes when the spread can lose it -
                 paired = min(left, free[k]);
-                requirement = requirement + 100.0 * max(p.strike - q.strike, 0.0) * paired;
+                gap = p.strike - q.strike;
+                if p.kind == :call
+                    gap = q.strike - p.strike;
+                end
+                requirement = requirement + 100.0 * max(gap, 0.0) * paired;
                 free[k] = free[k] - paired;
                 left = left - paired;
             end
         end
-        requirement = requirement + 100.0 * p.strike * left;
+
+        # A short put that no long put covers needs its strike -
+        if p.kind == :put
+            requirement = requirement + 100.0 * p.strike * left;
+        end
     end
     return requirement;
 end
@@ -1036,20 +1175,20 @@ Build the covered calls to open today.
 
 ### Arguments
 
-- `fund`: The fund's settings. The calls are written on `fund.option_tickers`, or on every stock of the equity sleeve
-  when the list is empty.
+- `fund`: The fund's settings. The calls are written on `fund.option_tickers`.
 - `view`: Today's market view.
-- `plan`: The books after today's stock orders.
+- `plan`: The books after today's stock orders, which include the lots that `call_lot_targets` sized.
 - `expiration`: The expiration of the calls.
 
 ### Returns
 
-- One order for each stock with no option open and at least 100 shares: the calls from your `covered_call_order`.
+- One order for each option ticker with no option open and at least 100 shares: the calls from your `covered_call_order`.
 
 ### Method
 
-For each stock, pass its shares, its close, the fund's moneyness, and the strike step of its close to your
-`covered_call_order`, and sell the contracts it returns at its strike.
+For each option ticker, pass its shares, its close, the fund's moneyness, and the strike step of its close to your
+`covered_call_order`, and sell the contracts it returns at its strike. The shares are every share the fund holds of
+the ticker, in the lots and in the equity sleeve, so the fund sells one call for each 100 shares.
 
 ### Course references
 
@@ -1057,16 +1196,10 @@ Covered calls, from the options lectures.
 """
 function covered_call_sleeve(fund::NamedTuple, view::MarketView, plan::Book, expiration::Date)::Vector{Order}
 
-    # The stocks to write calls on: the option tickers, or every stock of the equity sleeve -
+    # Write calls on each option ticker with no option open -
     orders = Order[];
-    tickers = fund.option_tickers;
-    if isempty(tickers)
-        tickers = sleeve_tickers(fund, plan);
-    end
-
-    # Write calls on each stock with no option open -
-    for k ∈ 1:length(tickers)
-        ticker = tickers[k];
+    for k ∈ 1:length(fund.option_tickers)
+        ticker = fund.option_tickers[k];
         shares = get(plan.shares, ticker, 0.0);
         if shares < 100.0 || has_open_option(plan, ticker)
             continue;
@@ -1106,7 +1239,7 @@ Build the cash-secured puts to open today.
 ### Method
 
 1. The collateral is the option sleeve cash (`option_sleeve_cash`) plus the value of the SGOV and TLT shares, less
-   what the open short puts already need (`put_requirement`).
+   what the open short options already need (`collateral_requirement`).
 2. Split the collateral equally across the tickers that open a put today.
 3. For each ticker, pass its share of the collateral, its close, the fund's moneyness, and the strike step of its
    close to your `cash_secured_put_order`, and sell the contracts it returns at its strike.
@@ -1130,8 +1263,8 @@ function cash_secured_put_sleeve(fund::NamedTuple, view::MarketView, plan::Book,
         return orders;
     end
 
-    # The collateral that the open short puts do not need yet, split equally across the tickers that open a put -
-    free = option_sleeve_cash(fund, plan, equity) + fixed_income_value(plan, view) - put_requirement(plan);
+    # The collateral that the open short options do not need yet, split equally across the tickers that open a put -
+    free = option_sleeve_cash(fund, plan, equity) + fixed_income_value(plan, view) - collateral_requirement(plan);
     if free <= 0.0
         return orders;
     end
@@ -1502,14 +1635,14 @@ Build all of a menu fund's orders for today.
 
 ### Returns
 
-- Today's orders: on a pick day, the sales and the purchases of the equity and fixed income sleeves, then the
-  structures of the option sleeve.
+- Today's orders: the sales and the purchases of stocks, ETFs, and USDG, then the structures of the option sleeve.
 
 ### Method
 
-1. Compute today's equity with `book_equity`.
-2. On a pick day (`pick_today!`), find the targets of the equity sleeve with `equity_targets`, and build the orders that
-   trade both sleeves to their targets with `rebalance_orders`.
+1. Compute today's equity with `book_equity`. A covered call fund sizes its lots of shares with `call_lot_targets`.
+2. On a pick day (`pick_today!`), find the targets of the equity sleeve with `equity_targets`, keep them in
+   `state["equity_targets"]`, and build the orders that trade the sleeves to their targets with `rebalance_orders`.
+   On another day, a covered call fund trades only the lots of its tickers with no open call, with `lot_orders`.
 3. Fill those orders on a copy of the books, the plan, so that the option sleeve sizes its structures on the shares and
    the cash the fund holds after today's trades.
 4. Add the orders of the option sleeve, from `option_orders`.
@@ -1528,15 +1661,25 @@ function menu_orders(fund::NamedTuple, view::MarketView, book::Book, state::Dict
     # A copy of the books that today's stock, ETF, and USDG orders change -
     plan = deepcopy(book);
 
-    # On a pick day, trade the equity and the fixed income sleeves to their targets -
+    # A covered call fund holds lots of shares of its option tickers -
+    lots = Dict{String,Float64}();
+    if fund.options == "covered_calls"
+        lots = call_lot_targets(fund, view, book, equity, state);
+    end
+
+    # On a pick day, trade the sleeves to their targets. On another day, trade only the covered call lots -
     reason = pick_today!(state, view, settings);
+    trades = Order[];
     if reason != ""
         targets = equity_targets(fund, view, equity, state, settings, notes);
-        trades = rebalance_orders(fund, view, book, targets, equity, reason);
-        for k ∈ 1:length(trades)
-            push!(orders, trades[k]);
-            fill_order!(plan, trades[k], view, settings);
-        end
+        state["equity_targets"] = targets;
+        trades = rebalance_orders(fund, view, book, targets, lots, equity, reason);
+    elseif !isempty(lots)
+        trades = lot_orders(fund, view, book, lots, state);
+    end
+    for k ∈ 1:length(trades)
+        push!(orders, trades[k]);
+        fill_order!(plan, trades[k], view, settings);
     end
 
     # Every day, the option sleeve opens its structures on the plan -
@@ -1590,7 +1733,7 @@ function fund_orders(fund::NamedTuple, view::MarketView, book::Book, state::Dict
 
     # An Expert fund: your decide function, from src/Expert.jl -
     if fund.design == "expert"
-        if !isdefined(Main, :decide)
+        if !isdefined(@__MODULE__, :decide)
             throw(ErrorException("The fund $(fund.name) is an Expert fund, and no decide function is loaded. Complete decide in src/Expert.jl."));
         end
         return decide(view, book, fund.expert_settings, state);
@@ -1651,7 +1794,7 @@ end
 """
     call_shortage(book::Book, ticker::String) -> Float64
 
-Compute the shares the short calls on a stock need beyond the shares the books hold.
+Compute the shares the net short calls on a stock need beyond the shares the books hold.
 
 ### Arguments
 
@@ -1660,22 +1803,23 @@ Compute the shares the short calls on a stock need beyond the shares the books h
 
 ### Returns
 
-- `100 ×` the short call contracts on the stock less its shares, or `0.0` when the shares cover every short call.
+- `100 ×` the net short call contracts on the stock less its shares, or `0.0` when the shares cover every net short call.
 
 ### Method
 
-A short call is covered only when the books hold 100 shares for each short call on the stock, over every strike and
-expiration, including the short leg of a call spread. A margin call uses the same rule. A short position in the stock
-covers nothing, so it counts as 0 shares.
+A long call of the same expiration covers a short call, as in a call spread, and the most that spread can lose
+needs cash instead (see `collateral_requirement`). Each other short call, a net short call (`net_short_calls`),
+is covered only when the books hold 100 shares for it. A margin call uses the same rule. A short position in the
+stock covers nothing, so it counts as 0 shares.
 
 ### Course references
 
-Covered calls, from the options lectures.
+Covered calls and vertical spreads, from the options lectures.
 """
 function call_shortage(book::Book, ticker::String)::Float64
 
-    # The shares the short calls need. With no short call, nothing is short -
-    needed = 100.0 * short_calls(book, ticker);
+    # The shares the net short calls need. With no net short call, nothing is short -
+    needed = 100.0 * net_short_calls(book, ticker);
     if needed == 0.0
         return 0.0;
     end
@@ -1691,7 +1835,7 @@ end
 """
     collateral(book::Book, view::MarketView) -> Float64
 
-Compute the cash, SGOV, and TLT that secure the short puts.
+Compute the cash, SGOV, and TLT that secure the short options.
 
 ### Arguments
 
@@ -1708,7 +1852,7 @@ Add the cash and the value from `fixed_income_value`. USDG is crypto, so it secu
 
 ### Course references
 
-Cash-secured puts, from the options lectures.
+Cash-secured puts and vertical spreads, from the options lectures.
 """
 function collateral(book::Book, view::MarketView)::Float64
 
@@ -1717,9 +1861,9 @@ function collateral(book::Book, view::MarketView)::Float64
 end
 
 """
-    put_shortfall(book::Book, view::MarketView) -> Float64
+    collateral_shortfall(book::Book, view::MarketView) -> Float64
 
-Compute the part of the short puts' requirement that the cash, SGOV, and TLT do not secure.
+Compute the part of the short options' requirement that the cash, SGOV, and TLT do not secure.
 
 ### Arguments
 
@@ -1728,8 +1872,8 @@ Compute the part of the short puts' requirement that the cash, SGOV, and TLT do 
 
 ### Returns
 
-- The requirement from `put_requirement` less the `collateral`, from `0.0` (every short put is secured) up to the
-  whole requirement (USD). A margin loan with no short put open leaves nothing unsecured.
+- The requirement from `collateral_requirement` less the `collateral`, from `0.0` (every short option is secured) up
+  to the whole requirement (USD). A margin loan with no short option open leaves nothing unsecured.
 
 ### Method
 
@@ -1737,12 +1881,12 @@ Compute the requirement and the collateral. The shortfall is their difference, n
 
 ### Course references
 
-Cash-secured puts, from the options lectures.
+Cash-secured puts and vertical spreads, from the options lectures.
 """
-function put_shortfall(book::Book, view::MarketView)::Float64
+function collateral_shortfall(book::Book, view::MarketView)::Float64
 
-    # With no short put, nothing needs collateral -
-    requirement = put_requirement(book);
+    # With no requirement, nothing needs collateral -
+    requirement = collateral_requirement(book);
     if requirement <= 0.0
         return 0.0;
     end
@@ -1871,9 +2015,10 @@ drop the order when:
 
 1. Its form is wrong (`order_problem`): a crypto other than `USDG/USD`, USDG as a stock, or more than 4 legs.
 2. The books cannot fill it, such as a quantity of option structures that is not a whole number.
-3. It leaves a short call uncovered (`call_shortage`): the books must hold 100 shares for each short call on a stock.
-4. It leaves the short puts with less collateral than they need (`put_shortfall`): cash plus
-   SGOV and TLT of at least `100 × strike × contracts`. A purchase of SGOV or TLT moves cash into collateral of the
+3. It leaves a short call uncovered (`call_shortage`): the books must hold 100 shares for each net short call on a
+   stock. A long call of the same expiration covers a short call, as in a call spread.
+4. It leaves the short options with less collateral than they need (`collateral_shortfall`): cash plus SGOV and
+   TLT of at least `100 × strike × contracts` for each net short put, plus the most each spread can lose. A purchase of SGOV or TLT moves cash into collateral of the
    same value, so it is never dropped by this rule.
 5. It sells a stock short that the fund may not sell short (`short_sale_problem`).
 6. It raises the gross stock exposure (long plus short stock value) above `max_leverage ×` today's equity.
@@ -1925,7 +2070,7 @@ function check_orders(orders::Vector{Order}, view::MarketView, book::Book, fund:
             continue;
         end
 
-        # Rule 3: every short call on the stocks of the order stays covered -
+        # Rule 3: every net short call on the stocks of the order stays covered -
         underlyings = String[order.symbol];
         for j ∈ 1:length(order.legs)
             if !(order.legs[j].underlying in underlyings)
@@ -1934,9 +2079,9 @@ function check_orders(orders::Vector{Order}, view::MarketView, book::Book, fund:
         end
         for j ∈ 1:length(underlyings)
             if call_shortage(trial, underlyings[j]) > call_shortage(projected, underlyings[j]) + 1e-9
-                needed = 100 * short_calls(trial, underlyings[j]);
+                needed = 100 * net_short_calls(trial, underlyings[j]);
                 shares = round(get(trial.shares, underlyings[j], 0.0); digits = 2);
-                problem = "the short calls on $(underlyings[j]) would need $(needed) shares, and the fund would hold $(shares)";
+                problem = "the net short calls on $(underlyings[j]) would need $(needed) shares, and the fund would hold $(shares)";
                 break;
             end
         end
@@ -1945,15 +2090,15 @@ function check_orders(orders::Vector{Order}, view::MarketView, book::Book, fund:
             continue;
         end
 
-        # Rule 4: the short puts keep their collateral. A purchase of SGOV or TLT moves cash into collateral -
+        # Rule 4: the short options keep their collateral. A purchase of SGOV or TLT moves cash into collateral -
         moves_collateral = order.asset == :stock && order.side == :buy && (order.symbol == "SGOV" || order.symbol == "TLT");
         if !moves_collateral
-            shortfall_before = put_shortfall(projected, view);
-            shortfall_after = put_shortfall(trial, view);
+            shortfall_before = collateral_shortfall(projected, view);
+            shortfall_after = collateral_shortfall(trial, view);
             if shortfall_after > shortfall_before + 0.01
-                needed = round(put_requirement(trial); digits = 2);
+                needed = round(collateral_requirement(trial); digits = 2);
                 held = round(collateral(trial, view); digits = 2);
-                push!(notes, "$(start), because the short puts would need USD $(needed) of cash, SGOV, and TLT, and the fund would hold USD $(held).");
+                push!(notes, "$(start), because the short options would need USD $(needed) of cash, SGOV, and TLT, and the fund would hold USD $(held).");
                 continue;
             end
         end
