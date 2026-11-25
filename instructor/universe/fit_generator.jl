@@ -4,8 +4,8 @@
 #
 #   julia --project=. --startup-file=no instructor/universe/fit_generator.jl
 #
-# The script follows the fitting algorithm of the general factor model (L14a) with no economic factors: the market
-# (SPY) and the 11 GICS sector factors. The panel is ragged, because some tickers list after 2016-01-04, so each fit
+# The script follows the fitting algorithm of the general factor model with no economic factors: the market (SPY)
+# and the 11 GICS sector factors. The panel is ragged, because some tickers list after 2016-01-04, so each fit
 # of a ticker uses only the days on which the ticker has a growth rate (its own days):
 #   1. Market loadings: regress the growth rate of each ticker on [1, g_m] over its own days. The residual is ε_i.
 #   2. Sector factors: f_s(t) is the mean of ε_i(t) over the stocks of sector s that have a growth rate on day t.
@@ -15,26 +15,31 @@
 #   4. The Cholesky step: Y = [g_m, F] on every day of the window, μ = the column averages of Y, cov(Y) = L Lᵀ,
 #      and Z = (Y - 1μᵀ)(L⁻¹)ᵀ. The columns of Z are uncorrelated, with variance 1.
 #   5. One jump hidden Markov model for each column of Z and for the own part of each ticker. Only the market model
-#      (column 1 of Z) is tuned, with the grid of the L13a SPY example and seed 5660. Every other model uses the
-#      tuned ϵ and λ of the market model. Every model has 100 states and ν = 5.0, as in PS6.
+#      (column 1 of Z) is tuned, with the grid of the SPY tuning example, 400 paths per pair, and seed 5660. Every
+#      other model uses the tuned ϵ and λ of the market model. Every model has 100 states and ν = 5.0, as in PS6.
 # SPY is the market, so its growth rate is g_m itself: α = 0, β = 1, no sector loadings, and no own part.
 # SGOV is left out, because the stress test grows SGOV and USDG at the T-bill rate. USDG has no prices.
 #
-# The script writes data/generator.jld2, which load_generator in src/Generator.jl reads. Then it draws 10 synthetic
-# markets of 504 days and writes the check table to instructor/universe/GENERATOR-CHECK.md.
+# The script writes data/generator.jld2, which load_generator in src/Generator.jl reads. The file holds the series
+# that the models are fit to (Z and the own parts U) and the settings, not the models: load_generator fits the models
+# again with fit_jump_model, which draws no random numbers. The script checks that the models load_generator fits
+# equal the models fit here, field by field. Then it draws 10 synthetic markets of 504 days and writes the check
+# table to instructor/universe/GENERATOR-CHECK.md.
 using Statistics, LinearAlgebra, Dates, JLD2, Printf;
 import JumpHMM;
 
 include(joinpath(@__DIR__, "..", "..", "Include.jl"));
 include(joinpath(@__DIR__, "GeneratorChecks.jl"));
 
-# The settings of the jump hidden Markov models: 100 states and ν = 5.0 (PS6), and the tuning grid of the L13a SPY
-# example (6 values of ϵ, 6 values of λ, 100 paths per pair) -
+# The settings of the jump hidden Markov models: 100 states and ν = 5.0 (PS6), and the tuning grid of the SPY
+# tuning example (6 values of ϵ and 6 values of λ). The tuning simulates 400 paths per pair to lower the noise of
+# the score. The tuned ϵ is the same on other seeds, but λ moves between 40 and 160, because at ϵ = 1e-4 the score
+# changes little with λ -
 number_of_states = 100;
 degrees_of_freedom = 5.0;
 ϵ_range = range(1e-4, 5e-3, length = 6);
 λ_range = range(10.0, 160.0, length = 6);
-tuning_paths = 100;
+tuning_paths = 400;
 seed = _SETTINGS.seed;
 Δt = _SETTINGS.Δt;
 
@@ -169,9 +174,11 @@ for t ∈ 1:number_of_days
 end
 
 # Fitting step 3, for each ticker i except SPY: regress ε_i on all 11 sector factors over its own days. The fit
-# gives the sector loadings δ_i (column i of Δ), and the residual is the own part u_i -
+# gives the sector loadings δ_i (column i of Δ), and the residual is the own part u_i. The generator file stores the
+# own parts as the columns of U, with NaN on the days without a growth rate; the column of SPY stays all NaN -
 Δ = zeros(number_of_sectors, number_of_tickers);
 own_parts = Dict{String,Vector{Float64}}();
+U = fill(NaN, number_of_days, number_of_tickers);
 for i ∈ 1:number_of_tickers
     if i == spy
         continue;
@@ -182,6 +189,7 @@ for i ∈ 1:number_of_tickers
     δ = (transpose(F_own) * F_own) \ (transpose(F_own) * ε);
     Δ[:, i] = δ;
     own_parts[tickers[i]] = ε - F_own * δ;
+    U[own, i] = own_parts[tickers[i]];
 end
 
 # Fitting step 4, the Cholesky step: untangle the factor matrix Y = [g_m, F] into the uncorrelated columns of Z -
@@ -194,9 +202,9 @@ if maximum(abs.(cov(Z) - I)) > 1e-8
     error("The columns of Z must be uncorrelated with variance 1.");
 end
 
-# Fitting step 5: tune the market model on column 1 of Z with the L13a grid and seed 5660 -
-untuned = JumpHMM.build(JumpHMM.MyJumpHiddenMarkovModel, (growth_rates = Z[:, 1],
-    number_of_states = number_of_states, ν = degrees_of_freedom, Δt = Δt));
+# Fitting step 5: tune the market model on column 1 of Z with the grid of the SPY tuning example and seed 5660. The
+# untuned model has no jumps (ϵ = 0, λ = 1, the JumpHMM defaults) -
+untuned = fit_jump_model(Z[:, 1], number_of_states, degrees_of_freedom, 0.0, 1.0, Δt);
 market_model = JumpHMM.tune(untuned, Z[:, 1]; ϵ_range = ϵ_range, λ_range = λ_range,
     number_of_paths = tuning_paths, seed = seed);
 ϵ = market_model.ϵ;
@@ -205,9 +213,7 @@ market_model = JumpHMM.tune(untuned, Z[:, 1]; ϵ_range = ϵ_range, λ_range = λ
 # One model for each sector column of Z, with the tuned ϵ and λ of the market model -
 factor_models = JumpHMM.MyJumpHiddenMarkovModel[];
 for s ∈ 1:number_of_sectors
-    model = JumpHMM.build(JumpHMM.MyJumpHiddenMarkovModel, (growth_rates = Z[:, 1 + s],
-        number_of_states = number_of_states, ν = degrees_of_freedom, ϵ = ϵ, λ = λ, Δt = Δt));
-    push!(factor_models, model);
+    push!(factor_models, fit_jump_model(Z[:, 1 + s], number_of_states, degrees_of_freedom, ϵ, λ, Δt));
 end
 
 # One model for the own part of each ticker except SPY, with the same ϵ and λ -
@@ -216,8 +222,7 @@ for i ∈ 1:number_of_tickers
     if i == spy
         continue;
     end
-    own_models[tickers[i]] = JumpHMM.build(JumpHMM.MyJumpHiddenMarkovModel, (growth_rates = own_parts[tickers[i]],
-        number_of_states = number_of_states, ν = degrees_of_freedom, ϵ = ϵ, λ = λ, Δt = Δt));
+    own_models[tickers[i]] = fit_jump_model(own_parts[tickers[i]], number_of_states, degrees_of_freedom, ϵ, λ, Δt);
 end
 
 # The own part of each ticker is drawn with scale 1: the fit of step 3 makes it uncorrelated with every factor -
@@ -230,7 +235,7 @@ if !all(isfinite, start_close)
     error("Every ticker of the generator must have a close on $(start_date).");
 end
 
-# Write the generator file -
+# Write the generator file: the fit, the series of the models, and the settings of the models -
 generator_path = joinpath(_ROOT, "data", "generator.jld2");
 file = jldopen(generator_path, "w");
 file["tickers"] = tickers;
@@ -242,9 +247,13 @@ file["Δ"] = Δ;
 file["ψ"] = ψ;
 file["μ"] = μ;
 file["chol_L"] = L;
-file["market_model"] = market_model;
-file["factor_models"] = factor_models;
-file["own_models"] = own_models;
+file["Z"] = Z;
+file["U"] = U;
+file["number_of_states"] = number_of_states;
+file["ν"] = degrees_of_freedom;
+file["ϵ"] = ϵ;
+file["λ"] = λ;
+file["Δt"] = Δt;
 file["start_close"] = start_close;
 file["start_date"] = start_date;
 file["fit_start"] = prices.dates[rows[1]];
@@ -253,8 +262,27 @@ close(file);
 fit_seconds = time() - fit_started;
 file_megabytes = filesize(generator_path) / 1e6;
 
-# Check: read the file back, and measure the real market and 10 synthetic markets of 504 days -
+# Check: read the file back. load_generator must fit the same models as this script, field by field. isequal also
+# treats two NaN values, or the infinite outer edges of the states, as equal -
 load_seconds = @elapsed generator = load_generator(generator_path);
+fitted = vcat([market_model], factor_models);
+loaded = vcat([generator.market_model], generator.factor_models);
+for ticker ∈ keys(own_models)
+    push!(fitted, own_models[ticker]);
+    push!(loaded, generator.own_models[ticker]);
+end
+if sort(collect(keys(generator.own_models))) != sort(collect(keys(own_models)))
+    error("load_generator must fit one own model for each ticker except SPY.");
+end
+for k ∈ 1:length(fitted)
+    for name ∈ fieldnames(JumpHMM.MyJumpHiddenMarkovModel)
+        if !isequal(getfield(fitted[k], name), getfield(loaded[k], name))
+            error("The model that load_generator fits differs from the fitted model in the field $(name).");
+        end
+    end
+end
+
+# Measure the real market and 10 synthetic markets of 504 days -
 real_market = real_statistics(prices, generator, _SETTINGS);
 synthetic = synthetic_statistics(generator, check_days, check_markets, seed, Δt);
 
@@ -265,9 +293,7 @@ synthetic = synthetic_statistics(generator, check_days, check_markets, seed, Δt
 independent_models = JumpHMM.MyJumpHiddenMarkovModel[];
 for s ∈ 1:number_of_sectors
     scaled = (Y[:, 1 + s] .- μ[1 + s]) ./ σ[1 + s];
-    model = JumpHMM.build(JumpHMM.MyJumpHiddenMarkovModel, (growth_rates = scaled,
-        number_of_states = number_of_states, ν = degrees_of_freedom, ϵ = ϵ, λ = λ, Δt = Δt));
-    push!(independent_models, model);
+    push!(independent_models, fit_jump_model(scaled, number_of_states, degrees_of_freedom, ϵ, λ, Δt));
 end
 independent = merge(generator, (chol_L = Matrix(Diagonal(σ)), factor_models = independent_models));
 without_cholesky = synthetic_statistics(independent, check_days, check_markets, seed, Δt);
@@ -299,12 +325,12 @@ for k ∈ 1:length(labels)
         maximum(synthetic_k), mean(synthetic_k)));
 end
 println(io);
-factor_text = @sprintf("%.3f", factor_correlation);
 low_text = @sprintf("%.3f", minimum(without_cholesky.corr_RE_Util));
 high_text = @sprintf("%.3f", maximum(without_cholesky.corr_RE_Util));
-println(io, "The Cholesky step exists to match the Real Estate–Utilities correlation: the Real Estate and Utilities " *
-    "sector factors have a 2016–2024 correlation of `$(factor_text)`, and when each sector factor is drawn on its " *
-    "own instead, the synthetic value falls to `$(low_text)` to `$(high_text)` over the same 10 seeds.");
+real_text = @sprintf("%.3f", real_market.corr_RE_Util);
+println(io, "Without the Cholesky step, each sector factor is drawn on its own, and the average correlation of a Real " *
+    "Estate stock and a Utilities stock falls to `$(low_text)` to `$(high_text)` over the same 10 seeds, against " *
+    "`$(real_text)` in the real market.");
 println(io);
 println(io, "Fit: $(number_of_tickers) tickers ($(count(kind .== "stock")) stocks and $(count(kind .== "etf")) ETFs; " *
     "SGOV left out), at most $(number_of_days) growth rates per ticker. The tuned market model has ϵ = `$(ϵ)` " *

@@ -16,10 +16,15 @@
 # test grows SGOV and USDG at the T-bill rate. SPY is the market itself, so it has α = 0, β = 1, no sector
 # loadings, and no own part.
 #
+# The generator file holds the series that the models are fit to, not the models, because the series take about
+# a fifth of the space. load_generator fits each model again from its series with the stored settings. Fitting a
+# model draws no random numbers, so the models, and the synthetic markets drawn from them, are the same every time.
+#
 # The file reads from top to bottom:
-#   1. load_generator     reads the fitted generator from data/generator.jld2
-#   2. draw_series        draws one path of a series from its jump hidden Markov model
-#   3. synthetic_growth   draws one synthetic market: the growth rate of every ticker on every day
+#   1. fit_jump_model     fits one jump hidden Markov model to one series
+#   2. load_generator     reads the generator file and fits the models again
+#   3. draw_series        draws one path of a series from its jump hidden Markov model
+#   4. synthetic_growth   draws one synthetic market: the growth rate of every ticker on every day
 #
 # Names used in this file, with their units:
 #   tickers        Vector{String}   the tickers of the generator: every ticker of the prices file except SGOV
@@ -33,9 +38,21 @@
 #                                   independent draws of the own parts lose no variance
 #   μ              Vector{Float64}  the average of each factor (1/yr): the market first, then the 11 sector factors
 #   chol_L         Matrix{Float64}  the lower Cholesky factor L of the covariance matrix of the factors, 12 × 12 (1/yr)
-#   market_model   the jump hidden Markov model of the first uncorrelated series, the market
-#   factor_models  the 11 jump hidden Markov models of the other uncorrelated series, one per sector
-#   own_models     Dict             the jump hidden Markov model of the own part of each ticker, by ticker (SPY has none)
+#   Z              Matrix{Float64}  the 12 uncorrelated series of the fit window, days × 12: the market first, then
+#                                   one column per sector (dimensionless, variance 1)
+#   U              Matrix{Float64}  the own part of each ticker in the fit window, days × tickers (1/yr). A day
+#                                   without a growth rate of the ticker is NaN, and the column of SPY is all NaN
+#   number_of_states  Int           the number of hidden states of each model, 100
+#   ν              Float64          degrees of freedom of the Student-t distribution of each hidden state, 5.0
+#   ϵ              Float64          chance per day that a jump episode starts, tuned on the market series
+#   λ              Float64          mean length of a jump episode (trading days), tuned on the market series
+#   Δt             Float64          one trading day, 1/252 (yr)
+#   market_model   JumpHMM.MyJumpHiddenMarkovModel
+#                                   the jump hidden Markov model of the market series, column 1 of Z
+#   factor_models  Vector{JumpHMM.MyJumpHiddenMarkovModel}
+#                                   the 11 jump hidden Markov models of the sector series, columns 2 to 12 of Z
+#   own_models     Dict{String,JumpHMM.MyJumpHiddenMarkovModel}
+#                                   the jump hidden Markov model of the own part of each ticker, by ticker (SPY has none)
 #   start_close    Vector{Float64}  the close of each ticker on start_date (USD per share)
 #   start_date     Date             the last day of the stored prices, where the synthetic paths start
 #   fit_start      Date             the first day of the fit window, 2016-01-04
@@ -46,14 +63,22 @@
 #
 # Julia notes for this file:
 #   import JumpHMM           makes the package available; its functions are called with its name, JumpHMM.simulate(...)
+#   f(a; b = 1)              the arguments after the semicolon are keyword arguments, passed by name, such as
+#                            JumpHMM.simulate(model, days; number_of_paths = 1)
+#   isfile(path)             is true when a file exists at path
 #   jldopen(path, "r")       opens a JLD2 file; file["name"] reads the entry called name; close(file) closes it
+#   (a = 1, b = 2)           a NamedTuple: a group of values that you read by name, such as generator.α;
+#                            return (name = value, ...) returns one
+#   Dict{String,T}()         an empty dictionary from text to values of type T; dict[key] = value adds an entry
+#   haskey(dict, key)        is true when the dictionary dict has an entry for key
+#   push!(list, x)           adds x at the end of list
+#   isfinite(x)              is true when x is a number that is not NaN and not infinite
 #   Random.seed!(seed)       fixes the random numbers, so that every run with the same seed draws the same values
 #   zeros(n, m)              an n × m matrix of zeros; zeros(n) is a list of n zeros
 #   Z[:, j]                  column j of Z, every row; Y[:, 2:end] keeps the columns from 2 to the last
 #   transpose(A)             the transpose of A; A * B multiplies two matrices
 #   transpose(μ) .+ M        adds the list μ to every row of the matrix M; the dot repeats the addition
 #   a .* x                   multiplies every entry of x by a
-#   haskey(dict, key)        is true when the dictionary dict has an entry for key
 #   a || b                   is true when a is true, or b is true, or both; !a is true when a is false
 #   size(A)                  the numbers of rows and columns of A, such as (11, 506)
 #   LinearAlgebra.istril(A)  is true when every entry of A above the diagonal is zero
@@ -65,9 +90,44 @@ import JumpHMM, Random, LinearAlgebra;
 using JLD2;
 
 """
+    fit_jump_model(series::Vector{Float64}, number_of_states::Int, ν::Float64, ϵ::Float64, λ::Float64,
+        Δt::Float64) -> JumpHMM.MyJumpHiddenMarkovModel
+
+Fit a single-asset jump hidden Markov model to one series.
+
+### Arguments
+
+- `series`: The series, one value per day: an uncorrelated series of the factors, or the own part of a ticker.
+- `number_of_states`: The number of hidden states.
+- `ν`: The degrees of freedom of the Student-t distribution of each hidden state.
+- `ϵ`: The chance per day that a jump episode starts.
+- `λ`: The mean length of a jump episode (trading days).
+- `Δt`: One trading day (yr).
+
+### Returns
+
+- The fitted jump hidden Markov model of the series.
+
+### Method
+
+`JumpHMM.build` cuts the series into `number_of_states` hidden states, counts the moves between the states from one day to the next, and fits a Student-t distribution to the values of each state. The fit draws no random numbers, so the same series and settings always give the same model.
+
+### Course references
+
+Fitting a single-asset jump hidden Markov model, from the lectures on synthetic markets.
+"""
+function fit_jump_model(series::Vector{Float64}, number_of_states::Int, ν::Float64, ϵ::Float64, λ::Float64,
+    Δt::Float64)::JumpHMM.MyJumpHiddenMarkovModel
+
+    # JumpHMM.build takes the type of the model to build and a NamedTuple of its inputs -
+    return JumpHMM.build(JumpHMM.MyJumpHiddenMarkovModel, (growth_rates = series,
+        number_of_states = number_of_states, ν = ν, ϵ = ϵ, λ = λ, Δt = Δt));
+end
+
+"""
     load_generator(path::String) -> NamedTuple
 
-Read the fitted synthetic-market generator from the generator file.
+Read the synthetic-market generator from the generator file, and fit its jump hidden Markov models again.
 
 ### Arguments
 
@@ -83,11 +143,11 @@ Read the fitted synthetic-market generator from the generator file.
 
 ### Method
 
-Open the file, read each entry by name, and check that the sizes agree: one α, β, ψ, sector, and close per ticker, one column of `Δ` per ticker and one row per sector, one model per sector, and one entry of `μ` and one row and column of `chol_L` per factor (the market and the sectors).
+Open the file, read each entry by name, and check that the sizes agree: one α, β, ψ, sector, close, and column of `U` per ticker, one column of `Δ` per ticker and one row per sector, and one entry of `μ`, one row and column of `chol_L`, and one column of `Z` per factor (the market and the sectors). Then fit the models with `fit_jump_model` and the stored settings: the market model to column 1 of `Z`, one sector model to each of columns 2 to 12, and one own model to the finite values of each column of `U`. SPY has no own part, so it gets no own model.
 
 ### Course references
 
-The general factor model with its fitting algorithm and the Cholesky step, from the lectures on synthetic markets.
+The general factor model with its fitting algorithm and the Cholesky step, and fitting a single-asset jump hidden Markov model, from the lectures on synthetic markets.
 """
 function load_generator(path::String)::NamedTuple
 
@@ -107,16 +167,20 @@ function load_generator(path::String)::NamedTuple
     ψ = file["ψ"];
     μ = file["μ"];
     chol_L = file["chol_L"];
-    market_model = file["market_model"];
-    factor_models = file["factor_models"];
-    own_models = file["own_models"];
+    Z = file["Z"];
+    U = file["U"];
+    number_of_states = file["number_of_states"];
+    ν = file["ν"];
+    ϵ = file["ϵ"];
+    λ = file["λ"];
+    Δt = file["Δt"];
     start_close = file["start_close"];
     start_date = file["start_date"];
     fit_start = file["fit_start"];
     fit_stop = file["fit_stop"];
     close(file);
 
-    # Each ticker has one sector, one α, one β, one ψ, one close, and one column of Δ -
+    # Each ticker has one sector, one α, one β, one ψ, one close, one column of Δ, and one column of U -
     number_of_tickers = length(tickers);
     if length(sector) != number_of_tickers || length(α) != number_of_tickers || length(β) != number_of_tickers ||
        length(ψ) != number_of_tickers || length(start_close) != number_of_tickers
@@ -125,18 +189,41 @@ function load_generator(path::String)::NamedTuple
     if size(Δ) != (length(sector_names), number_of_tickers)
         throw(ArgumentError("The sector loadings Δ must have one row per sector and one column per ticker."));
     end
+    if size(U) != (size(Z, 1), number_of_tickers)
+        throw(ArgumentError("The own parts U must have one row per day of Z and one column per ticker."));
+    end
 
     # The factors are the market and the sectors. Each factor has one average, one row and one column of the
-    # Cholesky factor, and one model: the market model for the market, and one sector model for each sector -
+    # Cholesky factor, and one column of Z -
     number_of_factors = 1 + length(sector_names);
-    if length(μ) != number_of_factors || size(chol_L) != (number_of_factors, number_of_factors)
-        throw(ArgumentError("The generator file must hold one average and one Cholesky row per factor."));
-    end
-    if length(factor_models) != length(sector_names)
-        throw(ArgumentError("The generator file must hold one model per sector."));
+    if length(μ) != number_of_factors || size(chol_L) != (number_of_factors, number_of_factors) ||
+       size(Z, 2) != number_of_factors
+        throw(ArgumentError("The generator file must hold one average, one Cholesky row, and one series per factor."));
     end
     if !LinearAlgebra.istril(chol_L)
         throw(ArgumentError("The Cholesky factor chol_L must be lower triangular."));
+    end
+
+    # Fit the market model to column 1 of Z, and one sector model to each of the columns 2 to 12 -
+    market_model = fit_jump_model(Z[:, 1], number_of_states, ν, ϵ, λ, Δt);
+    factor_models = JumpHMM.MyJumpHiddenMarkovModel[];
+    for s ∈ 1:length(sector_names)
+        push!(factor_models, fit_jump_model(Z[:, 1 + s], number_of_states, ν, ϵ, λ, Δt));
+    end
+
+    # Fit one own model to the finite values of each column of U, in the order of the days. The column of SPY has
+    # no finite value, so SPY gets no own model -
+    own_models = Dict{String,JumpHMM.MyJumpHiddenMarkovModel}();
+    for i ∈ 1:number_of_tickers
+        own_part = Float64[];
+        for t ∈ 1:size(U, 1)
+            if isfinite(U[t, i])
+                push!(own_part, U[t, i]);
+            end
+        end
+        if length(own_part) > 0
+            own_models[tickers[i]] = fit_jump_model(own_part, number_of_states, ν, ϵ, λ, Δt);
+        end
     end
 
     return (tickers = tickers, sector = sector, sector_names = sector_names, α = α, β = β, Δ = Δ, ψ = ψ, μ = μ,
@@ -160,7 +247,7 @@ Draw one path of a series from its jump hidden Markov model.
 
 ### Method
 
-`JumpHMM.simulate` draws one path with the random numbers of the global generator, so that a call of `Random.seed!` before the draws fixes the path. Its field `growth_rates` holds one column per path, and `[:, 1]` keeps the column of the one path.
+`JumpHMM.simulate` draws one path with the random numbers of the global generator, so that a call of `Random.seed!` before the draws fixes the path. The result of `JumpHMM.simulate` holds one column per path in its field `growth_rates`, and `[:, 1]` keeps the column of the one path.
 
 ### Course references
 
@@ -193,7 +280,7 @@ Draw one synthetic market from the generator: the growth rate of every ticker of
 
 ### Method
 
-Fix the seed, then follow the sampling algorithm of the general factor model. Step 1: draw a path of each uncorrelated series, the market model first and then the 11 sector models, and mix the draws back into correlated factors, `Y = 1μᵀ + Z Lᵀ`. Column 1 of `Y` is the market `g_m`, and columns 2 to 12 are the sector factors `F`. Step 2: draw the own part `u` of each ticker from its model (SPY has none). Step 3: compose the growth rate of each ticker, `α + β g_m + F δ + ψ u`. The function reseeds the global random number generator.
+Fix the seed, then follow the sampling algorithm of the general factor model. Step 1: draw a path of each uncorrelated series into the columns of `Z_synthetic`, the market model first and then the 11 sector models, and mix the draws back into correlated factors, `Y = 1μᵀ + Z_synthetic Lᵀ`. Column 1 of `Y` is the market `g_m`, and columns 2 to 12 are the sector factors `F`. Step 2: draw the own part `u` of each ticker from its model (SPY has none). Step 3: compose the growth rate of each ticker, `α + β g_m + F δ + ψ u`. The function reseeds the global random number generator.
 
 ### Course references
 
@@ -210,18 +297,18 @@ function synthetic_growth(generator::NamedTuple, days::Int, seed::Int)::Matrix{F
     # other in a fixed order: the market, the 11 sectors, then the own part of each ticker in the order of tickers -
     Random.seed!(seed);
 
-    # Sampling step 1: draw a path of each uncorrelated series. Column 1 of Z holds the market draw, and column
-    # 1 + s holds the draw of sector s -
+    # Sampling step 1: draw a path of each uncorrelated series. Column 1 of Z_synthetic holds the market draw, and
+    # column 1 + s holds the draw of sector s -
     number_of_factors = length(generator.μ);
-    Z = zeros(days, number_of_factors);
-    Z[:, 1] = draw_series(generator.market_model, days);
+    Z_synthetic = zeros(days, number_of_factors);
+    Z_synthetic[:, 1] = draw_series(generator.market_model, days);
     for s ∈ 1:(number_of_factors - 1)
-        Z[:, 1 + s] = draw_series(generator.factor_models[s], days);
+        Z_synthetic[:, 1 + s] = draw_series(generator.factor_models[s], days);
     end
 
-    # Mix the draws back into correlated factors, Y = 1μᵀ + Z Lᵀ. Column 1 of Y is the market g_m, and the
-    # other columns are the sector factors F, in the order of sector_names -
-    Y = transpose(generator.μ) .+ Z * transpose(generator.chol_L);
+    # Mix the draws back into correlated factors, Y = 1μᵀ + Z_synthetic Lᵀ. Column 1 of Y is the market g_m, and
+    # the other columns are the sector factors F, in the order of sector_names -
+    Y = transpose(generator.μ) .+ Z_synthetic * transpose(generator.chol_L);
     g_m = Y[:, 1];
     F = Y[:, 2:end];
 

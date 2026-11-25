@@ -22,7 +22,8 @@ generator_n = length(generator_data.tickers);
     @test length(generator_data.μ) == 12
     @test size(generator_data.chol_L) == (12, 12) && istril(generator_data.chol_L)
     @test length(generator_data.factor_models) == 11
-    @test generator_data.start_date == generator_prices.dates[end] == Date(2026, 11, 24)
+    # the paths start on the last day of the stored prices, so a data refresh needs a refit -
+    @test generator_data.start_date == generator_prices.dates[end]
     @test generator_data.fit_start == Date(2016, 1, 4) && generator_data.fit_stop == Date(2024, 12, 31)
     columns = [findfirst(==(t), generator_prices.tickers) for t in generator_data.tickers]
     @test generator_data.start_close == generator_prices.close[end, columns]
@@ -42,6 +43,8 @@ end
     # the same seed draws the same market, and another seed draws another market -
     @test synthetic_growth(generator_data, 504, 5660) == G
     @test synthetic_growth(generator_data, 504, 5661) != G
+    # load_generator fits the models again from the stored series; a second load draws the same market -
+    @test synthetic_growth(load_generator(joinpath(_ROOT, "data", "generator.jld2")), 504, 5660) == G
     @test size(synthetic_growth(generator_data, 1, 5660)) == (1, generator_n)
     @test_throws ArgumentError synthetic_growth(generator_data, 0, 5660)
 end
