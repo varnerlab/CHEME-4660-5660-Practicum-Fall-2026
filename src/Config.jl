@@ -2,14 +2,19 @@
 #
 # A TOML file holds one setting per line, written as name = value, such as seed = 5660. The graded
 # settings are in config/defaults.toml. load_config checks every value, and stops with a one-sentence
-# message that names the setting when a value is missing or not valid.
+# message that names the setting when a value is missing or not valid. Your two funds are in
+# config/funds.toml, and load_funds reads and checks them in the same way.
 #
 # The file reads from top to bottom:
 #   1. config_setting   reads one setting that is a number or a date
 #   2. check_setting    stops with a message when a check fails
 #   3. load_config      reads and checks every setting, and returns them as one NamedTuple
+#   4. fund_setting     reads one setting of a fund, or its default
+#   5. universe_row     finds the row of a ticker in the universe table
+#   6. fund_settings    reads and checks the settings of one fund
+#   7. load_funds       reads config/funds.toml: the two funds and the fund to deploy
 #
-# Names in the returned NamedTuple, with their units:
+# Names in the NamedTuple of load_config, with their units:
 #   start_capital       starting capital (USD)
 #   Δt                  one trading day (yr)
 #   fit_start, fit_stop first and last day of the fit window (date)
@@ -32,15 +37,44 @@
 #   half_life, prior_weight   weights of the update of the estimates (trading days)
 #   β_floor             smallest market sensitivity of a stock in a sleeve (ratio)
 #
+# Names in the NamedTuple of one fund (fund_settings), with their units. config/funds.toml explains each choice:
+#   name                 the name of the fund's table in config/funds.toml, such as "fund_a"
+#   design               "menu" (Standard and Advanced) or "expert" (Expert)
+#   equity               "minimum_variance", "utility_basket", "betting_against_beta", or "none"
+#   equity_weight        share of the equity in the equity sleeve, before leverage (fraction)
+#   tickers              the stocks of the equity sleeve. An empty list in the file means every stock of the universe
+#   basket_per_sector    stocks the utility basket picks in each sector (count)
+#   estimates            "fixed" (fitted on 2016 to 2024) or "updated" (updated every trading day)
+#   options              "covered_calls", "cash_secured_puts", "protective_puts", "vertical_spreads", "wheel", or "none"
+#   option_tickers       the stocks the option sleeve trades options on
+#   put_kind             "each_stock" or "spy", for protective puts
+#   moneyness            distance of a strike from the price (fraction of the price)
+#   width                distance between the two strikes of a vertical spread (fraction of the price)
+#   spread               "bull_call", "bear_put", "bull_put", or "bear_call"
+#   days_to_expiration   target time to the expiration of a new option (calendar days)
+#   fixed_income         "TLT", "SGOV", or "USDG"
+#   fixed_income_weight  share of the equity in the fixed income sleeve (fraction)
+#   leverage             the equity sleeve's value divided by its share of the equity, from 1.0 to 2.0 (ratio)
+#   expert_settings      the settings of an Expert fund's decide function (a Dict)
+#
 # Julia notes for this file:
 #   settings[key]     reads the value of the setting named key from the parsed file, a Dict
 #   value isa T       is true when value has the type T, such as Bool or Integer
 #   T <: Number       is true when T is a number type, such as Float64 or Int
 #   try ... catch     runs the code after try; when that code stops with an error, runs the code after catch
 #   throw(...)        stops the program with an error message
+#   default === nothing    is true when default is the value nothing, which here marks a setting without a default
+#   x in list         is true when x is an entry of list; !(x in list) is true when it is not
+#   push!(list, x)    adds x at the end of list; String[] is an empty list of texts
+#   sort(collect(keys(table)))   the names of the entries of a Dict, in alphabetical order
+#   sprint(showerror, err)       the message of the error err, as text
+#   universe.ticker[i]           the entry in row i of the column ticker of the universe table
+#   nrow(table)       the number of rows of a table (the DataFrames package)
+#   NamedTuple[]      an empty list that holds named tuples
+#   continue          skips the rest of the loop body and goes to the next pass
 
-# TOML reads the settings file, and Dates holds the Date type -
-using TOML, Dates;
+# TOML reads the settings files, Dates holds the Date type, and DataFrames holds the universe table -
+using TOML, Dates, DataFrames;
 
 """
     config_setting(settings::Dict, key::String, T::Type)
@@ -253,4 +287,421 @@ function load_config(path::String)::NamedTuple
         gate_failure = gate_failure, stress_days = stress_days, stress_paths = stress_paths,
         check_paths = check_paths, seed = seed, repick_interval = repick_interval,
         half_life = half_life, prior_weight = prior_weight, β_floor = β_floor);
+end
+
+"""
+    fund_setting(table::Dict, name::String, key::String, T::Type, default)
+
+Read one setting of a fund from its table in `config/funds.toml`, or its default when the table does not set it.
+
+### Arguments
+
+- `table`: The fund's table, from `TOML.parsefile`.
+- `name`: The name of the fund, such as `"fund_a"`, for the messages.
+- `key`: The name of the setting, such as `"equity_weight"`.
+- `T`: The type the setting must have: `String`, `Float64`, `Int`, or `Vector{String}`.
+- `default`: The value to use when the table does not set `key`, or `nothing` when the fund must set it.
+
+### Returns
+
+- The setting, converted to `T`, or `default`.
+
+### Errors
+
+- An `ArgumentError` that names the fund and the setting when a setting without a default is missing, or when a
+  setting has the wrong type. A whole number must be written as `30`, not `30.0`, and a list of tickers as
+  `["AAPL", "MSFT"]`.
+
+### Method
+
+Return the default when the table has no entry `key`. Otherwise, check that the value has the kind of type `T` needs,
+and convert it.
+
+### Course references
+
+None. This function reads the settings file and uses no method from the lectures.
+"""
+function fund_setting(table::Dict, name::String, key::String, T::Type, default)
+
+    # A setting the table does not set takes its default. A setting without a default must be in the table -
+    if !haskey(table, key)
+        if default === nothing
+            throw(ArgumentError("The fund $(name) is missing the setting $(key)."));
+        end
+        return default;
+    end
+    value = table[key];
+
+    # A text setting, such as equity = "minimum_variance" -
+    if T == String
+        if !(value isa String)
+            throw(ArgumentError("The setting $(key) of the fund $(name) must be text in quotes, such as \"none\"."));
+        end
+        return value;
+    end
+
+    # A list of tickers, such as tickers = ["AAPL", "MSFT"]. An empty list [] is allowed -
+    if T == Vector{String}
+        if !(value isa Vector)
+            throw(ArgumentError("The setting $(key) of the fund $(name) must be a list of tickers, such as [\"AAPL\", \"MSFT\"]."));
+        end
+        tickers = String[];
+        for k ∈ 1:length(value)
+            if !(value[k] isa String)
+                throw(ArgumentError("Each entry of the setting $(key) of the fund $(name) must be a ticker in quotes, such as \"AAPL\"."));
+            end
+            push!(tickers, value[k]);
+        end
+        return tickers;
+    end
+
+    # A number setting cannot be true or false. Julia treats true and false as numbers, so this check comes first -
+    if value isa Bool
+        throw(ArgumentError("The setting $(key) of the fund $(name) must be a number, not true or false."));
+    end
+
+    # A whole number, such as days_to_expiration = 30 -
+    if T == Int
+        if !(value isa Integer)
+            throw(ArgumentError("The setting $(key) of the fund $(name) must be a whole number, such as 30."));
+        end
+        return Int(value);
+    end
+
+    # Any other setting is a number, such as equity_weight = 0.6. A whole number such as 1 is read as 1.0 -
+    if !(value isa Number)
+        throw(ArgumentError("The setting $(key) of the fund $(name) must be a number, such as 0.6."));
+    end
+    return Float64(value);
+end
+
+"""
+    universe_row(universe::DataFrame, ticker::String) -> Int
+
+Find the row of a ticker in the universe table.
+
+### Arguments
+
+- `universe`: The universe table, from `load_universe`.
+- `ticker`: The ticker to find, such as `"AAPL"`.
+
+### Returns
+
+- The row of the ticker, or `0` when the universe does not hold it.
+
+### Method
+
+Walk through the rows of the table and return the first row whose ticker matches.
+
+### Course references
+
+None. This function looks up a ticker and uses no method from the lectures.
+"""
+function universe_row(universe::DataFrame, ticker::String)::Int
+
+    # Walk through the rows and return the row of the match -
+    for i ∈ 1:nrow(universe)
+        if universe.ticker[i] == ticker
+            return i;
+        end
+    end
+
+    # The universe does not hold the ticker -
+    return 0;
+end
+
+"""
+    fund_settings(name::String, table::Dict, track::String, universe::DataFrame) -> NamedTuple
+
+Read and check the settings of one fund.
+
+### Arguments
+
+- `name`: The name of the fund, such as `"fund_a"`: the name of its table in `config/funds.toml`.
+- `table`: The fund's table, from `TOML.parsefile`.
+- `track`: The track, `"standard"`, `"advanced"`, or `"expert"`.
+- `universe`: The universe table, from `load_universe`.
+
+### Returns
+
+- A NamedTuple with the fields `name, design, equity, equity_weight, tickers, basket_per_sector, estimates, options,
+  option_tickers, put_kind, moneyness, width, spread, days_to_expiration, fixed_income, fixed_income_weight, leverage,
+  expert_settings`. The header of this file describes each field. An empty `tickers` list in the file becomes every
+  stock of the universe for the utility basket, and every stock Alpaca marks shortable and easy to borrow for betting
+  against beta, without the wheel's tickers.
+
+### Errors
+
+- An `ArgumentError` with a one-sentence message that names the fund and the setting when a setting is missing, has
+  the wrong type, or breaks a rule of the menu. The rules: the choices of each sleeve must be on the menu, and
+  `betting_against_beta`, `wheel`, and `updated` need the Advanced track; the two weights must add up to at most 1;
+  the leverage is from 1.0 to 2.0; every ticker is in the universe and is listed once; minimum variance needs at least
+  two tickers; betting against beta sells short, so its tickers must be shortable and easy to borrow; covered calls
+  and protective puts need an equity sleeve; cash-secured puts, vertical spreads, and the wheel need at least one
+  option ticker; the wheel's tickers stay out of the equity sleeve; the fixed income asset is not one of the fund's
+  tickers.
+
+### Method
+
+Read each setting with `fund_setting`, with the defaults `design = "menu"`, `tickers = []`, `basket_per_sector = 3`,
+`estimates = "fixed"`, `option_tickers = []`, `put_kind = "each_stock"`, `moneyness = 0.05`, `width = 0.05`,
+`spread = "bull_put"`, `days_to_expiration = 30`, and `leverage = 1.0`. An Expert fund does not use the menu
+settings, so they also have defaults there. Then check each rule with `check_setting`.
+
+### Course references
+
+None. This function checks the settings file and uses no method from the lectures.
+"""
+function fund_settings(name::String, table::Dict, track::String, universe::DataFrame)::NamedTuple
+
+    # Every setting must be one the practicum uses, so that a typing mistake such as equity_wieght stops with a message -
+    known = ["design", "equity", "equity_weight", "tickers", "basket_per_sector", "estimates", "options",
+        "option_tickers", "put_kind", "moneyness", "width", "spread", "days_to_expiration", "fixed_income",
+        "fixed_income_weight", "leverage", "expert_settings"];
+    keys_of_table = sort(collect(keys(table)));
+    for k ∈ 1:length(keys_of_table)
+        check_setting(keys_of_table[k] in known,
+            "The fund $(name) has a setting named $(keys_of_table[k]), which the practicum does not use. Check its spelling.");
+    end
+
+    # The design: a menu fund on Standard and Advanced, and an Expert fund on Expert -
+    design = fund_setting(table, name, "design", String, "menu");
+    check_setting(design in ("menu", "expert"), "The design of the fund $(name) must be \"menu\" or \"expert\".");
+    if design == "expert"
+        check_setting(track == "expert",
+            "The fund $(name) sets design = \"expert\", which needs the Expert track. Set TRACK.txt to expert.");
+    end
+    if track == "expert"
+        check_setting(design == "expert",
+            "On the Expert track, each fund sets design = \"expert\", so that the engine runs your decide function.");
+    end
+
+    # A menu fund must choose its three sleeves. An Expert fund does not use them, so they have defaults there -
+    equity_default = nothing;
+    weight_default = nothing;
+    options_default = nothing;
+    fixed_income_default = nothing;
+    fixed_income_weight_default = nothing;
+    if design == "expert"
+        equity_default = "none";
+        weight_default = 0.0;
+        options_default = "none";
+        fixed_income_default = "SGOV";
+        fixed_income_weight_default = 0.0;
+    end
+
+    # Read every setting, with its default -
+    equity = fund_setting(table, name, "equity", String, equity_default);
+    equity_weight = fund_setting(table, name, "equity_weight", Float64, weight_default);
+    listed_tickers = fund_setting(table, name, "tickers", Vector{String}, String[]);
+    basket_per_sector = fund_setting(table, name, "basket_per_sector", Int, 3);
+    estimates = fund_setting(table, name, "estimates", String, "fixed");
+    options = fund_setting(table, name, "options", String, options_default);
+    option_tickers = fund_setting(table, name, "option_tickers", Vector{String}, String[]);
+    put_kind = fund_setting(table, name, "put_kind", String, "each_stock");
+    moneyness = fund_setting(table, name, "moneyness", Float64, 0.05);
+    width = fund_setting(table, name, "width", Float64, 0.05);
+    spread = fund_setting(table, name, "spread", String, "bull_put");
+    days_to_expiration = fund_setting(table, name, "days_to_expiration", Int, 30);
+    fixed_income = fund_setting(table, name, "fixed_income", String, fixed_income_default);
+    fixed_income_weight = fund_setting(table, name, "fixed_income_weight", Float64, fixed_income_weight_default);
+    leverage = fund_setting(table, name, "leverage", Float64, 1.0);
+    expert_settings = Dict{String,Any}();
+    if haskey(table, "expert_settings")
+        check_setting(table["expert_settings"] isa Dict,
+            "The expert_settings of the fund $(name) must be a table, written [$(name).expert_settings].");
+        expert_settings = table["expert_settings"];
+    end
+
+    # The choices must be on the menu -
+    check_setting(equity in ("minimum_variance", "utility_basket", "betting_against_beta", "none"),
+        "The equity choice $(equity) of the fund $(name) must be minimum_variance, utility_basket, betting_against_beta, or none.");
+    check_setting(estimates in ("fixed", "updated"),
+        "The estimates of the fund $(name) must be fixed or updated, not $(estimates).");
+    check_setting(options in ("covered_calls", "cash_secured_puts", "protective_puts", "vertical_spreads", "wheel", "none"),
+        "The option choice $(options) of the fund $(name) must be covered_calls, cash_secured_puts, protective_puts, vertical_spreads, wheel, or none.");
+    check_setting(put_kind in ("each_stock", "spy"), "The put_kind of the fund $(name) must be each_stock or spy.");
+    check_setting(spread in ("bull_call", "bear_put", "bull_put", "bear_call"),
+        "The spread of the fund $(name) must be bull_call, bear_put, bull_put, or bear_call.");
+    check_setting(fixed_income in ("TLT", "SGOV", "USDG"),
+        "The fixed income choice $(fixed_income) of the fund $(name) must be TLT, SGOV, or USDG.");
+
+    # Three choices need the Advanced track -
+    if track == "standard"
+        check_setting(equity != "betting_against_beta",
+            "The fund $(name) uses betting_against_beta, which needs the Advanced track. Set TRACK.txt to advanced, or choose another equity sleeve.");
+        check_setting(options != "wheel",
+            "The fund $(name) uses the wheel, which needs the Advanced track. Set TRACK.txt to advanced, or choose another option sleeve.");
+        check_setting(estimates != "updated",
+            "The fund $(name) uses updated estimates, which need the Advanced track. Set TRACK.txt to advanced, or use fixed estimates.");
+    end
+
+    # The weights, the leverage, and the option settings -
+    check_setting(equity_weight >= 0.0 && equity_weight <= 1.0, "The equity_weight of the fund $(name) must be from 0.0 to 1.0.");
+    check_setting(fixed_income_weight >= 0.0 && fixed_income_weight <= 1.0,
+        "The fixed_income_weight of the fund $(name) must be from 0.0 to 1.0.");
+    check_setting(equity_weight + fixed_income_weight <= 1.0 + 1e-9,
+        "The equity_weight and the fixed_income_weight of the fund $(name) add up to more than 1.0.");
+    check_setting(leverage >= 1.0 && leverage <= 2.0, "The leverage of the fund $(name) must be from 1.0 to 2.0.");
+    check_setting(basket_per_sector >= 1, "The basket_per_sector of the fund $(name) must be at least 1.");
+    check_setting(moneyness >= 0.0 && moneyness < 1.0, "The moneyness of the fund $(name) must be from 0.0 to less than 1.0.");
+    check_setting(width > 0.0 && width < 1.0, "The width of the fund $(name) must be more than 0.0 and less than 1.0.");
+    check_setting(days_to_expiration >= 1, "The days_to_expiration of the fund $(name) must be at least 1.");
+
+    # Every ticker must be in the universe, and listed once -
+    for k ∈ 1:length(listed_tickers)
+        check_setting(universe_row(universe, listed_tickers[k]) > 0,
+            "The ticker $(listed_tickers[k]) of the fund $(name) is not in the practicum universe, data/universe.csv.");
+        for j ∈ 1:(k - 1)
+            check_setting(listed_tickers[j] != listed_tickers[k], "The fund $(name) lists the ticker $(listed_tickers[k]) twice.");
+        end
+    end
+    for k ∈ 1:length(option_tickers)
+        check_setting(universe_row(universe, option_tickers[k]) > 0,
+            "The option ticker $(option_tickers[k]) of the fund $(name) is not in the practicum universe, data/universe.csv.");
+        for j ∈ 1:(k - 1)
+            check_setting(option_tickers[j] != option_tickers[k], "The fund $(name) lists the option ticker $(option_tickers[k]) twice.");
+        end
+    end
+
+    # The rules of each equity choice -
+    if equity == "none"
+        check_setting(equity_weight == 0.0, "The fund $(name) has no equity sleeve (equity = \"none\"), so its equity_weight must be 0.0.");
+        check_setting(isempty(listed_tickers), "The fund $(name) has no equity sleeve (equity = \"none\"), so its tickers list must be empty.");
+    end
+    if equity == "minimum_variance"
+        check_setting(length(listed_tickers) >= 2,
+            "The fund $(name) uses minimum_variance, so list at least two tickers in its tickers setting.");
+    end
+    if equity == "betting_against_beta"
+        for k ∈ 1:length(listed_tickers)
+            i = universe_row(universe, listed_tickers[k]);
+            check_setting(universe.shortable[i] && universe.easy_to_borrow[i],
+                "The fund $(name) sells stock short, and Alpaca does not mark $(listed_tickers[k]) shortable and easy to borrow. Remove it from the tickers.");
+        end
+    end
+
+    # The wheel holds the shares a put assigns until a call takes them away, so its tickers stay out of the equity sleeve -
+    if options == "wheel"
+        for k ∈ 1:length(option_tickers)
+            check_setting(!(option_tickers[k] in listed_tickers),
+                "The wheel of the fund $(name) trades $(option_tickers[k]), which is also one of its tickers. Choose wheel tickers outside the equity sleeve.");
+        end
+    end
+
+    # An empty ticker list lets the utility basket and betting against beta pick from the stocks of the universe. Betting
+    # against beta sells short, so it keeps only the stocks that are shortable and easy to borrow -
+    tickers = listed_tickers;
+    if isempty(listed_tickers) && (equity == "utility_basket" || equity == "betting_against_beta")
+        tickers = String[];
+        for i ∈ 1:nrow(universe)
+            if universe.kind[i] != "stock"
+                continue;
+            end
+            if equity == "betting_against_beta" && !(universe.shortable[i] && universe.easy_to_borrow[i])
+                continue;
+            end
+            if options == "wheel" && (universe.ticker[i] in option_tickers)
+                continue;
+            end
+            push!(tickers, universe.ticker[i]);
+        end
+    end
+
+    # The rules of each option choice -
+    if options == "covered_calls" || options == "protective_puts"
+        check_setting(equity != "none",
+            "The fund $(name) uses $(options), which trades options on the stocks of the equity sleeve, so it needs an equity sleeve.");
+        for k ∈ 1:length(option_tickers)
+            check_setting(option_tickers[k] in tickers,
+                "The option ticker $(option_tickers[k]) of the fund $(name) must be one of its tickers, because $(options) trades options on the stocks of the equity sleeve.");
+        end
+    end
+    if options == "cash_secured_puts" || options == "vertical_spreads" || options == "wheel"
+        check_setting(length(option_tickers) >= 1, "The fund $(name) uses $(options), so list at least one option ticker in option_tickers.");
+    end
+
+    # The fixed income asset is its own sleeve, so it cannot also be one of the fund's tickers -
+    check_setting(!(fixed_income in listed_tickers) && !(fixed_income in option_tickers),
+        "The fund $(name) holds $(fixed_income) in its fixed income sleeve, so $(fixed_income) cannot also be one of its tickers or option tickers.");
+
+    # Return the settings by name -
+    return (name = name, design = design, equity = equity, equity_weight = equity_weight, tickers = tickers,
+        basket_per_sector = basket_per_sector, estimates = estimates, options = options, option_tickers = option_tickers,
+        put_kind = put_kind, moneyness = moneyness, width = width, spread = spread, days_to_expiration = days_to_expiration,
+        fixed_income = fixed_income, fixed_income_weight = fixed_income_weight, leverage = leverage,
+        expert_settings = expert_settings);
+end
+
+"""
+    load_funds(path::String, track::String) -> NamedTuple
+
+Read and check the fund settings file, `config/funds.toml`: your two funds and the fund you deploy to the paper test.
+
+### Arguments
+
+- `path`: The location of the fund settings file, such as `config/funds.toml`.
+- `track`: The track, `"standard"`, `"advanced"`, or `"expert"`, from `TRACK.txt`.
+
+### Returns
+
+- A NamedTuple `(deploy, funds)`. `deploy` is the name of the fund you deploy to the paper test, and `funds` is the
+  list of the two funds from `fund_settings`, in alphabetical order of their names.
+
+### Errors
+
+- An `ArgumentError` with a one-sentence message when the file is not valid TOML, when `deploy` is missing or does not
+  name one of the funds, when the file does not define two funds, or when a fund breaks a rule (see `fund_settings`).
+
+### Method
+
+Parse the TOML file. Every table, such as `[fund_a]`, is a fund. Read each fund with `fund_settings`, checking its
+tickers against `data/universe.csv`, and check that `deploy` names one of the two funds.
+
+### Course references
+
+None. This function reads the settings file and uses no method from the lectures.
+"""
+function load_funds(path::String, track::String)::NamedTuple
+
+    # The track must be one of the three -
+    check_setting(track in ("standard", "advanced", "expert"), "The track must be standard, advanced, or expert.");
+
+    # Read the file into a Dict. A file that is not valid TOML stops with the parser's message, which names the line -
+    file = nothing;
+    problem = "";
+    try
+        file = TOML.parsefile(path);
+    catch err
+        problem = sprint(showerror, err);
+    end
+    if problem != ""
+        throw(ArgumentError("The fund settings file $(path) could not be read as TOML: $(problem)"));
+    end
+
+    # deploy names the fund you deploy to the paper test -
+    check_setting(haskey(file, "deploy"), "The fund settings file must set deploy to the name of the fund you deploy to the paper test.");
+    deploy = file["deploy"];
+    check_setting(deploy isa String, "The deploy setting must be the name of a fund in quotes, such as \"fund_a\".");
+
+    # Every other entry is a fund table, read in alphabetical order of the names -
+    universe = load_universe(joinpath(_ROOT, "data", "universe.csv"));
+    funds = NamedTuple[];
+    names = sort(collect(keys(file)));
+    for k ∈ 1:length(names)
+        if names[k] == "deploy"
+            continue;
+        end
+        check_setting(file[names[k]] isa Dict,
+            "The line $(names[k]) = ... sits above the first fund. Move it under the [name] line of its fund.");
+        push!(funds, fund_settings(names[k], file[names[k]], track, universe));
+    end
+
+    # The file defines two funds, and deploy names one of them -
+    check_setting(length(funds) == 2, "The fund settings file must define two funds, and it defines $(length(funds)).");
+    check_setting(deploy == funds[1].name || deploy == funds[2].name,
+        "deploy = \"$(deploy)\" must name one of the two funds, $(funds[1].name) or $(funds[2].name).");
+
+    # Return the fund to deploy and the two funds -
+    return (deploy = deploy, funds = funds);
 end

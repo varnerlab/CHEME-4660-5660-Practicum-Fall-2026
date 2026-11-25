@@ -1,0 +1,156 @@
+# Your two funds, and the fund you deploy to the paper test. You edit this file.
+# Each fund is a table that starts with its name in square brackets, such as [fund_a], and holds one setting per line.
+# A line that starts with # is a comment, and the engine skips it. To use an example line, delete its #.
+# A setting you leave out takes its default: moneyness = 0.05, width = 0.05, spread = "bull_put",
+# days_to_expiration = 30, put_kind = "each_stock", leverage = 1.0, basket_per_sector = 3, estimates = "fixed".
+# The engine checks every setting when it loads this file, and stops with a message that names the setting to fix.
+
+# The name of the fund you deploy to the paper test: "fund_a" or "fund_b".
+deploy = "fund_a"
+
+# ------------------------------------------------------------------------------------------------------------------
+# Fund A, an example fund: a utility basket with covered calls, and SGOV.
+# The rule that chose it: the utility basket picks from every stock of the universe, and covered calls earn a premium
+# on the shares the basket holds.
+# ------------------------------------------------------------------------------------------------------------------
+[fund_a]
+
+# The fund uses the menu of sleeves (Standard and Advanced tracks).
+design = "menu"
+
+# The equity sleeve holds the utility basket: the stocks with the highest γ scores in each sector, with your utility weights.
+equity = "utility_basket"
+
+# The equity sleeve holds 60% of the fund's equity.
+equity_weight = 0.60
+
+# The stocks the basket picks from. An empty list means every stock of the universe.
+tickers = []
+
+# The basket picks the 3 stocks with the highest γ scores in each sector.
+basket_per_sector = 3
+
+# The sleeve uses the fixed estimates, fitted on 2016 to 2024.
+estimates = "fixed"
+
+# The option sleeve sells covered calls on the stocks the equity sleeve holds, 1 call for each 100 shares.
+options = "covered_calls"
+
+# The stocks to sell calls on. An empty list means every stock the equity sleeve holds.
+option_tickers = []
+
+# Each call's strike is 5% above the stock's price.
+moneyness = 0.05
+
+# Each call expires on the listed expiration nearest to 30 calendar days from the day the fund sells it.
+days_to_expiration = 30
+
+# The fixed income sleeve holds SGOV, a fund of short-term Treasury bills.
+fixed_income = "SGOV"
+
+# The fixed income sleeve holds 40% of the fund's equity.
+fixed_income_weight = 0.40
+
+# The fund does not borrow to buy stock: the equity sleeve holds 1.0 times its share of the equity.
+leverage = 1.0
+
+# ------------------------------------------------------------------------------------------------------------------
+# Fund B, an example fund: a minimum variance sleeve with cash-secured puts, and TLT.
+# The rule that chose its tickers: the stock with the highest R² against SPY in each sector, over 2016-01-04 to
+# 2024-12-31, and the 10 sectors whose stock has the highest R², so the sleeve holds one stock from each of 10 sectors.
+# The puts go on the two of those stocks with the lowest close on 2024-12-31, KMI (USD 25.29) and CBRE (USD 131.29),
+# so that a put on each stock fits the collateral. instructor/universe/example_funds.jl printed these R² values:
+#   BLK 0.6465 (Financials), MSFT 0.6419 (Information Technology), AME 0.5703 (Industrials),
+#   GOOGL 0.5385 (Communication Services), LIN 0.5130 (Materials), HD 0.5130 (Consumer Discretionary),
+#   IQV 0.5057 (Health Care), CBRE 0.4679 (Real Estate), COST 0.3501 (Consumer Staples), KMI 0.3332 (Energy).
+#   The 11th sector, Utilities, has AES at 0.3089, so fund B leaves it out.
+# ------------------------------------------------------------------------------------------------------------------
+[fund_b]
+
+# The fund uses the menu of sleeves (Standard and Advanced tracks).
+design = "menu"
+
+# The equity sleeve holds the minimum variance portfolio of its tickers, with your minimum variance weights.
+equity = "minimum_variance"
+
+# The equity sleeve holds 40% of the fund's equity.
+equity_weight = 0.40
+
+# The 10 stocks of the equity sleeve, one from each of 10 sectors.
+tickers = ["BLK", "MSFT", "AME", "GOOGL", "LIN", "HD", "IQV", "CBRE", "COST", "KMI"]
+
+# The sleeve uses the fixed estimates, fitted on 2016 to 2024.
+estimates = "fixed"
+
+# The option sleeve sells cash-secured puts. The cash and the TLT shares secure the puts.
+options = "cash_secured_puts"
+
+# The stocks to sell puts on.
+option_tickers = ["KMI", "CBRE"]
+
+# Each put's strike is 5% below the stock's price.
+moneyness = 0.05
+
+# Each put expires on the listed expiration nearest to 30 calendar days from the day the fund sells it.
+days_to_expiration = 30
+
+# The fixed income sleeve holds TLT, a fund of long-term Treasury bonds.
+fixed_income = "TLT"
+
+# The fixed income sleeve holds 40% of the fund's equity. The other 20% stays in cash for the option sleeve.
+fixed_income_weight = 0.40
+
+# The fund does not borrow to buy stock.
+leverage = 1.0
+
+# ------------------------------------------------------------------------------------------------------------------
+# Example lines for the other menu choices. Copy a line into a fund above and delete its #.
+# ------------------------------------------------------------------------------------------------------------------
+
+# Protective puts: buy 1 put for each 100 shares of each stock ("each_stock"), or SPY puts that hedge the whole sleeve ("spy").
+# options = "protective_puts"
+# put_kind = "spy"
+
+# Vertical spreads on the option tickers: "bull_call", "bear_put", "bull_put", or "bear_call".
+# options = "vertical_spreads"
+# spread = "bull_put"
+
+# The distance between the two strikes of a vertical spread: 5% of the stock's price.
+# width = 0.05
+
+# USDG, a stablecoin that earns a reward, in place of SGOV or TLT.
+# fixed_income = "USDG"
+
+# Borrow to buy stock: the equity sleeve holds 1.5 times its share of the equity. The leverage is from 1.0 to 2.0.
+# leverage = 1.5
+
+# ------------------------------------------------------------------------------------------------------------------
+# Example lines for the Advanced track. Set TRACK.txt to advanced to use them.
+# ------------------------------------------------------------------------------------------------------------------
+
+# Betting against beta: a long basket of stocks with a low β and a short basket of stocks with a high β. An empty tickers
+# list picks from every stock that Alpaca marks shortable and easy to borrow.
+# equity = "betting_against_beta"
+
+# Estimates that the engine updates every trading day, in place of the fixed estimates.
+# estimates = "updated"
+
+# The wheel on the option tickers: sell a cash-secured put, sell covered calls on the shares an assignment buys, and
+# sell a put again after the calls take the shares away. Weekly options suit the wheel.
+# options = "wheel"
+# days_to_expiration = 7
+
+# ------------------------------------------------------------------------------------------------------------------
+# An example fund for the Expert track. Set TRACK.txt to expert, replace both funds above with Expert funds, and
+# write your decide function in src/Expert.jl.
+# ------------------------------------------------------------------------------------------------------------------
+
+# The name of the Expert fund.
+# [fund_expert]
+
+# The engine runs your decide function in place of the menu.
+# design = "expert"
+
+# The settings the engine passes to your decide function, one per line, such as a lookback of 63 trading days.
+# [fund_expert.expert_settings]
+# lookback = 63

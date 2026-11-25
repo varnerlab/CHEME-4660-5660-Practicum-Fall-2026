@@ -75,6 +75,9 @@ include(joinpath(_ROOT, "src", "Estimates.jl"));
 # The paper test: the market view and the books from Alpaca, the ticket, and the sender -
 include(joinpath(_ROOT, "src", "Paper.jl"));
 
+# The menu fund: the pick days, the sleeves, the orders of each day, and the checks of every order -
+include(joinpath(_ROOT, "src", "Menu.jl"));
+
 # The track source: the starter in src/, or the instructor's reference with --solution. The track name picks the file -
 _TRACK_FILE = "";
 if _TRACK == "standard"
