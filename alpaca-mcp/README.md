@@ -11,18 +11,20 @@ ___
 
 The server works only with paper accounts: it refuses a credentials file whose endpoint is not `https://paper-api.alpaca.markets/v2`. It also refuses a credentials file inside the practicum folder, so that a commit or a submission never carries your keys. Your key and secret stay in the server, and the assistant never sees them.
 
-Open a terminal in this folder, and start your assistant:
+Open a terminal in the practicum folder, the folder above this one, and start your assistant:
 
-* __Claude Code:__ Run `claude`. Claude Code finds the `alpaca` server in [.mcp.json](.mcp.json) and asks whether to use it. Choose __Use this MCP server__, and type `/mcp` to check that the server is connected.
-* __Codex:__ Run `codex`. If Codex asks whether to trust this folder, answer yes, so that Codex reads [.codex/config.toml](.codex/config.toml). Type `/mcp` to check that the server is connected.
+* __Claude Code:__ Run `claude`. Claude Code finds the `alpaca` server in the practicum folder's `.mcp.json` and asks whether to use it. Choose __Use this MCP server__, and type `/mcp` to check that the server is connected.
+* __Codex:__ Run `codex`. If Codex asks whether to trust the practicum folder, answer yes, so that Codex reads the practicum folder's `.codex/config.toml`. Type `/mcp` to check that the server is connected.
+
+This folder has the same two files, [.mcp.json](.mcp.json) and [.codex/config.toml](.codex/config.toml), so the server also starts when you open the assistant here.
 
 ___
 
 ## Placing a Ticket
-`julia run.jl paper` writes the day's ticket to `logs/paper/` in the practicum folder. The assistant starts in this folder, so the ticket is one folder up:
+`julia run.jl paper` writes the day's ticket to `logs/paper/` in the practicum folder, and prints the line to type into the assistant:
 
 ```text
-Place the orders in ../logs/paper/ticket-2026-11-30.md.
+Place the orders in logs/paper/ticket-2026-11-30.md.
 ```
 
 The assistant shows each order before it is sent and asks for your approval. Each order of the ticket names its MCP tool and its arguments. The `client_order_id` of each order is its tag, and the next `julia run.jl paper` matches each fill to the ticket by that tag. An order whose symbol, side, or quantity differs from the ticket shows as unmatched in the fills log.

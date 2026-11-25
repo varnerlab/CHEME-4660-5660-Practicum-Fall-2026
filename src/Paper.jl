@@ -30,44 +30,54 @@
 #  12. latest_trade_date   the New York date of SPY's latest trade, which is today in the paper view
 #  13. weekly_expirations  the last listed expiration of each week
 #  14. splice_view         builds today's market view from the stored prices and the tables Alpaca returned
-#  15. paper_view          reads the live prices from Alpaca and builds today's market view
-#  16. alpaca_book         builds the books from Alpaca's account and positions tables and the ledger
-#  17. paper_book          reads the account and the positions from Alpaca and builds the books
-#  18. quote_table         the bid and the ask of each stock and option contract of a ticket
-#  19. ticket_quotes       reads the quotes of the orders from Alpaca
-#  20. quote_mid           the middle of the bid and the ask of one symbol
-#  21. round_tick          rounds a price to the nearest multiple of a price step
-#  22. option_tick         the price step of one option contract: USD 0.01, 0.05, or 0.10
-#  23. limit_price         the limit price of one order: the mid of its quote, or the net mid of its legs
-#  24. whole_share_orders  rounds the stock and USDG orders to whole shares and whole tokens
-#  25. leg_intent          whether an option leg opens a position or closes one
-#  26. split_mixed_orders  splits a structure that closes some positions and opens others into two orders
-#  27. next_ticket         the number and the file paths of the next ticket of a day
-#  28. ticket_entry        one order of the ticket, with its tag, its limit price, and its MCP tool
-#  29. entry_summary       one line that says what an order of the ticket trades
-#  30. order_arguments     the arguments of one order for its MCP tool, as JSON text
-#  31. ticket_markdown     the text of the Markdown file of a ticket
-#  32. write_ticket        writes the ticket: the TOML file and the Markdown file
-#  33. send_order          sends one order of the ticket through Alpaca.jl
-#  34. send_ticket         sends the orders of a ticket, with a y/n prompt for each
-#  35. read_log            reads one log of the paper test, such as fills.csv
-#  36. append_log          adds rows at the end of one log
-#  37. ticket_orders       the orders of every ticket in a folder, in Alpaca's units
-#  38. alpaca_orders       one row for each order in Alpaca's orders table, with the legs joined
-#  39. fill_status         the status of one order in the fills log, such as "partially_filled"
-#  40. reconcile!          matches Alpaca's orders to the tickets by tag, cancels open practicum orders, writes fills.csv
-#  41. last_run_date       the date of the last run, from books.csv
-#  42. distribution_rows   the ledger rows of the cash dividends on the positions the fund holds
-#  43. interest_dates      the days on which Alpaca charged interest
-#  44. daily_rows          the ledger rows of the USDG reward and of margin interest, one for each day
-#  45. update_ledger!      books the income and the interest since the last run into ledger.csv
-#  46. usd_text            writes an amount in USD with commas, such as 98,900.00
-#  47. fresh_account_check checks that the paper account is fresh before the first run
-#  48. weekly_options_check checks that each ticker of a wheel fund lists weekly options
-#  49. state_types         the Julia types the state file can hold, by name
-#  50. load_state          reads the fund's state from the last run, each entry in its own type
-#  51. save_state          writes the fund's state for the next run
-#  52. paper_run           runs one day of the paper test
+#  15. stock_request       reads one table of stock data from Alpaca: the latest trades or the daily bars
+#  16. stock_data          reads the trades or the bars of many tickers, and leaves out a ticker Alpaca refuses
+#  17. tickers_with_bars   the tickers whose bars can be joined to the stored prices
+#  18. required_tickers    the tickers the paper view cannot leave out: SPY, the fund's, and the held ones
+#  19. needed_text         the start of the message when the view has no data for a ticker it needs
+#  20. paper_view          reads the live prices from Alpaca and builds today's market view
+#  21. alpaca_book         builds the books from Alpaca's account and positions tables and the ledger
+#  22. paper_book          reads the account and the positions from Alpaca and builds the books
+#  23. quote_table         the bid and the ask of each stock and option contract of a ticket
+#  24. ticket_quotes       reads the quotes of the orders from Alpaca
+#  25. quote_mid           the middle of the bid and the ask of one symbol
+#  26. round_tick          rounds a price to the nearest multiple of a price step
+#  27. option_tick         the price step of one option contract: USD 0.01, 0.05, or 0.10
+#  28. limit_price         the limit price of one order: the mid of its quote, or the net mid of its legs
+#  29. whole_share_orders  rounds the stock and USDG orders to whole shares and whole tokens
+#  30. leg_intent          whether an option leg opens a position or closes one
+#  31. split_mixed_orders  splits a structure that closes some positions and opens others into two orders
+#  32. next_ticket         the number and the file paths of the next ticket of a day
+#  33. ticket_entry        one order of the ticket, with its tag, its limit price, and its MCP tool
+#  34. entry_summary       one line that says what an order of the ticket trades
+#  35. order_arguments     the arguments of one order for its MCP tool, as JSON text
+#  36. ticket_markdown     the text of the Markdown file of a ticket
+#  37. write_ticket        writes the ticket: the TOML file and the Markdown file
+#  38. send_order          sends one order of the ticket through Alpaca.jl
+#  39. send_ticket         sends the orders of a ticket, with a y/n prompt for each
+#  40. read_log            reads one log of the paper test, such as fills.csv
+#  41. append_log          adds rows at the end of one log
+#  42. ticket_orders       the orders of every ticket in a folder, in Alpaca's units
+#  43. alpaca_orders       one row for each order in Alpaca's orders table, with the legs joined
+#  44. fill_status         the status of one order in the fills log, such as "partially_filled"
+#  45. leg_pairs           the legs of an order as symbol and side pairs, in alphabetical order
+#  46. reconcile!          matches Alpaca's orders to the tickets by tag, and cancels the open practicum orders
+#  47. last_run_date       the date of the last run, from books.csv
+#  48. distribution_rows   the ledger rows of the cash dividends on the positions the fund holds
+#  49. interest_dates      the days on which Alpaca charged interest
+#  50. dividend_payments   the dividends Alpaca paid or charged itself, from its DIV activities
+#  51. paid_distributions  the distributions of the ledger that a DIV activity paid
+#  52. distribution_guard  drops or reverses a distribution that Alpaca paid itself
+#  53. interest_reversal_rows reverses the margin interest of the days an INT activity covers
+#  54. daily_rows          the ledger rows of the USDG reward and of margin interest, one for each day
+#  55. update_ledger!      books the income and the interest since the last run into ledger.csv
+#  56. usd_text            writes an amount in USD with commas, such as 98,900.00
+#  57. fresh_account_check checks that the paper account is fresh before the first run
+#  58. weekly_options_check checks that each ticker of a wheel fund lists weekly options
+#  59. state_types         the Julia types the state file can hold, by name
+#  60. load_state          reads the fund's state from the last run, each entry in its own type
+#  61. save_state          writes the fund's state for the next run
+#  62. paper_run           runs one day of the paper test
 #
 # Names used in this file, with their units:
 #   PAPER_ENDPOINT  String        the address of Alpaca's paper trading API, the only endpoint the paper test uses
@@ -96,15 +106,20 @@
 #   ordered, filled Float64       the quantity of an order, and the part of it that filled: shares, tokens, contracts
 #                                 for one option leg, or structures for two to four legs
 #   average_price   Float64       the average fill price (USD per share, per token, or per structure; 0.0 with no fill)
-#   matched         Bool          true when Alpaca's order has a ticket tag and the ticket's symbol, side, and quantity
+#   matched         Bool          true when Alpaca's order has a ticket tag and the ticket's legs and quantity
 #   kind            String        the kind of a ledger row: "distribution", "dividend owed", "usdg reward", or
-#                                 "margin interest"
+#                                 "margin interest"; "distribution reversed", "dividend owed reversed", or "margin
+#                                 interest reversed" for a payment that Alpaca made itself after the ledger booked it
 #   amount          Float64       the amount of a ledger row (USD); a dividend owed is negative
 #   alpaca_equity   Float64       the equity of the paper account at a run (USD)
 #   fund_value      Float64       Alpaca's equity plus the income less the interest of the ledger (USD)
 #   state           Dict          what the fund remembers between runs, such as its past values of ξ ("ξ_history")
 #                                 and the stage of the wheel on each ticker ("wheel_stage")
-#   notes           Vector{String} the notes of the ticket: margin calls, the fund's notes, dropped orders, and snaps
+#   notes           Vector{String} the notes of the ticket: tickers the view left out, margin calls, the fund's
+#                                 notes, dropped orders, and snaps
+#   charged         Vector{Date}  the dates of Alpaca's INT activities: the interest Alpaca charged itself
+#   payments        DataFrame     Alpaca's DIV activities: the dividends Alpaca paid or charged itself
+#   required        Vector{String} the tickers the paper view cannot leave out
 #   fund            NamedTuple    the fund to deploy, from load_funds in src/Config.jl
 #
 # Julia notes for this file:
@@ -172,6 +187,10 @@
 #   f(x; notes = notes)             passes the list notes to f, which adds its notes to the same list
 #   names(table)                    the column names of a table, as text
 #   api(client, model; max_pages = 1) reads only the first page of Alpaca's answer
+#   cld(a, b), min(a, b), abs(x)    a ÷ b rounded up, the smaller of a and b, and x without its sign
+#   list[i:j]                       the entries i through j of list
+#   append!(table, other; cols = :union) adds the rows of other, with the columns of both tables
+#   relpath(path, folder)           the path of a file from folder, such as logs/paper/ticket-2026-11-30.md
 
 # Alpaca.jl talks to the paper account. The other packages read and write the tables, the dates, the ticket, and the
 # logs -
@@ -1165,7 +1184,265 @@ function splice_view(prices::NamedTuple, universe::DataFrame, estimates::DataFra
 end
 
 """
-    paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::String, tickers::Vector{String}) -> MarketView
+    stock_request(client::AlpacaClient, kind::String, symbols::Vector{String}, first_day::Date, last_day::Date) -> DataFrame
+
+Read one table of stock data from Alpaca: today's latest trades, or the daily bars of a window of days.
+
+### Arguments
+
+- `client`: The client of the paper account.
+- `kind`: `"trades"` for today's latest trades, or `"bars"` for the daily bars.
+- `symbols`: The tickers of the stocks and ETFs.
+- `first_day`, `last_day`: The first and the last day of the bars. The latest trades do not use them.
+
+### Returns
+
+- The table that Alpaca returned, from `MyStockLatestTradesEndpointModel` or `MyStockBarsEndpointModel`.
+
+### Errors
+
+- A `PaperRequestError` when the request fails (see `alpaca_call`).
+
+### Method
+
+The latest trades come from the IEX feed, which every Alpaca account can read live. The bars are adjusted for splits
+and distributions (`adjustment = "all"`), and come from all US exchanges (`feed = "sip"`).
+
+### Course references
+
+None. This function reads market data and uses no method from the lectures.
+"""
+function stock_request(client::AlpacaClient, kind::String, symbols::Vector{String}, first_day::Date,
+    last_day::Date)::DataFrame
+
+    # Today's latest trades -
+    if kind == "trades"
+        return alpaca_call(api, "the latest stock trades (MyStockLatestTradesEndpointModel)", client,
+            MyStockLatestTradesEndpointModel(symbols = symbols, feed = "iex"));
+    end
+
+    # The daily bars of the window -
+    return alpaca_call(api, "the daily bars (MyStockBarsEndpointModel)", client,
+        MyStockBarsEndpointModel(symbols = symbols, timeframe = "1Day", start = first_day, finish = last_day,
+        adjustment = "all", feed = "sip", limit = 10000));
+end
+
+"""
+    stock_data(client::AlpacaClient, kind::String, tickers::Vector{String}, first_day::Date, last_day::Date,
+        failed::Dict{String,String}) -> DataFrame
+
+Read the latest trades or the daily bars of many tickers, so that a ticker that Alpaca refuses does not stop the run.
+
+### Arguments
+
+- `client`: The client of the paper account.
+- `kind`: `"trades"` or `"bars"` (see `stock_request`).
+- `tickers`: The tickers of the stocks and ETFs.
+- `first_day`, `last_day`: The first and the last day of the bars.
+- `failed`: A lookup table that gets each ticker that Alpaca refused, with Alpaca's message.
+
+### Returns
+
+- One table with the rows of every request.
+
+### Errors
+
+- A `PaperRequestError` when a request fails for another reason than a ticker: no answer (status 0), the keys
+  (401 or 403), too many requests (429), or a fault at Alpaca (500 or above).
+
+### Method
+
+Ask for 50 tickers at a time. Alpaca refuses a whole request with the status 400, 404, or 422 when it refuses one of
+its tickers, so a group that Alpaca refuses is read again one ticker at a time. A ticker that Alpaca refuses on its own
+goes into `failed`, and the run goes on without it.
+
+### Course references
+
+None. This function reads market data and uses no method from the lectures.
+"""
+function stock_data(client::AlpacaClient, kind::String, tickers::Vector{String}, first_day::Date, last_day::Date,
+    failed::Dict{String,String})::DataFrame
+
+    table = DataFrame();
+    group_size = 50;
+    number_of_groups = cld(length(tickers), group_size);
+    for g ∈ 1:number_of_groups
+
+        # The tickers of this group -
+        group = tickers[((g - 1) * group_size + 1):min(g * group_size, length(tickers))];
+
+        # One request for the group. A refusal of a ticker sends the group one ticker at a time -
+        refused = false;
+        try
+            append!(table, stock_request(client, kind, group, first_day, last_day); cols = :union);
+        catch e
+            if !(e isa PaperRequestError) || !(e.status in [400, 404, 422])
+                rethrow();
+            end
+            refused = true;
+        end
+        if !refused
+            continue;
+        end
+
+        # Each ticker of a refused group alone. A ticker that Alpaca refuses on its own is left out -
+        for k ∈ 1:length(group)
+            try
+                append!(table, stock_request(client, kind, [group[k]], first_day, last_day); cols = :union);
+            catch e
+                if !(e isa PaperRequestError) || !(e.status in [400, 404, 422])
+                    rethrow();
+                end
+                failed[group[k]] = e.msg;
+            end
+        end
+    end
+    return table;
+end
+
+"""
+    tickers_with_bars(bars::DataFrame, prices::NamedTuple, view_date::Date) -> Vector{String}
+
+List the tickers whose bars can be joined to the stored prices.
+
+### Arguments
+
+- `bars`: The daily bars, from `MyStockBarsEndpointModel`, with the columns `symbol`, `timestamp`, and `close`. A table
+  with no rows and no columns is allowed.
+- `prices`: The stored prices, from `load_prices`.
+- `view_date`: Today's date.
+
+### Returns
+
+- Each ticker that has a bar on a stored day before today on which its stored close is a number.
+
+### Method
+
+`splice_view` rescales the stored prices of each ticker by the ratio of the bar close to the stored close on the first
+day that has both, so a ticker needs one such day.
+
+### Course references
+
+None. This function reads market data and uses no method from the lectures.
+"""
+function tickers_with_bars(bars::DataFrame, prices::NamedTuple, view_date::Date)::Vector{String}
+
+    result = String[];
+
+    # Alpaca returns a table with no columns when it has no bar -
+    if !("symbol" in names(bars)) || !("timestamp" in names(bars)) || !("close" in names(bars))
+        return result;
+    end
+
+    # The row of each stored day, and the column of each ticker -
+    day_row = Dict{Date,Int}();
+    for t ∈ 1:length(prices.dates)
+        day_row[prices.dates[t]] = t;
+    end
+    ticker_column = Dict{String,Int}();
+    for j ∈ 1:length(prices.tickers)
+        ticker_column[prices.tickers[j]] = j;
+    end
+
+    # Each bar on a stored day before today, with a stored close -
+    for i ∈ 1:nrow(bars)
+        if ismissing(bars.symbol[i]) || ismissing(bars.timestamp[i]) || ismissing(bars.close[i])
+            continue;
+        end
+        symbol = String(bars.symbol[i]);
+        day = Date(bars.timestamp[i]);
+        if symbol in result || day >= view_date || !haskey(day_row, day) || !haskey(ticker_column, symbol)
+            continue;
+        end
+        if isfinite(prices.close[day_row[day], ticker_column[symbol]])
+            push!(result, symbol);
+        end
+    end
+    return result;
+end
+
+"""
+    required_tickers(fund::NamedTuple, positions::DataFrame) -> Vector{String}
+
+List the tickers that the paper view cannot leave out.
+
+### Arguments
+
+- `fund`: The fund to deploy, with the fields `tickers`, `option_tickers`, and `fixed_income`.
+- `positions`: The positions table, from `MyPositionsEndpointModel`, with the columns `symbol` and `asset_class`.
+
+### Returns
+
+- SPY, then the fund's tickers, its option tickers, its fixed income ticker (unless it is USDG, which has no stock
+  data), and the stocks and ETFs the account holds, without repeats.
+
+### Method
+
+The view needs SPY for the market signals. The fund trades its own tickers, and the books value each position the
+account holds at today's close, so a run without one of these tickers stops (see `paper_view`). Any other ticker of the
+universe can be left out of today's view.
+
+### Course references
+
+None. This function builds a list and uses no method from the lectures.
+"""
+function required_tickers(fund::NamedTuple, positions::DataFrame)::Vector{String}
+
+    # SPY, the fund's tickers, its option tickers, and its fixed income ticker -
+    candidates = ["SPY"];
+    append!(candidates, fund.tickers);
+    append!(candidates, fund.option_tickers);
+    push!(candidates, fund.fixed_income);
+
+    # The stocks and ETFs the account holds -
+    for k ∈ 1:nrow(positions)
+        if isequal(positions.asset_class[k], "us_equity")
+            push!(candidates, String(positions.symbol[k]));
+        end
+    end
+
+    # Each ticker once, without USDG -
+    result = String[];
+    for k ∈ 1:length(candidates)
+        if candidates[k] != "USDG" && !(candidates[k] in result)
+            push!(result, candidates[k]);
+        end
+    end
+    return result;
+end
+
+"""
+    needed_text(ticker::String) -> String
+
+Write the start of the message when the paper view has no data for a ticker it needs.
+
+### Arguments
+
+- `ticker`: The ticker.
+
+### Returns
+
+- `"The paper view needs SPY for the market signals"` for SPY, and `"The paper view needs KO, which the fund trades
+  or holds"` for any other ticker, such as KO.
+
+### Method
+
+SPY gives the market signals. Every other required ticker is one the fund trades or holds (see `required_tickers`).
+
+### Course references
+
+None. This function writes a message and uses no method from the lectures.
+"""
+function needed_text(ticker::String)::String
+    if ticker == "SPY"
+        return "The paper view needs SPY for the market signals";
+    end
+    return "The paper view needs $(ticker), which the fund trades or holds";
+end
+
+"""
+    paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::String, tickers::Vector{String};
+        required::Vector{String} = String[], notes::Vector{String} = String[]) -> MarketView
 
 Read the live prices from Alpaca, and build today's market view for the paper test.
 
@@ -1174,35 +1451,39 @@ Read the live prices from Alpaca, and build today's market view for the paper te
 - `client`: The client of the paper account.
 - `settings`: The graded settings. The fixed estimates use none of them.
 - `estimates_mode`: `"fixed"`, for the estimates in `data/estimates.csv`.
-- `tickers`: The fund's tickers. The view also holds SPY, TLT, SGOV, and USDG.
+- `tickers`: The tickers of the view, such as the whole universe. The view also holds SPY, TLT, SGOV, and USDG.
+- `required`: The tickers the view cannot leave out, from `required_tickers`. SPY is always required.
+- `notes`: A list that gets one line when the view leaves tickers out.
 
 ### Returns
 
-- Today's `MarketView`, from `splice_view`.
+- Today's `MarketView`, from `splice_view`, without the tickers for which Alpaca returned no data.
 
 ### Errors
 
 - An error when `estimates_mode` is `"updated"`: the updated estimates are not supported in the paper view yet.
-- An `ArgumentError` when `estimates_mode` is neither `"fixed"` nor `"updated"`, or when a ticker is not in the
-  practicum universe.
-- A `PaperRequestError` when a request to Alpaca fails (see `alpaca_call`).
+- An `ArgumentError` when `estimates_mode` is neither `"fixed"` nor `"updated"`, when a ticker is not in the
+  practicum universe, or when Alpaca returned no data for a required ticker. The message names the ticker.
+- A `PaperRequestError` when a request to Alpaca fails for another reason than a ticker (see `stock_data`).
 
 ### Method
 
 1. Read the stored data files.
-2. Read today's latest trades of the stocks and ETFs from the IEX feed, which every Alpaca account can read live.
-   Today is the New York date of SPY's latest trade.
-3. Read the daily bars from 400 calendar days before the stored prices end through yesterday, adjusted for splits and
-   distributions (`adjustment = "all"`), from all US exchanges (`feed = "sip"`).
-4. Read SPY's call contracts within 2% of SPY's price through the Sunday after a year from today, for the listed
+2. Read today's latest trades of the stocks and ETFs with `stock_data`. Today is the New York date of SPY's latest
+   trade.
+3. Read the daily bars from 400 calendar days before the stored prices end through yesterday with `stock_data`.
+4. Leave out each ticker that Alpaca refused, or whose bars cannot be joined to the stored prices (see
+   `tickers_with_bars`), and add one note that names them. A required ticker stops the run instead.
+5. Read SPY's call contracts within 2% of SPY's price through the Sunday after a year from today, for the listed
    expirations.
-5. Build the view with `splice_view`.
+6. Build the view with `splice_view`.
 
 ### Course references
 
 Growth rates from adjusted prices, from the lectures on the single-index model.
 """
-function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::String, tickers::Vector{String})::MarketView
+function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::String, tickers::Vector{String};
+    required::Vector{String} = String[], notes::Vector{String} = String[])::MarketView
 
     # The fixed estimates come from data/estimates.csv -
     if estimates_mode == "updated"
@@ -1219,24 +1500,78 @@ function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::
     estimates = load_estimates(joinpath(_ROOT, "data", "estimates.csv"));
     tbill = load_tbill(joinpath(_ROOT, "data", "tbill.csv"));
 
-    # The stocks and ETFs of the view. USDG has no stock data -
+    # The stocks and ETFs of the view, each in the universe. USDG has no stock data -
     stock_tickers = String[];
     for k ∈ 1:length(view_list)
-        if view_list[k] != "USDG"
-            push!(stock_tickers, view_list[k]);
+        if view_list[k] == "USDG"
+            continue;
+        end
+        if !(view_list[k] in prices.tickers)
+            throw(ArgumentError("The ticker $(view_list[k]) is not in the practicum universe, data/universe.csv. " *
+                "Choose the fund's tickers from that file."));
+        end
+        push!(stock_tickers, view_list[k]);
+    end
+
+    # The tickers the view cannot leave out: SPY for the market signals, and the required ones -
+    needed = ["SPY"];
+    for k ∈ 1:length(required)
+        if required[k] != "USDG" && !(required[k] in needed)
+            push!(needed, required[k]);
         end
     end
 
-    # Today's latest trades, and today's date -
-    trades = alpaca_call(api, "the latest stock trades (MyStockLatestTradesEndpointModel)", client,
-        MyStockLatestTradesEndpointModel(symbols = stock_tickers, feed = "iex"));
+    # Today's latest trades, and today's date. A required ticker that Alpaca refuses stops the run -
+    failed = Dict{String,String}();
+    first_day = prices.dates[end] - Day(400);
+    trades = stock_data(client, "trades", stock_tickers, first_day, prices.dates[end], failed);
+    for k ∈ 1:length(needed)
+        if haskey(failed, needed[k])
+            throw(ArgumentError(needed_text(needed[k]) * ", but Alpaca refused the request for its latest trade. " *
+                failed[needed[k]]));
+        end
+    end
     view_date = latest_trade_date(trades);
 
-    # The daily bars from 400 calendar days before the stored prices end through yesterday -
-    first_day = prices.dates[end] - Day(400);
-    bars = alpaca_call(api, "the daily bars (MyStockBarsEndpointModel)", client,
-        MyStockBarsEndpointModel(symbols = stock_tickers, timeframe = "1Day", start = first_day,
-        finish = view_date - Day(1), adjustment = "all", feed = "sip", limit = 10000));
+    # The daily bars from 400 calendar days before the stored prices end through yesterday, for each ticker that
+    # Alpaca did not refuse -
+    bar_list = String[];
+    for k ∈ 1:length(stock_tickers)
+        if !haskey(failed, stock_tickers[k])
+            push!(bar_list, stock_tickers[k]);
+        end
+    end
+    bars = stock_data(client, "bars", bar_list, first_day, view_date - Day(1), failed);
+
+    # Leave out each ticker without data. A required ticker stops the run -
+    joined = tickers_with_bars(bars, prices, view_date);
+    left_out = String[];
+    for k ∈ 1:length(stock_tickers)
+        ticker = stock_tickers[k];
+        if haskey(failed, ticker) && ticker in needed
+            throw(ArgumentError(needed_text(ticker) * ", but Alpaca refused the request for its daily bars. " *
+                failed[ticker]));
+        end
+        if !haskey(failed, ticker) && !(ticker in joined) && ticker in needed
+            throw(ArgumentError(needed_text(ticker) * ", but Alpaca returned no daily bar of $(ticker) on a day of " *
+                "the stored prices. Run julia run.jl paper again later."));
+        end
+        if haskey(failed, ticker) || !(ticker in joined)
+            push!(left_out, ticker);
+        end
+    end
+    kept = String[];
+    for k ∈ 1:length(view_list)
+        if !(view_list[k] in left_out)
+            push!(kept, view_list[k]);
+        end
+    end
+    if length(left_out) == 1
+        push!(notes, "Alpaca returned no data for $(left_out[1]), so today's view leaves $(left_out[1]) out.");
+    elseif length(left_out) > 1
+        push!(notes, "Alpaca returned no data for $(length(left_out)) tickers, so today's view leaves them out: " *
+            join(left_out, ", ") * ".");
+    end
 
     # SPY's price -
     spy_price = 0.0;
@@ -1255,7 +1590,7 @@ function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::
         limit = 10000));
 
     # Build the view -
-    return splice_view(prices, universe, estimates, tbill, view_list, trades, bars, contracts);
+    return splice_view(prices, universe, estimates, tbill, kept, trades, bars, contracts);
 end
 
 """
@@ -1274,8 +1609,9 @@ Build the fund's books from Alpaca's account and positions tables and the ledger
 ### Returns
 
 - A `Book` with Alpaca's cash, shares, USDG tokens, and option positions. `income` is the total of the ledger rows of
-  the kinds `"distribution"`, `"dividend owed"`, and `"usdg reward"`, and `interest` is the total of the rows of the kind
-  `"margin interest"`. The paper account does not count margin calls, so `margin_calls` is 0.
+  the kinds `"distribution"`, `"dividend owed"`, and `"usdg reward"`, and of the rows that reverse a distribution or a
+  dividend owed. `interest` is the total of the rows of the kind `"margin interest"` and of the rows that reverse margin
+  interest. The paper account does not count margin calls, so `margin_calls` is 0.
 
 ### Errors
 
@@ -1289,7 +1625,8 @@ Build the fund's books from Alpaca's account and positions tables and the ledger
 2. A position of the class `"us_equity"` is a stock or ETF. The crypto position `USDGUSD` (Alpaca drops the slash of
    `USDG/USD` in a position) is the USDG tokens. A position of the class `"us_option"` is read with `parse_occ`. The
    root of a contract has no punctuation, so the root `BRKB` names the ticker `BRK.B`.
-3. Add the ledger amounts by kind. An amount the fund owes, such as a dividend on a short position, is negative.
+3. Add the ledger amounts by kind. An amount the fund owes, such as a dividend on a short position, is negative. A
+   row that reverses a payment Alpaca made itself has the opposite sign of the row it reverses (see `update_ledger!`).
 
 ### Course references
 
@@ -1357,11 +1694,14 @@ function alpaca_book(account::DataFrame, positions::DataFrame, ledger::DataFrame
         kind = ledger.kind[k];
         if kind == "distribution" || kind == "dividend owed" || kind == "usdg reward"
             book.income = book.income + ledger.amount[k];
-        elseif kind == "margin interest"
+        elseif kind == "distribution reversed" || kind == "dividend owed reversed"
+            book.income = book.income + ledger.amount[k];
+        elseif kind == "margin interest" || kind == "margin interest reversed"
             book.interest = book.interest + ledger.amount[k];
         else
             throw(ArgumentError("The ledger has a row of the kind \"$(kind)\". The kinds are distribution, dividend " *
-                "owed, usdg reward, and margin interest."));
+                "owed, usdg reward, margin interest, and the three reversed kinds: distribution reversed, dividend owed " *
+                "reversed, and margin interest reversed."));
         end
     end
     return book;
@@ -2861,6 +3201,50 @@ function fill_status(status::String, qty::Float64, filled::Float64, canceled::Bo
 end
 
 """
+    leg_pairs(symbol::String, side::String) -> Vector{String}
+
+List the legs of an order as pairs of a symbol and a side, in alphabetical order.
+
+### Arguments
+
+- `symbol`: The symbol of an order, or the contract symbols of its legs separated by spaces, as `alpaca_orders` and
+  `ticket_orders` write them. A slash, as in `USDG/USD`, is dropped.
+- `side`: The side of the order, or the sides of its legs separated by spaces, in the order of the symbols.
+
+### Returns
+
+- One text for each leg, such as `"AAPL261218C00355000 sell"`, in alphabetical order. Two orders with the same legs
+  give the same list, whatever the order of their legs.
+
+### Method
+
+Alpaca may list the legs of a multi-leg order in another order than the ticket does. Pair each symbol with the side in
+the same place, then sort the pairs.
+
+### Course references
+
+None. This function compares the broker's records with the tickets and uses no method from the lectures.
+"""
+function leg_pairs(symbol::String, side::String)::Vector{String}
+
+    # The symbols and the sides, in the same order -
+    symbols = split(replace(symbol, "/" => ""), " ");
+    sides = split(side, " ");
+
+    # Each symbol with its side, then the pairs in alphabetical order -
+    pairs = String[];
+    for k ∈ 1:length(symbols)
+        leg_side = "";
+        if k <= length(sides)
+            leg_side = String(sides[k]);
+        end
+        push!(pairs, String(symbols[k]) * " " * leg_side);
+    end
+    sort!(pairs);
+    return pairs;
+end
+
+"""
     reconcile!(client::AlpacaClient, dir::String; today::Date = Dates.today()) -> DataFrame
 
 Match the orders at Alpaca to the tickets by tag, cancel the practicum orders that still work, and add the results to
@@ -2890,9 +3274,10 @@ Match the orders at Alpaca to the tickets by tag, cancel the practicum orders th
    with `alpaca_orders`. An order that still works, and that this run did not cancel, gets its row in a later run.
 3. Each done order gets one row, with its status from `fill_status`: an order that filled 4 of 10 shares is
    `"partially_filled"`, with `ordered = 10` and `filled = 4`. The average price of an order with no fill is `0.0`.
-4. An order whose tag is in a ticket gets the ticket's date and quantity. It is matched when Alpaca's symbol, side,
-   and quantity are the ticket's, so an order whose quantity an AI assistant changed is not matched. An order without
-   a ticket tag is not matched.
+4. An order whose tag is in a ticket gets the ticket's date and quantity. It is matched when Alpaca's legs, each
+   symbol with its side, and its quantity are the ticket's, so an order whose quantity an AI assistant changed is not
+   matched. The legs of a multi-leg order may come in any order (see `leg_pairs`). An order without a ticket tag is
+   not matched.
 5. A ticket order of an earlier day with no order at Alpaca gets the status `"not placed"`. When the order reaches
    Alpaca later, its real row follows in a later run.
 6. A tag already in `fills.csv` is skipped, so a second run adds no row twice.
@@ -2979,12 +3364,11 @@ function reconcile!(client::AlpacaClient, dir::String; today::Date = Dates.today
             continue;
         end
 
-        # A tagged order is matched when Alpaca's symbol, side, and quantity are the ticket's. USDG/USD is compared
-        # without its slash -
-        same_symbol = replace(orders.symbol[k], "/" => "") == replace(tickets.symbol[row], "/" => "");
-        same_side = orders.side[k] == tickets.side[row];
+        # A tagged order is matched when Alpaca's legs, each symbol with its side, and its quantity are the ticket's.
+        # The legs may come in any order, and USDG/USD is compared without its slash (see leg_pairs) -
+        same_legs = leg_pairs(orders.symbol[k], orders.side[k]) == leg_pairs(tickets.symbol[row], tickets.side[row]);
         same_quantity = orders.qty[k] == tickets.ordered[row];
-        matched = same_symbol && same_side && same_quantity;
+        matched = same_legs && same_quantity;
         push!(rows, (tickets.date[row], tag, orders.symbol[k], orders.side[k], tickets.ordered[row], orders.filled[k],
             orders.average_price[k], status, matched));
     end
@@ -3110,7 +3494,7 @@ List the days on which Alpaca charged interest.
 
 ### Returns
 
-- The date of each activity.
+- The date of each activity, in order, without repeats.
 
 ### Method
 
@@ -3129,15 +3513,267 @@ function interest_dates(activities::DataFrame)::Vector{Date}
         return dates;
     end
     for k ∈ 1:nrow(activities)
-        if !ismissing(activities.date[k])
-            push!(dates, Date(String(activities.date[k])[1:10]));
+        if ismissing(activities.date[k])
+            continue;
+        end
+        day = Date(String(activities.date[k])[1:10]);
+        if !(day in dates)
+            push!(dates, day);
         end
     end
+    sort!(dates);
     return dates;
 end
 
 """
-    daily_rows(book::Book, settings::NamedTuple, first_day::Date, last_day::Date, charged::Vector{Date}) -> DataFrame
+    dividend_payments(activities::DataFrame) -> DataFrame
+
+List the dividends that Alpaca paid or charged itself.
+
+### Arguments
+
+- `activities`: The account activities of the type `DIV`, from `MyAccountActivitiesEndpointModel`, with the columns
+  `symbol` and `date` (text such as `"2026-12-04"`). A table with no rows and no columns is allowed.
+
+### Returns
+
+- A table with the columns `symbol` and `date`, one row for each activity, in the order of the dates.
+
+### Method
+
+Read the symbol and the first 10 characters of each `date`, the date as `yyyy-mm-dd`.
+
+### Course references
+
+None. This function reads the broker's records and uses no method from the lectures.
+"""
+function dividend_payments(activities::DataFrame)::DataFrame
+
+    payments = DataFrame(symbol = String[], date = Date[]);
+
+    # Alpaca returns a table with no columns when it lists no activity -
+    if !("date" in names(activities)) || !("symbol" in names(activities))
+        return payments;
+    end
+    for k ∈ 1:nrow(activities)
+        if ismissing(activities.date[k]) || ismissing(activities.symbol[k])
+            continue;
+        end
+        push!(payments, (String(activities.symbol[k]), Date(String(activities.date[k])[1:10])));
+    end
+    sort!(payments, [:date, :symbol]);
+    return payments;
+end
+
+"""
+    paid_distributions(distributions::DataFrame, payments::DataFrame) -> Vector{String}
+
+Find the distributions that Alpaca paid itself, from its `DIV` activities.
+
+### Arguments
+
+- `distributions`: The distributions and dividends owed that the ledger books, with the columns `date` (the ex-date)
+  and `symbol`.
+- `payments`: Alpaca's dividends, from `dividend_payments`, with the columns `symbol` and `date`.
+
+### Returns
+
+- The key of each distribution that Alpaca paid, the symbol and the ex-date, such as `"SGOV 2026-12-02"`.
+
+### Method
+
+A `DIV` activity of a symbol on or after the ex-date of a distribution means that Alpaca paid that distribution. Take
+the payments in the order of their dates. Each payment pays one distribution of its symbol: the latest ex-date on or
+before the payment that no earlier payment paid. A payment before every ex-date of its symbol pays a distribution from
+before the paper test, which the ledger never booked.
+
+### Course references
+
+None. This function reads the broker's records and uses no method from the lectures.
+"""
+function paid_distributions(distributions::DataFrame, payments::DataFrame)::Vector{String}
+
+    paid = String[];
+    for k ∈ 1:nrow(payments)
+        symbol = payments.symbol[k];
+
+        # The latest ex-date of the symbol, on or before the payment, that no earlier payment paid -
+        best = "";
+        best_date = Date(1900, 1, 1);
+        for i ∈ 1:nrow(distributions)
+            key = string(distributions.symbol[i], " ", distributions.date[i]);
+            if distributions.symbol[i] != symbol || distributions.date[i] > payments.date[k] || key in paid
+                continue;
+            end
+            if distributions.date[i] >= best_date
+                best = key;
+                best_date = distributions.date[i];
+            end
+        end
+        if best != ""
+            push!(paid, best);
+        end
+    end
+    return paid;
+end
+
+"""
+    distribution_guard(ledger::DataFrame, candidates::DataFrame, payments::DataFrame;
+        notes::Vector{String} = String[]) -> Tuple{DataFrame,DataFrame}
+
+Keep the ledger from booking a distribution that Alpaca paid itself.
+
+### Arguments
+
+- `ledger`: The rows of `ledger.csv`, with the columns `date`, `kind`, `symbol`, and `amount`. An empty table is
+  allowed.
+- `candidates`: The new distributions and dividends owed of this run, from `distribution_rows`.
+- `payments`: Alpaca's dividends, from `dividend_payments`.
+- `notes`: A list that gets one line for each row the guard skips or reverses.
+
+### Returns
+
+- The candidates that Alpaca has not paid, and the rows that reverse a distribution or a dividend owed of the ledger
+  that Alpaca paid. A reversing row has the kind `"distribution reversed"` or `"dividend owed reversed"`, the date and
+  the symbol of the row it reverses, and the opposite amount.
+
+### Method
+
+1. Find the distributions Alpaca paid with `paid_distributions`, among the ones the ledger holds and the new ones.
+2. A new distribution that Alpaca paid is not booked.
+3. A distribution of the ledger that Alpaca paid gets one reversing row, unless the ledger holds that row already, so
+   that the fund counts the payment once.
+
+### Course references
+
+None. This function books the broker's payments and uses no method from the lectures.
+"""
+function distribution_guard(ledger::DataFrame, candidates::DataFrame, payments::DataFrame;
+    notes::Vector{String} = String[])::Tuple{DataFrame,DataFrame}
+
+    unpaid = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
+    reversals = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
+
+    # The distributions the ledger holds, the ones it has reversed, and the new ones -
+    booked = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
+    reversed = String[];
+    for k ∈ 1:nrow(ledger)
+        kind = ledger.kind[k];
+        if kind == "distribution" || kind == "dividend owed"
+            push!(booked, (ledger.date[k], kind, ledger.symbol[k], ledger.amount[k]));
+        elseif kind == "distribution reversed" || kind == "dividend owed reversed"
+            push!(reversed, string(ledger.symbol[k], " ", ledger.date[k]));
+        end
+    end
+    number_in_ledger = nrow(booked);
+    append!(booked, candidates);
+    paid = paid_distributions(booked, payments);
+
+    # A distribution of the ledger that Alpaca paid gets one reversing row -
+    for k ∈ 1:number_in_ledger
+        key = string(booked.symbol[k], " ", booked.date[k]);
+        if !(key in paid) || key in reversed
+            continue;
+        end
+        push!(reversals, (booked.date[k], booked.kind[k] * " reversed", booked.symbol[k], -booked.amount[k]));
+        push!(reversed, key);
+        verb = "paid";
+        if booked.kind[k] == "dividend owed"
+            verb = "charged";
+        end
+        push!(notes, "Alpaca $(verb) the $(booked.symbol[k]) $(booked.kind[k]) of $(booked.date[k]) itself (DIV), so " *
+            "the ledger reverses the USD $(usd_text(abs(booked.amount[k]))) it booked.");
+    end
+
+    # A new distribution that Alpaca paid is not booked -
+    for k ∈ (number_in_ledger + 1):nrow(booked)
+        key = string(booked.symbol[k], " ", booked.date[k]);
+        if key in paid
+            verb = "paid";
+            if booked.kind[k] == "dividend owed"
+                verb = "charged";
+            end
+            push!(notes, "Alpaca $(verb) the $(booked.symbol[k]) $(booked.kind[k]) of $(booked.date[k]) itself (DIV), " *
+                "so the ledger books none.");
+            continue;
+        end
+        push!(unpaid, booked[k, :]);
+    end
+    return (unpaid, reversals);
+end
+
+"""
+    interest_reversal_rows(ledger::DataFrame, charged::Vector{Date}, first_run::Date;
+        notes::Vector{String} = String[]) -> DataFrame
+
+Reverse the margin interest that the ledger booked for days on which Alpaca charged interest itself.
+
+### Arguments
+
+- `ledger`: The rows of `ledger.csv`, with the columns `date`, `kind`, `symbol`, and `amount`. An empty table is
+  allowed.
+- `charged`: The dates of Alpaca's `INT` activities, from `interest_dates`.
+- `first_run`: The date of the first run of the paper test.
+- `notes`: A list that gets one line for each reversing row.
+
+### Returns
+
+- One row of the kind `"margin interest reversed"` (symbol `"USD"`) for each `INT` activity whose days hold margin
+  interest of the ledger, dated on the activity, with the opposite amount of that interest. An activity that the ledger
+  has reversed already gets no second row.
+
+### Method
+
+Each `INT` activity covers every calendar day after the activity before it, or after the first run, through its own
+date. Alpaca may post interest each day, each business day (a Monday activity covers the weekend), or once a month. The
+ledger may have booked some of those days before the activity appeared, so the reversing row takes those days back,
+and the fund pays the interest of each day once.
+
+### Course references
+
+None. This function books the broker's interest and uses no method from the lectures.
+"""
+function interest_reversal_rows(ledger::DataFrame, charged::Vector{Date}, first_run::Date;
+    notes::Vector{String} = String[])::DataFrame
+
+    rows = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
+
+    # The activities the ledger has reversed already -
+    reversed = Date[];
+    for k ∈ 1:nrow(ledger)
+        if ledger.kind[k] == "margin interest reversed"
+            push!(reversed, ledger.date[k]);
+        end
+    end
+
+    # Each activity after the first run covers the days after the one before it -
+    span_start = first_run + Day(1);
+    for k ∈ 1:length(charged)
+        day = charged[k];
+        if day <= first_run
+            continue;
+        end
+
+        # The margin interest the ledger booked for the days of this activity -
+        total = 0.0;
+        for i ∈ 1:nrow(ledger)
+            if ledger.kind[i] == "margin interest" && ledger.date[i] >= span_start && ledger.date[i] <= day
+                total = total + ledger.amount[i];
+            end
+        end
+        if total != 0.0 && !(day in reversed)
+            push!(rows, (day, "margin interest reversed", "USD", -total));
+            push!(notes, "Alpaca charged interest on $(day) (INT) for $(span_start) through $(day), so the ledger " *
+                "reverses the USD $(usd_text(total)) of margin interest it booked for those days.");
+        end
+        span_start = day + Day(1);
+    end
+    return rows;
+end
+
+"""
+    daily_rows(book::Book, settings::NamedTuple, first_day::Date, last_day::Date, covered_through::Date;
+        notes::Vector{String} = String[]) -> DataFrame
 
 Write the ledger rows of the USDG reward and of margin interest for each calendar day of a window.
 
@@ -3146,28 +3782,32 @@ Write the ledger rows of the USDG reward and of margin interest for each calenda
 - `book`: The fund's books, with the USDG tokens and the cash that the paper account holds.
 - `settings`: The graded settings. The rows read `usdg_rate` and `margin_rate`.
 - `first_day`, `last_day`: The first and the last day of the window.
-- `charged`: The days on which Alpaca charged interest itself (see `interest_dates`).
+- `covered_through`: The last day that Alpaca's `INT` activities cover: the latest activity, or the first run when
+  there is none.
+- `notes`: A list that gets one line when Alpaca's interest covers days of the window.
 
 ### Returns
 
 - A table with the columns `date`, `kind`, `symbol`, and `amount`: one row of the kind `"usdg reward"` (symbol
   `"USDG"`) for each day when the fund holds USDG, and one row of the kind `"margin interest"` (symbol `"USD"`, a
-  positive amount) for each day when the cash is negative and Alpaca charged no interest.
+  positive amount) for each day after `covered_through` when the cash is negative.
 
 ### Method
 
 The amounts come from `credit_usdg!` and `charge_interest!` in src/Book.jl for one calendar day, each applied to a copy
 of the books: the reward is `usdg × usdg_rate / 365` and the interest is `−cash × margin_rate / 360`. Alpaca's paper
-account pays no USDG reward. A day with an `INT` activity gets no margin interest row, so that the fund does not pay
-interest twice.
+account pays no USDG reward. Each `INT` activity covers every day since the activity before it (see
+`interest_reversal_rows`), so a day on or before the latest activity gets no margin interest row.
 
 ### Course references
 
 None. This function books the broker's interest and uses no method from the lectures.
 """
-function daily_rows(book::Book, settings::NamedTuple, first_day::Date, last_day::Date, charged::Vector{Date})::DataFrame
+function daily_rows(book::Book, settings::NamedTuple, first_day::Date, last_day::Date, covered_through::Date;
+    notes::Vector{String} = String[])::DataFrame
 
     rows = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
+    skipped = Date[];
     number_of_days = Dates.value(last_day - first_day) + 1;
     for k ∈ 1:number_of_days
         day = first_day + Day(k - 1);
@@ -3177,10 +3817,16 @@ function daily_rows(book::Book, settings::NamedTuple, first_day::Date, last_day:
             push!(rows, (day, "usdg reward", "USDG", credit_usdg!(deepcopy(book), 1, settings)));
         end
 
-        # Margin interest of one calendar day on a negative cash balance, unless Alpaca charged interest that day -
-        if book.cash < 0.0 && !(day in charged)
+        # Margin interest of one calendar day on a negative cash balance, unless Alpaca's interest covers the day -
+        if book.cash < 0.0 && day <= covered_through
+            push!(skipped, day);
+        elseif book.cash < 0.0
             push!(rows, (day, "margin interest", "USD", charge_interest!(deepcopy(book), 1, settings)));
         end
+    end
+    if !isempty(skipped)
+        push!(notes, "Alpaca charged interest through $(covered_through) (INT), so the ledger books no margin interest " *
+            "for $(skipped[1]) through $(skipped[end]).");
     end
     return rows;
 end
@@ -3201,7 +3847,9 @@ to `ledger.csv`.
 ### Returns
 
 - The new rows of `ledger.csv`, with the columns `date`, `kind`, `symbol`, and `amount` (USD), sorted by date, kind,
-  and symbol. The kinds are `"distribution"`, `"dividend owed"`, `"usdg reward"`, and `"margin interest"`.
+  and symbol. The kinds are `"distribution"`, `"dividend owed"`, `"usdg reward"`, and `"margin interest"`, and
+  `"distribution reversed"`, `"dividend owed reversed"`, and `"margin interest reversed"` for a payment that Alpaca
+  made itself after the ledger booked it.
 
 ### Errors
 
@@ -3211,13 +3859,17 @@ to `ledger.csv`.
 
 1. The window runs from the day after the last run (see `last_run_date`) through today. A first run books nothing,
    because a fresh account holds nothing.
-2. Read the books from Alpaca with `paper_book`.
+2. Read the books from Alpaca with `paper_book`, and Alpaca's own interest and dividends: its `INT` and `DIV`
+   activities.
 3. Read the cash dividends of the stocks and ETFs the fund holds from Alpaca's corporate actions, and book them with
    `distribution_rows`. The request runs from the first day of the window to 45 days after today, because Alpaca may
-   date an action by its process date, which comes after the ex-date. Paper accounts receive no dividends.
-4. When the cash is negative, read Alpaca's `INT` activities, the interest Alpaca charged (Alpaca's type for margin
-   interest), and book the USDG reward and the margin interest of each day with `daily_rows`.
-5. A row whose date, kind, and symbol the ledger already holds is skipped, so a second run on the same day books
+   date an action by its process date, which comes after the ex-date. `distribution_guard` drops a dividend that
+   Alpaca paid itself, and reverses one that the ledger booked before Alpaca paid it.
+4. Book the USDG reward and the margin interest of each day with `daily_rows`. Each `INT` activity covers the days
+   since the one before it, or since the first run, so those days get no margin interest, and
+   `interest_reversal_rows` reverses the margin interest that the ledger booked for them before the activity appeared.
+5. Print one line for each row the guards skip or reverse.
+6. A row whose date, kind, and symbol the ledger already holds is skipped, so a second run on the same day books
    nothing twice.
 
 ### Course references
@@ -3236,31 +3888,45 @@ function update_ledger!(client::AlpacaClient, dir::String, settings::NamedTuple;
         return rows;
     end
     first_day = last_run + Day(1);
+    first_run = minimum(read_log(joinpath(dir, "books.csv")).date);
+    ledger = read_log(path);
+    notes = String[];
 
-    # The books as the paper account holds them now -
+    # The books as the paper account holds them now, and the interest and the dividends that Alpaca booked itself -
     book = paper_book(client, DataFrame());
+    interest_activities = alpaca_call(api, "the interest activities (MyAccountActivitiesEndpointModel)", client,
+        MyAccountActivitiesEndpointModel(activity_type = "INT", direction = "desc", page_size = 100));
+    dividend_activities = alpaca_call(api, "the dividend activities (MyAccountActivitiesEndpointModel)", client,
+        MyAccountActivitiesEndpointModel(activity_type = "DIV", direction = "desc", page_size = 100));
+    charged = interest_dates(interest_activities);
+    payments = dividend_payments(dividend_activities);
 
-    # The cash dividends of the stocks and ETFs the fund holds -
-    candidates = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
+    # The cash dividends of the stocks and ETFs the fund holds, without the ones Alpaca paid itself -
+    distributions = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
     held = sort(collect(keys(book.shares)));
     if !isempty(held)
         actions = alpaca_call(api, "the corporate actions (MyCorporateActionsEndpointModel)", client,
             MyCorporateActionsEndpointModel(symbols = held, types = "cash_dividend", start = first_day,
             finish = today + Day(45), limit = 1000));
-        append!(candidates, distribution_rows(actions, book, first_day, today));
+        distributions = distribution_rows(actions, book, first_day, today);
     end
+    (unpaid, distribution_reversals) = distribution_guard(ledger, distributions, payments; notes = notes);
+    candidates = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
+    append!(candidates, unpaid);
+    append!(candidates, distribution_reversals);
 
-    # The USDG reward and the margin interest of each day. Alpaca's INT activities show the days it charged interest -
-    charged = Date[];
-    if book.cash < 0.0
-        activities = alpaca_call(api, "the interest activities (MyAccountActivitiesEndpointModel)", client,
-            MyAccountActivitiesEndpointModel(activity_type = "INT", direction = "desc", page_size = 100));
-        charged = interest_dates(activities);
+    # The USDG reward and the margin interest of each day. Alpaca's latest INT activity covers every day through its
+    # date, and the margin interest the ledger booked for those days is reversed -
+    covered_through = first_run;
+    for k ∈ 1:length(charged)
+        if charged[k] > covered_through
+            covered_through = charged[k];
+        end
     end
-    append!(candidates, daily_rows(book, settings, first_day, today, charged));
+    append!(candidates, daily_rows(book, settings, first_day, today, covered_through; notes = notes));
+    append!(candidates, interest_reversal_rows(ledger, charged, first_run; notes = notes));
 
     # Keep each row the ledger does not hold yet: one row for each date, kind, and symbol -
-    ledger = read_log(path);
     booked = String[];
     for k ∈ 1:nrow(ledger)
         push!(booked, string(ledger.date[k], " ", ledger.kind[k], " ", ledger.symbol[k]));
@@ -3272,6 +3938,11 @@ function update_ledger!(client::AlpacaClient, dir::String, settings::NamedTuple;
         end
         push!(rows, candidates[k, :]);
         push!(booked, key);
+    end
+
+    # Each row the guards skipped or reversed, in one plain line -
+    for k ∈ 1:length(notes)
+        println(notes[k]);
     end
 
     # Add the rows to the ledger, in the order of their dates -
@@ -3325,7 +3996,7 @@ function usd_text(x::Float64)::String
 end
 
 """
-    fresh_account_check(account::DataFrame, positions::DataFrame, settings::NamedTuple) -> Nothing
+    fresh_account_check(account::DataFrame, positions::DataFrame, open_orders::DataFrame, settings::NamedTuple) -> Nothing
 
 Check that the paper account is fresh before the first run of the paper test.
 
@@ -3333,29 +4004,34 @@ Check that the paper account is fresh before the first run of the paper test.
 
 - `account`: The account table, from `MyAccountEndpointModel`, with the column `equity`.
 - `positions`: The positions table, from `MyPositionsEndpointModel`, with the column `symbol`.
+- `open_orders`: The open orders, from `MyOrdersEndpointModel` with `status = "open"`.
 - `settings`: The graded settings. The check reads `start_capital`.
 
 ### Returns
 
-- `nothing` when the account holds no position and its equity is within 1% of the starting capital.
+- `nothing` when the account holds no position, has no open order, and its equity is within 1% of the starting
+  capital.
 
 ### Errors
 
-- An `ArgumentError` otherwise. The message names the positions and the equity, and gives the steps to reset the
-  account, which `PAPER-TRADING.md` shows in full.
+- An `ArgumentError` otherwise. The message names the positions, the open orders, and the equity. It says to cancel
+  the open orders, and gives the steps to reset the account, which `PAPER-TRADING.md` shows in full.
 
 ### Method
 
 The paper log must hold only the fund's trades, so the fund starts in a fresh account of USD 100,000. An account that
-still holds shares from an earlier exercise, or whose equity has moved, is reset on Alpaca's paper dashboard first.
+still holds shares from an earlier exercise, or whose equity has moved, is reset on Alpaca's paper dashboard first. An
+open order from before the paper test could fill during the test, so it is canceled first. The open orders are read
+with `alpaca_orders`, so a multi-leg order counts once.
 
 ### Course references
 
 None. This function checks the broker's account and uses no method from the lectures.
 """
-function fresh_account_check(account::DataFrame, positions::DataFrame, settings::NamedTuple)::Nothing
+function fresh_account_check(account::DataFrame, positions::DataFrame, open_orders::DataFrame,
+    settings::NamedTuple)::Nothing
 
-    # The equity of the account, and the symbols of its positions -
+    # The equity of the account, the symbols of its positions, and the symbols of its open orders -
     if nrow(account) != 1 || ismissing(account.equity[1])
         throw(ArgumentError("The account table from Alpaca has no equity."));
     end
@@ -3364,23 +4040,44 @@ function fresh_account_check(account::DataFrame, positions::DataFrame, settings:
     for k ∈ 1:nrow(positions)
         push!(held, string(positions.symbol[k]));
     end
+    orders = alpaca_orders(open_orders);
+    waiting = String[];
+    for k ∈ 1:nrow(orders)
+        push!(waiting, orders.symbol[k]);
+    end
 
-    # A fresh account holds no position, and its equity is within 1% of the starting capital -
+    # A fresh account holds no position, has no open order, and its equity is within 1% of the starting capital -
     near_start = abs(equity - settings.start_capital) <= 0.01 * settings.start_capital;
-    if near_start && isempty(held)
+    if near_start && isempty(held) && isempty(waiting)
         return nothing;
     end
 
-    # What is not fresh, and how to reset the account -
+    # What is not fresh -
     problems = String[];
     if !isempty(held)
         push!(problems, "it holds " * join(held, ", "));
     end
+    if length(waiting) == 1
+        push!(problems, "it has 1 open order (" * waiting[1] * ")");
+    elseif length(waiting) > 1
+        push!(problems, "it has $(length(waiting)) open orders (" * join(waiting, ", ") * ")");
+    end
     push!(problems, "its equity is USD " * usd_text(equity));
-    throw(ArgumentError("The paper account is not fresh: " * join(problems, ", and ") * ". The first paper run needs " *
-        "an account with no positions and equity within 1% of USD " * usd_text(settings.start_capital) * ". Reset " *
-        "the paper account to USD 100,000 on Alpaca's paper dashboard, copy the account's API keys into your " *
-        "credentials file, and run julia run.jl paper again. PAPER-TRADING.md shows each step."));
+    message = "The paper account is not fresh: " * join(problems[1:(end - 1)], ", ") * ", and " * problems[end] *
+        ". The first paper run needs an account with no positions, no open orders, and equity within 1% of USD " *
+        usd_text(settings.start_capital) * ". ";
+
+    # The steps: cancel the open orders, and reset an account that holds positions or whose equity has moved -
+    if near_start && isempty(held)
+        message = message * "Cancel the open orders on Alpaca's paper dashboard, and run julia run.jl paper again.";
+    elseif !isempty(waiting)
+        message = message * "Cancel the open orders on Alpaca's paper dashboard, reset the paper account to USD " *
+            "100,000, copy the account's API keys into your credentials file, and run julia run.jl paper again.";
+    else
+        message = message * "Reset the paper account to USD 100,000 on Alpaca's paper dashboard, copy the account's " *
+            "API keys into your credentials file, and run julia run.jl paper again.";
+    end
+    throw(ArgumentError(message * " PAPER-TRADING.md shows each step."));
 end
 
 """
@@ -3659,15 +4356,19 @@ day's ticket.
 
 1. Match the orders of the earlier tickets with `reconcile!`, which cancels the practicum orders that still work.
 2. Book the income and the interest since the last run with `update_ledger!`.
-3. Read the account and the positions. A first run, with no row in `books.csv`, needs a fresh account.
+3. Read the account and the positions. A first run, with no row in `books.csv`, needs a fresh account: no
+   positions, no open orders, and equity near the starting capital.
 4. A wheel fund needs weekly options on each option ticker.
 5. Build today's market view over the universe with `paper_view`, and the books with `alpaca_book` and the ledger.
+   The view leaves out a ticker for which Alpaca returned no data, with a note, unless the fund needs that ticker
+   (see `required_tickers`).
 6. A margin call comes first: `margin_call_orders` sizes the forced sales, and the fund's own orders see the books
    after those sales are filled on a copy of the books.
 7. Ask the fund for its orders with `fund_orders`, and drop the orders that break a rule with `check_orders`. Both
    take the fund's state, which `load_state` reads, and add their notes to one list of notes.
 8. Snap the option legs to the listed contracts, read the quotes, and write the ticket with `write_ticket`, with the
-   notes of the margin call, the fund, the checks, and the snaps.
+   notes of the view, the margin call, the fund, the checks, and the snaps. Print the line to type into the AI
+   assistant, started in the practicum folder.
 9. Add the day's row to `books.csv`: Alpaca's equity, the income and the interest of the ledger, and the fund value,
    which is Alpaca's equity plus the income less the interest. Save the fund's state with `save_state`, with every
    entry that `fund_orders` left in it, such as `"ξ_history"` and `"wheel_stage"`. Both are written before the orders
@@ -3700,20 +4401,23 @@ function paper_run(fund::NamedTuple, settings::NamedTuple; send::Bool = false, c
     account = alpaca_call(api, "the account (MyAccountEndpointModel)", client, MyAccountEndpointModel());
     positions = alpaca_call(api, "the positions (MyPositionsEndpointModel)", client, MyPositionsEndpointModel());
     if isnothing(last_run_date(dir))
-        fresh_account_check(account, positions, settings);
+        open_orders = alpaca_call(api, "the open orders (MyOrdersEndpointModel)", client,
+            MyOrdersEndpointModel(status = "open", limit = 500));
+        fresh_account_check(account, positions, open_orders, settings);
     end
 
     # 4. A wheel fund needs weekly options -
     weekly_options_check(client, fund, today);
 
-    # 5. Today's market view over the universe, and the books -
+    # 5. Today's market view over the universe, without the tickers for which Alpaca returned no data, and the books -
+    notes = String[];
     universe = load_universe(joinpath(_ROOT, "data", "universe.csv"));
-    view = paper_view(client, settings, fund.estimates, universe.ticker);
+    view = paper_view(client, settings, fund.estimates, universe.ticker; required = required_tickers(fund, positions),
+        notes = notes);
     ledger = read_log(joinpath(dir, "ledger.csv"));
     book = alpaca_book(account, positions, ledger, universe.ticker);
 
     # 6. A margin call comes first. The fund's orders see the books after the forced sales -
-    notes = String[];
     margin_orders = margin_call_orders(book, view, settings);
     after_margin = deepcopy(book);
     for k ∈ 1:length(margin_orders)
@@ -3738,6 +4442,8 @@ function paper_run(fund::NamedTuple, settings::NamedTuple; send::Bool = false, c
     quotes = ticket_quotes(client, snapped);
     (toml_path, md_path) = write_ticket(snapped, view.date, dir, book, quotes; notes = notes);
     println("Wrote the ticket ", md_path);
+    println("To place the orders, start Claude Code or Codex in the practicum folder and type: Place the orders in " *
+        relpath(md_path, _ROOT) * ".");
 
     # 9. The day's row of books.csv, and the fund's state -
     equity = Float64(account.equity[1]);
