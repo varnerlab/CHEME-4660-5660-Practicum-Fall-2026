@@ -87,6 +87,10 @@ include(joinpath(_ROOT, "src", "Engine.jl"));
 # The backtest on real prices: the market views, the measures of a run, and the four benchmarks -
 include(joinpath(_ROOT, "src", "Backtest.jl"));
 
+# The stress test: the synthetic market views, the runs of a fund on the synthetic paths, and the five deployment gates.
+# It draws the paths with Generator.jl and runs the fund with Engine.jl and Backtest.jl -
+include(joinpath(_ROOT, "src", "Stress.jl"));
+
 # The charts of the fund report, written as SVG text -
 include(joinpath(_ROOT, "src", "Svg.jl"));
 
