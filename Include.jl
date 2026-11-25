@@ -78,6 +78,13 @@ include(joinpath(_ROOT, "src", "Generator.jl"));
 # The paper test: the market view and the books from Alpaca, the ticket, and the sender -
 include(joinpath(_ROOT, "src", "Paper.jl"));
 
+# The charts of the fund report, written as SVG text -
+include(joinpath(_ROOT, "src", "Svg.jl"));
+
+# The fund report: one HTML file with the backtest, the stress test, and the paper test of both funds. It reads the
+# paper logs with Paper.jl and draws its charts with Svg.jl -
+include(joinpath(_ROOT, "src", "Report.jl"));
+
 # The track source: the starter in src/, or the instructor's reference with --solution. The track name picks the file -
 _TRACK_FILE = "";
 if _TRACK == "standard"
