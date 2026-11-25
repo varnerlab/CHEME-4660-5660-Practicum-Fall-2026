@@ -13,7 +13,7 @@ deploy = "fund_a"
 # The rule that chose it: the utility basket picks from every stock of the universe. The covered calls go on the two
 # stocks, from different sectors, with the highest R² against SPY over 2016-01-04 to 2024-12-31 among the stocks that
 # closed under USD 80 on 2026-11-24, so that the option sleeve's USD 10,000 per stock buys at least 100 shares.
-# instructor/universe/example_funds.jl printed these values:
+# The two stocks, with their R² and their close on 2026-11-24:
 #   APH 0.6398 (Information Technology, close USD 73.47), FTV 0.5089 (Industrials, close USD 65.77).
 # ------------------------------------------------------------------------------------------------------------------
 [fund_a]
@@ -62,7 +62,7 @@ leverage = 1.0
 # The rule that chose its tickers: the stock with the highest R² against SPY in each sector, over 2016-01-04 to
 # 2024-12-31, and the 10 sectors whose stock has the highest R², so the sleeve holds one stock from each of 10 sectors.
 # The puts go on the two of those stocks with the lowest close on 2024-12-31, KMI (USD 25.29) and CBRE (USD 131.29),
-# so that a put on each stock fits the collateral. instructor/universe/example_funds.jl printed these R² values:
+# so that a put on each stock fits the collateral. The 10 stocks, with their R² and their sector:
 #   BLK 0.6465 (Financials), MSFT 0.6419 (Information Technology), AME 0.5703 (Industrials),
 #   GOOGL 0.5385 (Communication Services), LIN 0.5130 (Materials), HD 0.5130 (Consumer Discretionary),
 #   IQV 0.5057 (Health Care), CBRE 0.4679 (Real Estate), COST 0.3501 (Consumer Staples), KMI 0.3332 (Energy).

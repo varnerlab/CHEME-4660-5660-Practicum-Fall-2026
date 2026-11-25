@@ -72,6 +72,7 @@
 #   nrow(table)       the number of rows of a table (the DataFrames package)
 #   NamedTuple[]      an empty list that holds named tuples
 #   continue          skips the rest of the loop body and goes to the next pass
+#   Union{String,Float64}        a type that is String or Float64; fund_setting returns one of four types
 
 # TOML reads the settings files, Dates holds the Date type, and DataFrames holds the universe table -
 using TOML, Dates, DataFrames;
@@ -290,7 +291,7 @@ function load_config(path::String)::NamedTuple
 end
 
 """
-    fund_setting(table::Dict, name::String, key::String, T::Type, default)
+    fund_setting(table::Dict, name::String, key::String, T::Type, default) -> Union{String,Vector{String},Int,Float64}
 
 Read one setting of a fund from its table in `config/funds.toml`, or its default when the table does not set it.
 
@@ -321,7 +322,7 @@ and convert it.
 
 None. This function reads the settings file and uses no method from the lectures.
 """
-function fund_setting(table::Dict, name::String, key::String, T::Type, default)
+function fund_setting(table::Dict, name::String, key::String, T::Type, default)::Union{String,Vector{String},Int,Float64}
 
     # A setting the table does not set takes its default. A setting without a default must be in the table -
     if !haskey(table, key)
@@ -435,8 +436,9 @@ Read and check the settings of one fund.
 - An `ArgumentError` with a one-sentence message that names the fund and the setting when a setting is missing, has
   the wrong type, or breaks a rule of the menu. The rules: the choices of each sleeve must be on the menu, and
   `betting_against_beta`, `wheel`, and `updated` need the Advanced track; the two weights must add up to at most 1;
-  the leverage is from 1.0 to 2.0; every ticker is in the universe and is listed once; minimum variance needs at least
-  two tickers; betting against beta sells short, so its tickers must be shortable and easy to borrow; protective
+  the leverage is from 1.0 to 2.0; every ticker is in the universe and is listed once; minimum variance and betting
+  against beta need at least two tickers; betting against beta sells short, so its tickers must be shortable and easy
+  to borrow; protective
   puts need an equity sleeve, and their option tickers must be among its tickers; covered calls, cash-secured puts,
   vertical spreads, and the wheel need at least one option ticker; the wheel's tickers stay out of the equity sleeve;
   the fixed income asset is not one of the fund's tickers.
@@ -606,6 +608,12 @@ function fund_settings(name::String, table::Dict, track::String, universe::DataF
             end
             push!(tickers, universe.ticker[i]);
         end
+    end
+
+    # Betting against beta ranks its tickers into a low β and a high β basket, so it needs at least two -
+    if equity == "betting_against_beta"
+        check_setting(length(tickers) >= 2,
+            "The fund $(name) uses betting_against_beta, so list at least two tickers in its tickers setting, or leave the list empty to use every stock that Alpaca marks shortable and easy to borrow.");
     end
 
     # The rules of each option choice -

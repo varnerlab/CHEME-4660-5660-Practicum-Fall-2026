@@ -345,12 +345,13 @@ end
         buy_value = view_option_value("KO", part.kind, part.buy_strike, expiration, v, s0);
         sell_value = view_option_value("KO", part.kind, part.sell_strike, expiration, v, s0);
         credit = 100.0 * (sell_value - buy_value);
-        max_loss = -credit;
+        # A credit spread ties up its collateral, the gap between the strikes; a debit spread ties up its debit -
+        tied_up = -credit;
         if credit > 0.0
-            max_loss = 100.0 * abs(part.sell_strike - part.buy_strike) - credit;
+            tied_up = 100.0 * abs(part.sell_strike - part.buy_strike);
         end
         # The budget is the whole equity, split between the two option tickers -
-        @test orders[1].quantity == floor(100_000.0 / (2 * max_loss))
+        @test orders[1].quantity == floor(100_000.0 / (2 * tied_up))
         @test length(orders[1].legs) == 2
         @test (spread == "bull_put" || spread == "bear_call") == (credit > 0.0)
     end
@@ -530,6 +531,29 @@ end
 # Spreads cover their short legs (ruling R40).
 # ---------------------------------------------------------------------------------------------------------
 
+@testset "credit spreads with the real costs (ruling R48)" begin
+    # The half-spreads of the fill lower the credit. Each credit spread ties up its collateral, so every spread the
+    # sleeve builds keeps its collateral, with no SGOV or TLT to help -
+    v = menu_view(["KO", "PEP", "MSFT", "SGOV", "SPY"], [50.0, 50.0, 50.0, 100.0, 600.0]);
+    cases = [("bull_put", 0.0), ("bear_call", 0.0), ("bull_put", 0.6)];
+    for (spread, equity_weight) ∈ cases
+        fund = menu_fund("standard"; options = "vertical_spreads", option_tickers = ["KO", "PEP"], spread = spread);
+        if equity_weight > 0.0
+            fund = menu_fund("standard"; equity = "minimum_variance", equity_weight = equity_weight,
+                tickers = ["MSFT", "SPY"], options = "vertical_spreads", option_tickers = ["KO", "PEP"], spread = spread);
+        end
+        book = new_book(100_000.0);
+        notes = String[];
+        orders = menu_orders(fund, v, book, Dict{String,Any}(), s);
+        kept = check_orders(orders, v, book, fund, s; notes = notes);
+        @test length(orders_of(orders, :option)) == 2
+        @test length(orders_of(kept, :option)) == 2
+        @test isempty(notes)
+        fill_all!(book, kept, v, s);
+        @test collateral_shortfall(book, v) == 0.0
+    end
+end
+
 @testset "call spreads without shares" begin
     v = menu_view(["KO", "SGOV", "SPY"], [50.0, 100.0, 600.0]);
     expiration = nearest_expiration(v.expirations, v.date, 30);
@@ -622,6 +646,17 @@ end
     # A bull put spread needs only its width -
     spread = Order(:option, "AAPL", :sell, 1.0, [Leg("AAPL", :put, 90.0, expiration, :buy, 1), put_leg], "", "test");
     @test length(check_orders([spread], v, new_book(1_000.0), fund, s)) == 1
+
+    # A margin loan lowers the collateral, so a purchase that grows the loan is dropped when a short put is open
+    # (ruling R49) -
+    vk = menu_view(["AAPL", "KO", "SGOV", "SPY"], [100.0, 50.0, 100.0, 600.0]);
+    loan = new_book(-1_000.0);
+    loan.shares["KO"] = 400.0;
+    push!(loan.options, OptionPosition("AAPL", :put, 95.0, expiration, -1));
+    notes = String[];
+    @test isempty(check_orders([Order(:stock, "AAPL", :buy, 50.0, Leg[], "", "test")], vk, loan, fund, s; notes = notes))
+    @test occursin("short options", notes[1])
+    @test length(check_orders([Order(:stock, "KO", :sell, 100.0, Leg[], "", "test")], vk, loan, fund, s)) == 1
 
     # A buy of SGOV is not dropped when the puts are already short of collateral -
     short_of = new_book(1_000.0);
@@ -772,6 +807,18 @@ end
         message = err.msg;
     end
     @test occursin("MSFT", message) && occursin("easy to borrow", message)
+
+    # Betting against beta ranks at least two tickers, as minimum variance does (ruling R49) -
+    table["tickers"] = ["MSFT"];
+    message = "";
+    try
+        fund_settings("fund_x", table, "advanced", universe);
+    catch err
+        message = err.msg;
+    end
+    @test occursin("list at least two tickers", message)
+    table["tickers"] = String[];
+    @test length(fund_settings("fund_x", table, "advanced", universe).tickers) >= 2
 end
 
 @testset "load_funds defaults and ticker lists" begin

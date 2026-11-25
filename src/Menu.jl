@@ -110,6 +110,10 @@
 #   try ... catch err ... end      runs the code after try; when that code stops with an error err, runs the code after catch
 #   err isa ArgumentError          is true when err is the kind of error the books throw for an order they cannot fill
 #   rethrow()                      stops the program with the error that the catch block received
+#   throw(ArgumentError(text))     stops the program with an error whose message is text
+#   nrow(table)                    the number of rows of a table (the DataFrames package)
+#   NaN                            not a number: the value of a missing close or estimate
+#   "text $(x)"                    puts the value of x into the text; "a" * "b" joins two texts into "ab"
 #   continue                       skips the rest of the loop body and goes to the next pass
 #   break                          leaves the loop at once
 #   zeros(Int, n)                  a list of n whole numbers, each 0
@@ -146,8 +150,8 @@ its value on the last pick day (a market turn), or when `repick_interval` tradin
 
 ### Course references
 
-The pick days of the preference basket: a pick on a schedule and at each market turn, from the lecture on updating
-the single-index model.
+The pick days of the utility basket: a pick on a schedule and at each market turn, from the lecture on updating the
+single-index model.
 """
 function pick_days(ξ::Vector{Float64}; repick_interval::Int)::NamedTuple
 
@@ -211,7 +215,7 @@ whether the last pick day of the list is today.
 
 ### Course references
 
-The pick days of the preference basket, from the lecture on updating the single-index model.
+The pick days of the utility basket, from the lecture on updating the single-index model.
 """
 function pick_today!(state::Dict{String,Any}, view::MarketView, settings::NamedTuple)::String
 
@@ -256,8 +260,8 @@ score, and when the market is rising (`ξ < 0`), a stock with a large market sen
 
 ### Course references
 
-The preference weights of the utility portfolio, from the market-state signal and the single-index model, from the
-lecture on updating the single-index model.
+The γ scores of the utility portfolio, from the market-state signal and the single-index model, from the lecture on
+updating the single-index model.
 """
 function gamma_scores(α::Vector{Float64}, β::Vector{Float64}, g̃_M::Float64, ξ::Float64, β_floor::Float64)::Vector{Float64}
 
@@ -298,8 +302,8 @@ goes first.
 
 ### Course references
 
-The preference basket: the stocks with the highest preference weights in each sector, from the lecture on updating
-the single-index model.
+The utility basket: the stocks with the highest γ scores in each sector, from the lecture on updating the
+single-index model.
 """
 function gamma_basket(γ::Vector{Float64}, sector::Vector{String}; N::Int)::Vector{Int}
 
@@ -523,8 +527,8 @@ Find the target shares of the utility basket.
 
 ### Course references
 
-The preference basket and the Cobb-Douglas utility weights, from the lectures on the utility portfolio and on
-updating the single-index model.
+The utility basket and the Cobb-Douglas utility weights, from the lectures on the utility portfolio and on updating
+the single-index model.
 """
 function utility_basket_targets(fund::NamedTuple, view::MarketView, sleeve_value::Float64, settings::NamedTuple,
     notes::Vector{String})::Dict{String,Float64}
@@ -1406,9 +1410,11 @@ Build the vertical spreads to open today.
 1. For each option ticker, pass its close, the width, the spread, and the strike step to your `vertical_spread_order`,
    which gives the kind of option and the strikes to buy and to sell.
 2. The credit of one spread is `100 × (value of the option sold - value of the option bought)`, at the model values.
-   The most one spread can lose is `100 × (the gap between the strikes) - credit` for a credit spread, and the debit
-   for a debit spread.
-3. The contracts are `floor(budget / (number of option tickers × most one spread can lose))`, where the budget is the
+   A spread with a credit is a credit spread, and a spread with a negative credit is a debit spread.
+3. The cash one spread ties up is the collateral of a credit spread, `100 × (the gap between the strikes)`, which
+   `collateral_requirement` asks for, and the debit of a debit spread. The credit that a credit spread receives,
+   less the half-spreads of the fill, stays in cash as a cushion.
+4. The contracts are `floor(budget / (number of option tickers × cash one spread ties up))`, where the budget is the
    option sleeve cash (`option_sleeve_cash`).
 
 ### Course references
@@ -1438,22 +1444,22 @@ function vertical_spread_sleeve(fund::NamedTuple, view::MarketView, plan::Book, 
             continue;
         end
 
-        # The credit, and the most one spread can lose -
+        # The credit, and the cash one spread ties up: the collateral of a credit spread, or the debit of a debit spread -
         buy_value = view_option_value(ticker, result.kind, result.buy_strike, expiration, view, settings);
         sell_value = view_option_value(ticker, result.kind, result.sell_strike, expiration, view, settings);
         credit = 100.0 * (sell_value - buy_value);
-        most_loss = -credit;
+        tied_up = -credit;
         side = :buy;
         if credit > 0.0
-            most_loss = 100.0 * abs(result.sell_strike - result.buy_strike) - credit;
+            tied_up = 100.0 * abs(result.sell_strike - result.buy_strike);
             side = :sell;
         end
-        if most_loss <= 0.0
+        if tied_up <= 0.0
             continue;
         end
 
         # The contracts the ticker's share of the budget pays for -
-        contracts = floor(Int, max(budget, 0.0) / (number_of_tickers * most_loss));
+        contracts = floor(Int, max(budget, 0.0) / (number_of_tickers * tied_up));
         if contracts >= 1
             legs = [Leg(ticker, result.kind, result.buy_strike, expiration, :buy, 1),
                 Leg(ticker, result.kind, result.sell_strike, expiration, :sell, 1)];
@@ -1872,12 +1878,13 @@ Compute the part of the short options' requirement that the cash, SGOV, and TLT 
 
 ### Returns
 
-- The requirement from `collateral_requirement` less the `collateral`, from `0.0` (every short option is secured) up
-  to the whole requirement (USD). A margin loan with no short option open leaves nothing unsecured.
+- The requirement from `collateral_requirement` less the `collateral`, or `0.0` when every short option is secured
+  (USD). A margin loan with no short option open leaves nothing unsecured.
 
 ### Method
 
-Compute the requirement and the collateral. The shortfall is their difference, never below 0 and never above the requirement.
+With no requirement, the shortfall is 0. Otherwise, the shortfall is the requirement less the collateral, never
+below 0. A margin loan lowers the collateral, so it raises the shortfall of the short options.
 
 ### Course references
 
@@ -1891,13 +1898,10 @@ function collateral_shortfall(book::Book, view::MarketView)::Float64
         return 0.0;
     end
 
-    # The part the collateral does not secure, from 0 up to the whole requirement -
+    # The part the collateral does not secure, never below 0 -
     shortfall = requirement - collateral(book, view);
     if shortfall < 0.0
         shortfall = 0.0;
-    end
-    if shortfall > requirement
-        shortfall = requirement;
     end
     return shortfall;
 end
@@ -2018,8 +2022,8 @@ drop the order when:
 3. It leaves a short call uncovered (`call_shortage`): the books must hold 100 shares for each net short call on a
    stock. A long call of the same expiration covers a short call, as in a call spread.
 4. It leaves the short options with less collateral than they need (`collateral_shortfall`): cash plus SGOV and
-   TLT of at least `100 × strike × contracts` for each net short put, plus the most each spread can lose. A purchase of SGOV or TLT moves cash into collateral of the
-   same value, so it is never dropped by this rule.
+   TLT of at least `100 × strike × contracts` for each net short put, plus the most each spread can lose. A
+   purchase of SGOV or TLT moves cash into collateral of the same value, so it is never dropped by this rule.
 5. It sells a stock short that the fund may not sell short (`short_sale_problem`).
 6. It raises the gross stock exposure (long plus short stock value) above `max_leverage ×` today's equity.
 
