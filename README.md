@@ -1,0 +1,34 @@
+# CHEME 4660/5660 Fall 2026 Practicum
+
+> **Does the fund you design hold up from the backtest to the stress test to a live market?**
+
+We'll start each fund with USD 100,000. You will compare two funds on historical prices and synthetic markets, then choose one to trade in an Alpaca paper account. A fund's **sleeves** are the parts that hold equities, options, and fixed income. You will use the same strategy in all three tests and read the results in one fund report.
+
+| Track | What you will design | Handout |
+|:--|:--|:--|
+| Standard (CHEME 4660) | Two funds from the Standard menu | [Standard](4660/README.md) |
+| Advanced (CHEME 5660) | Two funds from a menu that adds betting against beta, updated estimates, and the wheel | [Advanced](5660/README.md) |
+| Expert (either course) | Two variants of a strategy you write | [Expert](Expert/README.md) |
+
+## Logistics
+
+- The practicum opens **Tuesday, December 1, 2026**. Upload your ZIP to Canvas by **Saturday, December 19, 2026 at 11:59 PM ET**.
+- You may submit early and revise with **New Attempt** on Canvas until the deadline. The teaching team runs the checker each evening and posts feedback.
+- Plan for paper runs on at least **five distinct trading days**. Friday, December 18 is the last trading day before the deadline.
+- Your score comes from the checks and your interpretation of the results. A fund can lose money or miss a gate and earn full credit. The three tracks earn the same credit and the practicum has no Magic Points. [Grading rubric](RUBRIC.md)
+
+## Getting started
+
+1. Download the practicum ZIP linked from the Canvas assignment and extract it.
+2. Open the extracted folder containing `Project.toml` in VS Code, and open a terminal in that folder. Use Julia `1.12.7`. [Project.toml](Project.toml)
+3. Install the packages. This step needs internet access.
+
+   ```text
+   julia --project=. --startup-file=no -e "using Pkg; Pkg.instantiate()"
+   ```
+
+4. Follow your track handout. Answer Question 1 before writing code. Use the paper-trading guide when your fund is ready for the paper test. [Paper-trading guide](PAPER-TRADING.md)
+
+## Optional notebooks
+
+The notebooks use the same fund settings as the terminal commands. Follow the commands in your track handout to check and submit your work. The paper notebook writes a ticket. Use the paper-trading guide to place the orders. [Backtest](notebooks/Backtest.ipynb) · [Stress test](notebooks/StressTest.ipynb) · [Paper test](notebooks/PaperTest.ipynb)
