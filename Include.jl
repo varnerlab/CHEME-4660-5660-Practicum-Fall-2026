@@ -30,7 +30,6 @@
 const _ROOT = @__DIR__;
 
 # A solution run (local instructor validation only) loads the instructor's code from instructor/reference -
-# A later task wires the loading of the reference code to this switch -
 const _USE_SOLUTION = "--solution" in ARGS;
 
 # The only optional command-line argument is --solution -
@@ -66,3 +65,25 @@ include(joinpath(_ROOT, "src", "Types.jl"));
 
 # The books: fills, option settlement, income, margin interest, and margin calls. They price options with Pricing.jl -
 include(joinpath(_ROOT, "src", "Book.jl"));
+
+# The running estimates of a stock: the seed of the six sums, and the estimates recovered from them -
+include(joinpath(_ROOT, "src", "Estimates.jl"));
+
+# The track source: the starter in src/, or the instructor's reference with --solution. The track name picks the file -
+_TRACK_FILE = "";
+if _TRACK == "standard"
+    _TRACK_FILE = "Standard.jl";
+elseif _TRACK == "advanced"
+    _TRACK_FILE = "Advanced.jl";
+end
+if _TRACK_FILE != ""
+    _TRACK_PATH = joinpath(_ROOT, "src", _TRACK_FILE);
+    if _USE_SOLUTION
+        _TRACK_PATH = joinpath(_ROOT, "instructor", "reference", _TRACK_FILE);
+    end
+    if !isfile(_TRACK_PATH)
+        throw(ErrorException("The track file $(_TRACK_PATH) does not exist."));
+    end
+    include(_TRACK_PATH);
+end
+# Task 10 adds src/Expert.jl for the expert track; until then the expert track loads no track file.

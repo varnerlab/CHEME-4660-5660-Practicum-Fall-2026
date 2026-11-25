@@ -43,3 +43,31 @@ function test_view(tickers::Vector{String}, closes::Vector{Float64}; date::Date 
     return MarketView(date, copy(tickers), copy(closes), history, fill("Test", number_of_tickers), 0.04, Date[],
         zeros(number_of_tickers), zeros(number_of_tickers), zeros(number_of_tickers), 0.0, 0.0);
 end
+
+"""
+    load_track_file(path::String) -> Module
+
+Load one track file (a starter or a reference) into a fresh anonymous module, so that the starters do not replace
+the definitions of the references.
+
+### Arguments
+
+- `path`: The path of the track file.
+
+### Returns
+
+- A new module that holds the functions of the file.
+
+### Method
+
+`Module()` makes an empty module with the Base names, and `Base.include` runs the file inside it.
+
+### Course references
+
+None. This function loads test data and uses no method from the lectures.
+"""
+function load_track_file(path::String)::Module
+    sandbox = Module();
+    Base.include(sandbox, path);
+    return sandbox;
+end
