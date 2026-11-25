@@ -7,6 +7,7 @@ results/
 MANIFEST.txt
 dist/
 instructor/output/
+instructor/grading/output/
 instructor/validation/*.log
 
 # Keep reference solutions and numerical answers out of the public repository.
