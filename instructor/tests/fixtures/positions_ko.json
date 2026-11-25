@@ -1,0 +1,3 @@
+[
+{"asset_id":"00000000-0000-0000-0000-000000000000","symbol":"KO","exchange":"NYSE","asset_class":"us_equity","asset_marginable":true,"qty":"10","avg_entry_price":"61.20","side":"long","market_value":"612.00","cost_basis":"612.00","unrealized_pl":"0.00","unrealized_plpc":"0","unrealized_intraday_pl":"0.00","unrealized_intraday_plpc":"0","current_price":"61.20","lastday_price":"61.20","change_today":"0","qty_available":"10"}
+]
