@@ -514,6 +514,34 @@ end
     @test occursin("it holds KO, it has 4 open orders (SPY, SPY261218P00575000, USDG/USD, MSFT), and its equity", message)
     @test occursin("Cancel the open orders", message) && occursin("reset the paper account to USD 100,000", message)
 
+    # The exact message for one, two, and three problems: the equity alone, KO and the equity, and KO, the open orders,
+    # and the equity -
+    function fresh_text(account, positions, orders)
+        try
+            fresh_account_check(account, positions, orders, _SETTINGS)
+        catch e
+            return e.msg
+        end
+        return ""
+    end
+    needs = "The first paper run needs an account with no positions, no open orders, and equity within 1% of USD " *
+        "100,000.00. "
+    reset = "Reset the paper account to USD 100,000 on Alpaca's paper dashboard, copy the account's API keys into your " *
+        "credentials file, and run julia run.jl paper again. PAPER-TRADING.md shows each step."
+    @test fresh_text(far, reconcile_empty_positions, reconcile_no_orders) ==
+        "The paper account is not fresh: its equity is USD 98,900.00. " * needs * reset
+    @test fresh_text(fresh, ko, reconcile_no_orders) ==
+        "The paper account is not fresh: it holds KO, and its equity is USD 100,000.00. " * needs * reset
+    @test fresh_text(fresh, reconcile_empty_positions, msft_order) ==
+        "The paper account is not fresh: it has 1 open order (MSFT), and its equity is USD 100,000.00. " * needs *
+        "Cancel the open orders on Alpaca's paper dashboard, and run julia run.jl paper again. PAPER-TRADING.md shows " *
+        "each step."
+    @test fresh_text(fresh, ko, open_orders) ==
+        "The paper account is not fresh: it holds KO, it has 4 open orders (SPY, SPY261218P00575000, USDG/USD, MSFT), " *
+        "and its equity is USD 100,000.00. " * needs * "Cancel the open orders on Alpaca's paper dashboard, reset the " *
+        "paper account to USD 100,000, copy the account's API keys into your credentials file, and run julia run.jl " *
+        "paper again. PAPER-TRADING.md shows each step."
+
     # paper_run on a first run, with the KO shares of an earlier demo still in the account, stops with the reset steps
     # before it writes a ticket or the books -
     HTTP = Alpaca.HTTP

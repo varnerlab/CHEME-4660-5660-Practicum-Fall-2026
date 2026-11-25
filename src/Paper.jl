@@ -4063,9 +4063,16 @@ function fresh_account_check(account::DataFrame, positions::DataFrame, open_orde
         push!(problems, "it has $(length(waiting)) open orders (" * join(waiting, ", ") * ")");
     end
     push!(problems, "its equity is USD " * usd_text(equity));
-    message = "The paper account is not fresh: " * join(problems[1:(end - 1)], ", ") * ", and " * problems[end] *
-        ". The first paper run needs an account with no positions, no open orders, and equity within 1% of USD " *
-        usd_text(settings.start_capital) * ". ";
+
+    # The problems in one sentence: "a", "a, and b", or "a, b, and c" -
+    problem_text = problems[1];
+    if length(problems) == 2
+        problem_text = problems[1] * ", and " * problems[2];
+    elseif length(problems) >= 3
+        problem_text = join(problems[1:(end - 1)], ", ") * ", and " * problems[end];
+    end
+    message = "The paper account is not fresh: " * problem_text * ". The first paper run needs an account with no " *
+        "positions, no open orders, and equity within 1% of USD " * usd_text(settings.start_capital) * ". ";
 
     # The steps: cancel the open orders, and reset an account that holds positions or whose equity has moved -
     if near_start && isempty(held)
