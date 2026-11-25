@@ -239,6 +239,53 @@ end
     @test record.options == 0.0 && record.equity ≈ 5_000.0 + 100.0 * 45.0
 end
 
+@testset "interest is charged on the overnight debit, before a settlement changes the cash (ruling R54)" begin
+    fund = engine_fund();
+    monday = Date(2026, 12, 7);
+    weekend = 3 * 0.065 / 360;
+
+    # A put assigned on a Monday, with no overnight debit: the assignment's debit starts tonight, so no interest -
+    b = new_book(0.0);
+    b.shares["BBB"] = 1000.0;
+    push!(b.options, OptionPosition("AAA", :put, 50.0, monday, -1));
+    state = Dict{String,Any}("ξ_history" => [0.0]);
+    step!(b, fund, test_view(["AAA", "BBB"], [45.0, 100.0]; date = monday), state, 3, s);
+    @test b.interest == 0.0 && b.cash == -5_000.0 && b.shares["AAA"] == 100.0
+
+    # A put assigned on a Monday, with an overnight debit of 10,000: interest on the 10,000 for the weekend only -
+    b = new_book(0.0);
+    b.shares["BBB"] = 1000.0;
+    b.cash = -10_000.0;
+    push!(b.options, OptionPosition("AAA", :put, 50.0, monday, -1));
+    state = Dict{String,Any}("ξ_history" => [0.0]);
+    step!(b, fund, test_view(["AAA", "BBB"], [45.0, 100.0]; date = monday), state, 3, s);
+    @test b.interest ≈ 10_000.0 * weekend rtol = 1e-12
+    @test b.cash ≈ -10_000.0 - 10_000.0 * weekend - 5_000.0 rtol = 1e-12
+
+    # A covered call called away on a Monday, with an overnight debit of 20,000: the delivery repays the loan tonight,
+    # and the weekend's interest is still owed -
+    b = new_book(0.0);
+    b.shares["AAA"] = 100.0;
+    b.cash = -20_000.0;
+    push!(b.options, OptionPosition("AAA", :call, 200.0, monday, -1));
+    state = Dict{String,Any}("ξ_history" => [0.0]);
+    step!(b, fund, test_view(["AAA"], [210.0]; date = monday), state, 3, s);
+    @test isempty(b.shares) && isempty(b.options)
+    @test b.interest ≈ 20_000.0 * weekend rtol = 1e-12
+    @test b.interest ≈ 10.8333 atol = 1e-4
+end
+
+@testset "fund B pays interest on each overnight debit, also on the days of an assignment (ruling R54)" begin
+    r = b_first.records;
+    @test count(k -> occursin("was assigned", k), b_first.notes) > 0 && count(x -> x.loan > 0.0, r) > 0
+    expected = 0.0;
+    for t ∈ 2:length(r)
+        days = Dates.value(r[t].date - r[t - 1].date);
+        expected = expected + r[t - 1].loan * 0.065 / 360 * days;
+    end
+    @test r[end].interest ≈ expected rtol = 1e-12
+end
+
 # ---------------------------------------------------------------------------------------------------------
 # Decision 3: the fixed estimates, and the estimates updated every trading day from fit_stop on.
 # ---------------------------------------------------------------------------------------------------------
@@ -362,6 +409,20 @@ end
     @test nrow(later) > 0
 end
 
+@testset "minimum variance with an empty ticker list holds SGOV and cash in an engine run (Review Focus 4)" begin
+    views = views_between(s.backtest_start, Date(2025, 3, 14), "fixed");
+    fund = engine_fund(equity = "minimum_variance", equity_weight = 0.6, fixed_income_weight = 0.4, tickers = String[]);
+    result = run_fund(fund, views, s);
+    @test length(result.records) == length(views)
+    @test isempty(error_notes(result.notes))
+    @test any(n -> occursin("the minimum variance sleeve has no ticker with a price and estimates today", n), result.notes)
+    # Every fill buys or sells SGOV, so the fund holds only SGOV and cash -
+    @test nrow(result.trades) > 0 && all(x -> x == "SGOV", result.trades.symbol)
+    last_record = result.records[end];
+    @test last_record.stock_long ≈ 0.4 * last_record.equity rtol = 0.01
+    @test last_record.stock_short == 0.0 && last_record.options == 0.0 && last_record.loan == 0.0
+end
+
 # ---------------------------------------------------------------------------------------------------------
 # The measures and the benchmarks.
 # ---------------------------------------------------------------------------------------------------------
@@ -385,8 +446,34 @@ end
     @test m.sharpe ≈ package.realized_sharpe && m.max_drawdown ≈ package.max_drawdown
     @test m.turnover ≈ 50_300.0 / (5 * s.Δt) / mean(wealth)
     @test m.margin_calls == 1
-    # A fund whose wealth does not move has no Sharpe ratio -
+    # A fund whose wealth does not move has no Sharpe ratio, also at a constant T-bill rate that is not 0 (ruling R55) -
     @test isnan(sharpe_ratio(fill(100_000.0, 5), 100_000.0, zeros(5), s.Δt))
+    for rate ∈ (0.0431, 0.0523, 0.037)
+        @test isnan(sharpe_ratio(fill(100_000.0, 252), 100_000.0, fill(rate, 252), s.Δt))
+    end
+    # Cash that grows at the T-bill rate has no excess growth rate, so it has no Sharpe ratio either -
+    views = views_between(s.backtest_start, Date(2025, 6, 30), "fixed");
+    cash = tbill_wealth(views, s);
+    rates = [v.tbill for v ∈ views];
+    @test isnan(sharpe_ratio(cash[2:end], cash[1], rates[2:end], s.Δt))
+    # A wealth that does move keeps its Sharpe ratio -
+    @test isfinite(sharpe_ratio(wealth, 100_000.0, fill(0.0431, 5), s.Δt))
+end
+
+@testset "a wealth at or below zero: the drawdown stops at 1.0, and the turnover is NaN (ruling R55)" begin
+    # A wealth that falls below zero has lost the whole peak, so the drawdown is 1.0 -
+    @test max_drawdown([110_000.0, -5_000.0, 20_000.0], 100_000.0) == 1.0
+    @test max_drawdown([110_000.0, 0.0], 100_000.0) == 1.0
+    # A mean equity at or below zero gives the turnover no meaning, so it is NaN, and the growth rate is -Inf -
+    records = DayRecord[];
+    equity = [50_000.0, -60_000.0, -70_000.0];
+    for t ∈ 1:3
+        push!(records, DayRecord(Date(2025, 1, 1) + Day(t), equity[t], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false));
+    end
+    trades = trade_table();
+    push!(trades, (Date(2025, 1, 2), "stock", "SPY", "buy", 10.0, "", -50_000.0, "test"));
+    m = fund_metrics(records, trades, fill(0.04, 3), s);
+    @test isnan(m.turnover) && m.max_drawdown == 1.0 && m.growth_rate == -Inf && isnan(m.sharpe)
 end
 
 @testset "the benchmarks start from the starting capital and pay the half-spread" begin

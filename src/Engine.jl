@@ -3,8 +3,9 @@
 #
 # The backtest (src/Backtest.jl) and the stress test run a fund with these functions. Each trading day, step! keeps
 # the fund's books in this order, at today's close:
-#   1. settle the options that expire today;
-#   2. credit the USDG reward and charge the margin interest for the calendar days since the last close;
+#   1. credit the USDG reward and charge the margin interest for the calendar days since the last close, on the
+#      holdings and the loan of the last close;
+#   2. settle the options that expire today;
 #   3. when the last close left the fund more than one cent below the maintenance rule, fill the margin call orders,
 #      before any order of the fund;
 #   4. ask the fund for its orders with fund_orders, keep the orders that follow the rules with check_orders, and fill
@@ -38,7 +39,8 @@
 #                                    order), side, quantity, legs (the legs of an option order as text, or ""), cash
 #                                    (the cash the fill moved, USD, positive when cash came in), and reason
 #   notes           Vector{String}   the notes of a run, such as the orders that check_orders dropped. A note that
-#                                    starts with "error" marks an order that the books refused
+#                                    starts with "error" marks an order that the books refused, or a day when
+#                                    fund_orders or check_orders stopped with an ArgumentError
 #   shortfall       Float64          how far the equity is below the maintenance requirement (USD)
 #   record          DayRecord        the fund's books at one close (src/Types.jl)
 #
@@ -62,6 +64,7 @@
 #   err isa ArgumentError          is true when err is the kind of error the books and the composer throw for an order
 #                                  or a price they cannot use
 #   rethrow()                      stops the program with the error that the catch block received
+#   err.msg                        the message of the error err, as text
 #   round(x; digits = 2)           rounds x to 2 decimals
 #   "text $(x)"                    puts the value of x into the text
 #   throw(ArgumentError(text))     stops the program with an error message
@@ -267,10 +270,11 @@ Run one trading day of a fund at today's close.
 
 ### Method
 
-1. Settle the options that expire today with `settle_expirations!`. An expiration is a trading day, so each option
+1. Credit the USDG reward with `credit_usdg!`, and charge the margin interest on the loan with `charge_interest!`, for
+   the calendar days since the last close. Both run before the settlements, so the interest is charged on the loan
+   of the last close, and a loan that an assignment starts today pays no interest until tomorrow.
+2. Settle the options that expire today with `settle_expirations!`. An expiration is a trading day, so each option
    settles on its own day, at that day's close.
-2. Credit the USDG reward with `credit_usdg!`, and charge the margin interest on the loan with `charge_interest!`, for
-   the calendar days since the last close.
 3. When the last close left a shortfall above `MARGIN_CALL_THRESHOLD`, fill the orders of `margin_call_orders`, sized
    on today's closes, before any order of the fund, and add one to `book.margin_calls`. A day with no margin call
    order is not a margin call.
@@ -286,15 +290,16 @@ None. This function runs the books of the practicum and uses no method from the 
 function step!(book::Book, fund::NamedTuple, view::MarketView, state::Dict{String,Any}, calendar_days::Int,
     settings::NamedTuple; notes::Vector{String} = String[], trades::DataFrame = trade_table())::DayRecord
 
-    # 1. Settle the options that expire today, at today's close -
+    # 1. Credit the USDG reward and charge the margin interest for the calendar days since the last close, on the
+    # holdings and the loan of the last close -
+    credit_usdg!(book, calendar_days, settings);
+    charge_interest!(book, calendar_days, settings);
+
+    # 2. Settle the options that expire today, at today's close -
     settled = settle_expirations!(book, view);
     for k ∈ 1:length(settled)
         push!(notes, settled[k]);
     end
-
-    # 2. Credit the USDG reward and charge the margin interest for the calendar days since the last close -
-    credit_usdg!(book, calendar_days, settings);
-    charge_interest!(book, calendar_days, settings);
 
     # 3. A margin call, when the last close left the fund more than one cent below the maintenance rule. The orders
     # are sized on today's closes and fill before any order of the fund -
