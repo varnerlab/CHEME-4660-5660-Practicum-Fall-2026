@@ -56,8 +56,23 @@ end
     @test report_parses_as_xml(svg)
     @test report_parses_as_xml(svg_fan(percentiles; title = "With the start", reference = 100_000.0))
 
-    # The columns must match the percentile levels -
+    # The columns must match the percentile levels, and every value must be a number -
     @test_throws ArgumentError svg_fan(zeros(10, 4); title = "x")
+    with_nan = copy(percentiles)
+    with_nan[10, 3] = NaN
+    @test_throws ArgumentError svg_fan(with_nan; title = "x")
+end
+
+@testset "count_text and exact_text" begin
+    @test count_text(1, "note", "notes") == "1 note"
+    @test count_text(0, "note", "notes") == "0 notes"
+    @test count_text(2, "order is", "orders are") == "2 orders are"
+    @test exact_text(398.0, 0, 6) == "398"
+    @test exact_text(1500.25, 0, 6) == "1,500.25"
+    @test exact_text(812.5, 0, 6) == "812.5"
+    @test exact_text(0.9998, 2, 4) == "0.9998"
+    @test exact_text(342.1, 2, 4) == "342.10"
+    @test exact_text(141.0612345, 2, 4) == "141.0612"
 end
 
 @testset "write_report" begin
@@ -98,11 +113,38 @@ end
     @test occursin("-0.97%", html)
     @test occursin("not in the archive", html)
 
-    # The paper test shows the partial fill, the order never placed, the order outside the ticket, and the income -
-    @test occursin("Partly filled", html)
-    @test occursin("Not placed", html)
-    @test occursin("Not matched", html)
+    # The paper test shows the partial fills, the orders with no fill, the order never placed, the order outside the
+    # ticket, and the income. The four counts of the summary add up to the 9 orders of the log -
+    @test occursin("The fills log holds 9 orders: 3 matched orders filled in full, 2 filled in part, 2 did not fill, " *
+        "and 2 orders are not matched.", html)
+    @test count("<span class=\"pill warn\">! Partly filled</span>", html) == 2
+    @test occursin("<span class=\"pill bad\">✗ Not filled (expired)</span>", html)
+    @test occursin("<span class=\"pill bad\">✗ Not filled (canceled)</span>", html)
+    @test occursin("<span class=\"pill bad\">✗ Not placed</span>", html)
+    @test count("<span class=\"pill bad\">✗ Not matched</span>", html) == 2
+    @test count("<span class=\"pill good\">✓ Filled</span>", html) == 4
     @test occursin("14.62", html)
+
+    # A fractional USDG order shows its quantities, its limit, and its average fill with the decimals they need -
+    @test occursin(">1,500.25<", html)
+    @test occursin(">812.5<", html)
+    @test occursin(">0.9998<", html)
+    @test occursin(">0.9997<", html)
+
+    # The comparison row is the median of comparison_terminal, not of the 60/40 benchmark, and 60/40 is listed once -
+    stress_a = results.funds[1].stress
+    @test occursin("60/40 (the comparison fund)</td><td class=\"num\">" *
+        money_text(median(stress_a.comparison_terminal), 0), html)
+    @test !occursin(money_text(median(stress_a.benchmarks["60/40"]), 0), html)
+    @test count("(the comparison fund)", html) == 2
+
+    # The archive's ticker count and sessions come from the data -
+    @test occursin("For the 31 tickers of the course options archive", html)
+    @test occursin("from 2026-04-13 to 2026-11-06", html)
+    @test occursin("Contract quotes", html)
+
+    # A count takes the plural for two -
+    @test occursin("The engine wrote 2 notes in the backtest of fund_a:", html)
 
     # Growth rates, never the other name -
     @test !occursin("log return", lowercase(html))
@@ -122,9 +164,47 @@ end
     @test report_parses_as_xml(html)
 end
 
+@testset "write_report with bad inputs" begin
+    dir = mktempdir()
+    results = report_results(joinpath(dir, "paper"))
+    entry_a = results.funds[1]
+    entry_b = results.funds[2]
+
+    # fund_a: a percentile that is not a number, an SPY benchmark one day short, and one note -
+    percentiles = copy(entry_a.stress.percentiles)
+    percentiles[10, 3] = NaN
+    benchmarks = copy(entry_a.benchmarks)
+    benchmarks["SPY"] = benchmarks["SPY"][1:(end - 1)]
+    backtest_a = merge(entry_a.backtest, (notes = entry_a.backtest.notes[1:1],))
+    entry_a = merge(entry_a, (stress = merge(entry_a.stress, (percentiles = percentiles,)), benchmarks = benchmarks,
+        backtest = backtest_a))
+
+    # fund_b: stress results with an empty list of margin calls -
+    entry_b = merge(entry_b, (stress = merge(entry_b.stress, (margin_calls = Int[],)),))
+    path = joinpath(dir, "FundReport.html")
+    write_report(path, merge(results, (funds = [entry_a, entry_b],)))
+    html = read(path, String)
+    @test report_parses_as_xml(html)
+
+    # Each bad input leaves out its chart, series, or columns with one plain line, and the rest of the report stays -
+    @test count("<svg", html) == 4
+    @test occursin("The percentile table of the wealth of fund_a holds a value that is not a number, so the report " *
+        "leaves out the fan chart.", html)
+    days = length(entry_a.backtest.records)
+    @test occursin("The benchmark SPY holds $(days - 1) daily values for the $(days) days of the backtest, so the " *
+        "chart and the table leave SPY out.", html)
+    @test count("Terminal wealth of SPY", html) == 1
+    @test occursin("The stress results of fund_b hold no count of margin calls per path, so the table leaves the " *
+        "stress columns of fund_b blank.", html)
+
+    # A count takes the singular for one -
+    @test occursin("The engine wrote 1 note in the backtest of fund_a:", html)
+end
+
 @testset "model-vs-market file" begin
     table = load_model_vs_market(joinpath(_ROOT, "data", "model-vs-market.csv"))
-    @test names(table) == ["ticker", "kind", "median_gap_pct", "contracts"]
+    @test names(table) == ["ticker", "kind", "median_gap_pct", "contracts", "first_session", "last_session"]
+    @test all(table.first_session .<= table.last_session)
     @test nrow(table) == 62
     @test length(unique(table.ticker)) == 31
     @test sort(unique(table.kind)) == ["call", "put"]
@@ -135,12 +215,13 @@ end
     # A folder without runs has no paper log -
     @test isnothing(read_paper_log(mktempdir()))
 
-    # The fixture's log: six runs, six fills, one ledger row, and the limit prices of the ticket -
+    # The fixture's log: six runs, nine fills, one ledger row, and the limit prices of the ticket -
     dir = joinpath(mktempdir(), "paper")
     log = report_paper(dir)
     @test nrow(log.books) == 6
-    @test nrow(log.fills) == 6
+    @test nrow(log.fills) == 9
     @test nrow(log.ledger) == 1
-    @test nrow(log.tickets) == 5
+    @test nrow(log.tickets) == 8
     @test log.tickets.limit_price[log.tickets.tag .== "prac-20261130-04"] == [4.35]
+    @test log.tickets.limit_price[log.tickets.tag .== "prac-20261130-06"] == [0.9998]
 end

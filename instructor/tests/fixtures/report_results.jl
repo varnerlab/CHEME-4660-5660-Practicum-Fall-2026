@@ -101,7 +101,7 @@ function report_stress(seed::Int, drift::Float64, volatility::Float64, leverage_
         "SPY" => [100_000.0 * exp(0.08 + 0.18 * randn(rng)) for p in 1:paths],
         "T-bills" => fill(104_000.0, paths),
         "Equal weight" => [100_000.0 * exp(0.07 + 0.16 * randn(rng)) for p in 1:paths],
-        "60/40" => comparison_terminal)
+        "60/40" => 0.995 .* comparison_terminal)
     percentiles = zeros(days + 1, 5)
     for t in 1:(days + 1)
         percentiles[t, :] = quantile(panel[t, :], [0.05, 0.25, 0.50, 0.75, 0.95])
@@ -138,24 +138,32 @@ function report_paper(dir::String)
         "qty" => 1, "type" => "limit", "limit_price" => 4.35, "time_in_force" => "day", "tool" => "submit_option_order",
         "reason" => "covered call", "intent" => "open",
         "legs" => [Dict{String,Any}("symbol" => "AAPL261231C00360000", "side" => "sell", "ratio" => 1)])
+    usdg = Dict{String,Any}("tag" => "prac-20261130-06", "asset" => "crypto", "symbol" => "USDG/USD", "side" => "buy",
+        "qty" => 1500.25, "type" => "limit", "limit_price" => 0.9998, "time_in_force" => "gtc", "tool" => "submit_order",
+        "reason" => "USDG sleeve")
     orders = [stock("prac-20261130-01", "SGOV", "buy", 398, 100.52), stock("prac-20261130-02", "AAPL", "buy", 100, 342.10),
-        stock("prac-20261130-03", "APH", "buy", 120, 141.06), call, stock("prac-20261130-05", "XLU", "buy", 30, 84.20)]
+        stock("prac-20261130-03", "APH", "buy", 120, 141.06), call, stock("prac-20261130-05", "XLU", "buy", 30, 84.20),
+        usdg, stock("prac-20261130-07", "TLT", "buy", 40, 86.15), stock("prac-20261130-08", "XOM", "buy", 25, 109.40)]
     ticket = Dict{String,Any}("date" => run_days[1], "number" => 1, "notes" => String[], "orders" => orders)
     open(joinpath(dir, "ticket-2026-11-30.toml"), "w") do io
         TOML.print(io, ticket; sorted = true)
     end
 
-    # The fills: four matched orders (one partly filled), one ticket order never placed, and one order outside the ticket -
+    # The fills: three matched orders filled in full, two partly filled (one a fractional USDG buy), one expired and one
+    # canceled with no fill, one ticket order never placed, and one order outside the ticket -
+    d1 = run_days[1]
     append_log(joinpath(dir, "fills.csv"), DataFrame(
-        date = [run_days[1], run_days[1], run_days[1], run_days[1], run_days[1], run_days[2]],
-        tag = ["prac-20261130-01", "prac-20261130-02", "prac-20261130-03", "prac-20261130-04", "prac-20261130-05", ""],
-        symbol = ["SGOV", "AAPL", "APH", "AAPL261231C00360000", "XLU", "KO"],
-        side = ["buy", "buy", "buy", "sell", "buy", "buy"],
-        ordered = [398.0, 100.0, 120.0, 1.0, 30.0, 10.0],
-        filled = [398.0, 100.0, 80.0, 1.0, 0.0, 10.0],
-        average_price = [100.51, 342.02, 141.06, 4.41, 0.0, 70.12],
-        status = ["filled", "filled", "partially_filled", "filled", "not placed", "filled"],
-        matched = [true, true, true, true, false, false]))
+        date = [d1, d1, d1, d1, d1, d1, d1, d1, run_days[2]],
+        tag = ["prac-20261130-01", "prac-20261130-02", "prac-20261130-03", "prac-20261130-04", "prac-20261130-05",
+            "prac-20261130-06", "prac-20261130-07", "prac-20261130-08", ""],
+        symbol = ["SGOV", "AAPL", "APH", "AAPL261231C00360000", "XLU", "USDG/USD", "TLT", "XOM", "KO"],
+        side = ["buy", "buy", "buy", "sell", "buy", "buy", "buy", "buy", "buy"],
+        ordered = [398.0, 100.0, 120.0, 1.0, 30.0, 1500.25, 40.0, 25.0, 10.0],
+        filled = [398.0, 100.0, 80.0, 1.0, 0.0, 812.5, 0.0, 0.0, 10.0],
+        average_price = [100.51, 342.02, 141.06, 4.41, 0.0, 0.9997, 0.0, 0.0, 70.12],
+        status = ["filled", "filled", "partially_filled", "filled", "not placed", "partially_filled", "expired",
+            "canceled", "filled"],
+        matched = [true, true, true, true, false, true, true, true, false]))
 
     # The income the paper account does not pay: one SGOV distribution -
     append_log(joinpath(dir, "ledger.csv"), DataFrame(date = [Date(2026, 12, 3)], kind = ["distribution"],

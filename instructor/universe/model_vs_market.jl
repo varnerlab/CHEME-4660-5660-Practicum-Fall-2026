@@ -1,6 +1,6 @@
-# The model price versus the market mid of near-the-money 30-day options, for the 31 tickers of the course options
-# archive, April 13 to November 6, 2026. Instructor only. The script writes data/model-vs-market.csv, which the fund
-# report reads (src/Report.jl).
+# The model price versus the market mid of near-the-money 30-day options, for each ticker of the course options
+# archive in the window that window_start and window_stop set below. Instructor only. The script writes
+# data/model-vs-market.csv, which the fund report reads (src/Report.jl).
 #
 # Run from the practicum folder:
 #
@@ -22,15 +22,18 @@
 #      session: the trailing 63-day realized volatility, never below 0.10. r is the 3-month T-bill rate of the session.
 #   4. The gap of a contract is 100 (model − mid) / mid, in percent of the mid. A negative gap means the model price
 #      sits below the market.
-# The file holds one row for each ticker and kind: the median gap of the contracts and the number of contracts.
-using Statistics, DataFrames, CSV, Dates;
+# The file holds one row for each ticker and kind: the median gap over the contract quotes, the number of contract
+# quotes (one quote is the bid and the ask of one contract on one session), and the first and the last session with a
+# quote. The header lines take the ticker count and the sessions from the archive, and the rule from the variables
+# below.
+using Statistics, DataFrames, CSV, Dates, Printf;
 
 include(joinpath(@__DIR__, "..", "..", "Include.jl"));
 
 # The archive window, the target days to expiration, the largest distance from the target, and the largest distance
 # of a strike from the close -
-first_session = Date(2026, 4, 13);
-last_session = Date(2026, 11, 6);
+window_start = Date(2026, 4, 13);
+window_stop = Date(2026, 11, 6);
 target_days = 30;
 largest_day_gap = 3;
 largest_moneyness = 0.05;
@@ -40,11 +43,12 @@ prices = load_prices(joinpath(_ROOT, "data", "prices.jld2"));
 tbill = load_tbill(joinpath(_ROOT, "data", "tbill.csv"));
 
 # The tickers of the archive, in alphabetical order -
-sessions = MyOptionsEODUnderlyingDataSet(from = first_session, to = last_session);
+sessions = MyOptionsEODUnderlyingDataSet(from = window_start, to = window_stop);
 archive_tickers = sort(unique(sessions.ticker));
 println("The archive holds $(length(archive_tickers)) tickers.");
 
-rows = DataFrame(ticker = String[], kind = String[], median_gap_pct = Float64[], contracts = Int[]);
+rows = DataFrame(ticker = String[], kind = String[], median_gap_pct = Float64[], contracts = Int[],
+    first_session = Date[], last_session = Date[]);
 for i ∈ 1:length(archive_tickers)
     ticker = archive_tickers[i];
 
@@ -61,10 +65,12 @@ for i ∈ 1:length(archive_tickers)
 
     # The sessions and the contracts of the ticker -
     ticker_sessions = sessions[sessions.ticker .== ticker, :];
-    chain = MyOptionsEODDataSet(ticker = ticker, from = first_session, to = last_session);
+    chain = MyOptionsEODDataSet(ticker = ticker, from = window_start, to = window_stop);
 
     call_gaps = Float64[];
     put_gaps = Float64[];
+    call_dates = Date[];
+    put_dates = Date[];
     for k ∈ 1:nrow(ticker_sessions)
         date = ticker_sessions.date[k];
         S = Float64(ticker_sessions.close[k]);
@@ -116,25 +122,31 @@ for i ∈ 1:length(archive_tickers)
             gap = 100.0 * (model - mid) / mid;
             if kind == :call
                 push!(call_gaps, gap);
+                push!(call_dates, date);
             else
                 push!(put_gaps, gap);
+                push!(put_dates, date);
             end
         end
     end
 
     # One row for the calls and one for the puts -
-    push!(rows, (ticker, "call", round(median(call_gaps); digits = 2), length(call_gaps)));
-    push!(rows, (ticker, "put", round(median(put_gaps); digits = 2), length(put_gaps)));
+    push!(rows, (ticker, "call", round(median(call_gaps); digits = 2), length(call_gaps), minimum(call_dates),
+        maximum(call_dates)));
+    push!(rows, (ticker, "put", round(median(put_gaps); digits = 2), length(put_gaps), minimum(put_dates),
+        maximum(put_dates)));
     println(ticker, ": calls ", round(median(call_gaps); digits = 2), "% (", length(call_gaps), "), puts ",
         round(median(put_gaps); digits = 2), "% (", length(put_gaps), ")");
 end
 
 # Write the file with its header lines -
 io = open(joinpath(_ROOT, "data", "model-vs-market.csv"), "w");
-println(io, "# The model price versus the market mid of near-the-money 30-day options, on the 31 tickers of the course options archive, $(first_session) to $(last_session).");
-println(io, "# Each session takes the expiration nearest 30 calendar days out (27 to 33 days) and its calls and puts with a strike within 5% of the close and a bid above zero.");
-println(io, "# The model price is option_value (src/Pricing.jl) with the archive close, T = days/365, the trailing 63-day realized volatility of the stored closes (at least 0.10), and the 3-month T-bill rate.");
-println(io, "# median_gap_pct is the median of 100 (model - mid) / mid over the contracts (percent of the mid); a negative gap means the model price sits below the market. contracts counts the contracts.");
+archive_start = minimum(sessions.date);
+archive_stop = maximum(sessions.date);
+println(io, "# The model price versus the market mid of near-the-money $(target_days)-day options, on the $(length(archive_tickers)) tickers of the course options archive, $(archive_start) to $(archive_stop).");
+println(io, "# Each session takes the expiration nearest $(target_days) calendar days out ($(target_days - largest_day_gap) to $(target_days + largest_day_gap) days) and its calls and puts with a strike within $(round(Int, 100 * largest_moneyness))% of the close and a bid above zero.");
+println(io, "# The model price is option_value (src/Pricing.jl) with the archive close, T = days/365, the trailing $(_SETTINGS.vol_window)-day realized volatility of the stored closes (at least $(@sprintf("%.2f", _SETTINGS.vol_floor))), and the 3-month T-bill rate.");
+println(io, "# median_gap_pct is the median of 100 (model - mid) / mid over the contract quotes (percent of the mid); a negative gap means the model price sits below the market. contracts counts the contract quotes: one quote is the bid and the ask of one contract on one session. first_session and last_session are the first and the last session with a quote.");
 println(io, "# Built by instructor/universe/model_vs_market.jl.");
 CSV.write(io, rows; append = true, writeheader = true);
 close(io);
