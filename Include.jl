@@ -72,6 +72,9 @@ include(joinpath(_ROOT, "src", "Book.jl"));
 # The running estimates of a stock (the seed of the six sums, and the estimates recovered from them) and the market signals -
 include(joinpath(_ROOT, "src", "Estimates.jl"));
 
+# The synthetic-market generator of the stress test: the fitted general factor model and its sampler -
+include(joinpath(_ROOT, "src", "Generator.jl"));
+
 # The paper test: the market view and the books from Alpaca, the ticket, and the sender -
 include(joinpath(_ROOT, "src", "Paper.jl"));
 
