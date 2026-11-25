@@ -5,37 +5,41 @@
 # data/generator.jld2. The model explains the growth rate of each ticker with three parts: the market (the growth
 # rate of SPY), the 11 GICS sector factors, and the ticker's own part:
 #
-#   g_i(t) = α_i + β_i g_m(t) + Σ_s δ_is f_s(t) + ψ_i u_i(t)
+#   g_i(t) = α_i + β_i(t) g_m(t) + Σ_s δ_is f_s(t) + ψ_i u_i(t)
 #
 # The market and the sector factors are correlated: Real Estate and Utilities, for example, tend to rise and
 # fall together. The fit untangles the 12 factors into 12 uncorrelated series with the Cholesky factor L of
 # their covariance matrix (the Cholesky step), and it fits one jump hidden Markov model to each uncorrelated
 # series and one to the own part of each ticker. To draw a synthetic market, we draw each series on its own,
 # mix the uncorrelated draws back into correlated factors with L, and compose the growth rate of each ticker.
-# The fit loads every ticker on all 11 sector factors, ETFs included, and it leaves out SGOV, because the stress
-# test grows SGOV and USDG at the T-bill rate. SPY is the market itself, so it has α = 0, β = 1, no sector
+# The fit loads every ticker on all 11 sector factors, ETFs included. The stress test grows SGOV at the T-bill
+# rate and holds USDG at its peg outside a depeg. SPY is the market itself, so it has α = 0, β = 1, no sector
 # loadings, and no own part.
 #
-# The generator file holds the series that the models are fit to, not the models, because the series take about
-# a fifth of the space. load_generator fits each model again from its series with the stored settings. Fitting a
-# model draws no random numbers, so the models, and the synthetic markets drawn from them, are the same every time.
+# The stress test moves the stock intercepts α toward their average and gives the stock market sensitivities β
+# a drift around their fitted values. The drift has a 126-trading-day half-life and a scale from data/beta-drift.csv.
+# The own scale ψ is reduced to account for the variance of the drift. The ETFs keep their fitted parameters.
+#
+# The generator file holds the series for each model, which take about a fifth of the space of the fitted models.
+# load_generator fits the models from the stored series and settings. Fitting draws no random numbers.
 #
 # The file reads from top to bottom:
-#   1. fit_jump_model     fits one jump hidden Markov model to one series
-#   2. load_generator     reads the generator file and fits the models again
-#   3. draw_series        draws one path of a series from its jump hidden Markov model
-#   4. synthetic_growth   draws one synthetic market: the growth rate of every ticker on every day
+#   1. fit_jump_model    fits one jump hidden Markov model to one series
+#   2. load_beta_scales  reads the stock drift scales and assigns their median to a stock without a scale
+#   3. load_generator    reads the generator file, fits the models, and sets the stock intercepts and own scales
+#   4. draw_series       draws one path of a series from its jump hidden Markov model
+#   5. synthetic_growth  draws one synthetic market: the growth rate of every ticker on every day
 #
 # Names used in this file, with their units:
 #   tickers        Vector{String}   the tickers of the generator: every ticker of the prices file except SGOV
 #   sector         Vector{String}   the GICS sector of each ticker, or "ETF"
 #   sector_names   Vector{String}   the 11 GICS sectors, in the order of the rows of Δ and of the sector factors
-#   α              Vector{Float64}  baseline growth rate of each ticker (1/yr)
-#   β              Vector{Float64}  market sensitivity of each ticker (dimensionless)
+#   α              Vector{Float64}  growth-rate intercept of each ticker after the pull toward the mean (1/yr)
+#   β              Vector{Float64}  fitted market sensitivity of each ticker (dimensionless)
+#   β_halflife     Float64          half-life of the stock β drift (trading days)
+#   β_scale        Vector{Float64}  scale of the β drift for each ticker (dimensionless), zero for ETFs
 #   Δ              Matrix{Float64}  sector loadings, sectors × tickers: column i holds the 11 loadings of ticker i
-#   ψ              Vector{Float64}  scale of the own part of each ticker. The value is 1.0 for every ticker,
-#                                   because the fit makes the own part uncorrelated with every factor, so the
-#                                   independent draws of the own parts lose no variance
+#   ψ              Vector{Float64}  scale of the own part of each ticker after accounting for the β drift
 #   μ              Vector{Float64}  the average of each factor (1/yr): the market first, then the 11 sector factors
 #   chol_L         Matrix{Float64}  the lower Cholesky factor L of the covariance matrix of the factors, 12 × 12 (1/yr)
 #   Z              Matrix{Float64}  the 12 uncorrelated series of the fit window, days × 12: the market first, then
@@ -74,6 +78,9 @@
 #   push!(list, x)           adds x at the end of list
 #   isfinite(x)              is true when x is a number that is not NaN and not infinite
 #   Random.seed!(seed)       fixes the random numbers, so that every run with the same seed draws the same values
+#   Random.Xoshiro(seed)     creates a separate random number generator
+#   Int128(n)                stores an integer with room for the offset added to the drift seed
+#   Random.randn(rng, n, m)  draws an n × m matrix of standard normal values from rng
 #   zeros(n, m)              an n × m matrix of zeros; zeros(n) is a list of n zeros
 #   Z[:, j]                  column j of Z, every row; Y[:, 2:end] keeps the columns from 2 to the last
 #   transpose(A)             the transpose of A; A * B multiplies two matrices
@@ -84,10 +91,11 @@
 #   LinearAlgebra.istril(A)  is true when every entry of A above the diagonal is zero
 #   throw(ArgumentError(text))   stops the program with an error message
 
-# The course package JumpHMM holds the jump hidden Markov models, JLD2 reads the generator file, Random fixes the
-# seed of the draws, and LinearAlgebra checks the shape of the Cholesky factor -
-import JumpHMM, Random, LinearAlgebra;
+# JumpHMM fits and draws the models, CSV reads the drift table, Random supplies the random draws,
+# and LinearAlgebra checks the Cholesky factor -
+import CSV, JumpHMM, LinearAlgebra, Random;
 using JLD2;
+using Statistics: mean, median, var;
 
 """
     fit_jump_model(series::Vector{Float64}, number_of_states::Int, ν::Float64, ϵ::Float64, λ::Float64,
@@ -125,6 +133,63 @@ function fit_jump_model(series::Vector{Float64}, number_of_states::Int, ν::Floa
 end
 
 """
+    load_beta_scales(tickers::Vector{String}, sector::Vector{String}) -> Vector{Float64}
+
+Read the market-sensitivity drift scales for the stocks.
+
+### Arguments
+
+- `tickers`: The tickers in generator order.
+- `sector`: The sector label of each ticker, with "ETF" for exchange-traded funds.
+
+### Returns
+
+- One drift scale per ticker. A stock missing from the table gets the median scale, and an ETF gets zero.
+
+### Method
+
+Read `data/beta-drift.csv` from the checkout that supplies this source file. Use its scale for each matching stock.
+Use the median of the full table for each remaining stock.
+
+### Course references
+
+The stock market sensitivities in the synthetic markets.
+"""
+function load_beta_scales(tickers::Vector{String}, sector::Vector{String})::Vector{Float64}
+
+    # Read the fixed calibration table next to the source, even when the generator file is in another folder -
+    path = joinpath(@__DIR__, "..", "data", "beta-drift.csv");
+    rows = CSV.File(path; types = Dict(:ticker => String, :k_beta => Float64), strict = true);
+    if isempty(rows)
+        throw(ArgumentError("The stock drift scale table is empty."));
+    end
+
+    # Store the calibrated scales by ticker and take their median for stocks missing from the table -
+    scale_by_ticker = Dict{String,Float64}();
+    for row ∈ rows
+        ticker = row.ticker;
+        scale = row.k_beta;
+        if ismissing(ticker) || ismissing(scale) || !isfinite(scale) || scale < 0.0
+            throw(ArgumentError("Each row of the stock drift scale table needs a ticker and a nonnegative finite scale."));
+        end
+        if haskey(scale_by_ticker, ticker)
+            throw(ArgumentError("The stock drift scale table lists $(ticker) more than once."));
+        end
+        scale_by_ticker[ticker] = scale;
+    end
+    median_scale = median(collect(values(scale_by_ticker)));
+
+    # The table calibrates stocks, so ETFs keep their fitted market sensitivities -
+    β_scale = zeros(length(tickers));
+    for i ∈ 1:length(tickers)
+        if sector[i] != "ETF"
+            β_scale[i] = get(scale_by_ticker, tickers[i], median_scale);
+        end
+    end
+    return β_scale;
+end
+
+"""
     load_generator(path::String) -> NamedTuple
 
 Read the synthetic-market generator from the generator file, and fit its jump hidden Markov models again.
@@ -135,7 +200,7 @@ Read the synthetic-market generator from the generator file, and fit its jump hi
 
 ### Returns
 
-- A `NamedTuple` with the fields `tickers`, `sector`, `sector_names`, `α`, `β`, `Δ`, `ψ`, `μ`, `chol_L`, `market_model`, `factor_models`, `own_models`, `start_close`, `start_date`, `fit_start`, and `fit_stop`. The names are listed in the header of this file. `fit_start` and `fit_stop` are the first and the last day of the fit window.
+- A `NamedTuple` with the fields `tickers`, `sector`, `sector_names`, `α`, `β`, `β_halflife`, `β_scale`, `Δ`, `ψ`, `μ`, `chol_L`, `market_model`, `factor_models`, `own_models`, `start_close`, `start_date`, `fit_start`, and `fit_stop`. The names are listed in the header of this file. `fit_start` and `fit_stop` are the first and the last day of the fit window.
 
 ### Errors
 
@@ -144,6 +209,8 @@ Read the synthetic-market generator from the generator file, and fit its jump hi
 ### Method
 
 Open the file, read each entry by name, and check that the sizes agree: one α, β, ψ, sector, close, and column of `U` per ticker, one column of `Δ` per ticker and one row per sector, and one entry of `μ`, one row and column of `chol_L`, and one column of `Z` per factor (the market and the sectors). Then fit the models with `fit_jump_model` and the stored settings: the market model to column 1 of `Z`, one sector model to each of columns 2 to 12, and one own model to the finite values of each column of `U`. SPY has no own part, so it gets no own model.
+
+Pull each stock's intercept toward the average stock intercept, keeping 62% of the original difference. Give each stock's β a 126-trading-day half-life and its calibrated drift scale. Multiplying the stationary variance of the β drift by the market growth-rate variance gives the variance added by the drift. Subtract that amount from the variance assigned to the stock's own term before computing its scale. The ETFs keep their fitted intercepts and own scales.
 
 ### Course references
 
@@ -211,8 +278,27 @@ function load_generator(path::String)::NamedTuple
         push!(factor_models, fit_jump_model(Z[:, 1 + s], number_of_states, ν, ϵ, λ, Δt));
     end
 
-    # Fit one own model to the finite values of each column of U, in the order of the days. The column of SPY has
-    # no finite value, so SPY gets no own model -
+    # Pull each stock intercept toward the average of the fitted stock intercepts -
+    stock_columns = Int[];
+    for i ∈ 1:number_of_tickers
+        if sector[i] != "ETF"
+            push!(stock_columns, i);
+        end
+    end
+    if !isempty(stock_columns)
+        α_mean = mean(α[stock_columns]);
+        for i ∈ stock_columns
+            α[i] = α_mean + 0.62 * (α[i] - α_mean);
+        end
+    end
+
+    # The first diagonal entry of the Cholesky factor is the standard deviation of the market growth rate -
+    β_halflife = 126.0;
+    β_scale = load_beta_scales(tickers, sector);
+    market_variance = chol_L[1, 1]^2;
+
+    # Fit each own model to the finite values of its column of U, in date order. The SPY column has no
+    # finite values, so SPY has no own model -
     own_models = Dict{String,JumpHMM.MyJumpHiddenMarkovModel}();
     for i ∈ 1:number_of_tickers
         own_part = Float64[];
@@ -224,11 +310,23 @@ function load_generator(path::String)::NamedTuple
         if length(own_part) > 0
             own_models[tickers[i]] = fit_jump_model(own_part, number_of_states, ν, ϵ, λ, Δt);
         end
+
+        # The fitted own part already includes variation from β. Reserve the variance of the synthetic
+        # drift before setting the scale of the own draw -
+        if β_scale[i] > 0.0
+            own_variance = var(own_part);
+            if !isfinite(own_variance) || own_variance <= 0.0
+                throw(ArgumentError("Stock $(tickers[i]) needs positive own variance for β drift."));
+            end
+            drift_variance = JumpHMM.drift_variance(β_halflife, β_scale[i]) * market_variance;
+            ψ[i] = JumpHMM.own_scale(ψ[i]^2 * own_variance, own_variance, drift_variance; ticker = tickers[i]);
+        end
     end
 
-    return (tickers = tickers, sector = sector, sector_names = sector_names, α = α, β = β, Δ = Δ, ψ = ψ, μ = μ,
-        chol_L = chol_L, market_model = market_model, factor_models = factor_models, own_models = own_models,
-        start_close = start_close, start_date = start_date, fit_start = fit_start, fit_stop = fit_stop);
+    return (tickers = tickers, sector = sector, sector_names = sector_names, α = α, β = β, β_halflife = β_halflife,
+        β_scale = β_scale, Δ = Δ, ψ = ψ, μ = μ, chol_L = chol_L, market_model = market_model,
+        factor_models = factor_models, own_models = own_models, start_close = start_close, start_date = start_date,
+        fit_start = fit_start, fit_stop = fit_stop);
 end
 
 """
@@ -280,7 +378,7 @@ Draw one synthetic market from the generator: the growth rate of every ticker of
 
 ### Method
 
-Fix the seed, then follow the sampling algorithm of the general factor model. Step 1: draw a path of each uncorrelated series into the columns of `Z_synthetic`, the market model first and then the 11 sector models, and mix the draws back into correlated factors, `Y = 1μᵀ + Z_synthetic Lᵀ`. Column 1 of `Y` is the market `g_m`, and columns 2 to 12 are the sector factors `F`. Step 2: draw the own part `u` of each ticker from its model (SPY has none). Step 3: compose the growth rate of each ticker, `α + β g_m + F δ + ψ u`. The function reseeds the global random number generator.
+Fix the seed, then follow the sampling algorithm of the general factor model. Step 1: draw a path of each uncorrelated series into the columns of `Z_synthetic`, the market model first and then the 11 sector models, and mix the draws back into correlated factors, `Y = 1μᵀ + Z_synthetic Lᵀ`. Column 1 of `Y` is the market `g_m`, and columns 2 to 12 are the sector factors `F`. Step 2: draw the own part `u` of each ticker from its model (SPY has none). Draw the stock β drifts from a separate seeded random number generator. Start each drift in its stationary distribution and update it with an exponential moving average of standard normal shocks. Step 3: compose the growth rate of each ticker, `α + β(t) g_m + F δ + ψ u`. The function reseeds the global random number generator for the jump hidden Markov model draws.
 
 ### Course references
 
@@ -312,9 +410,13 @@ function synthetic_growth(generator::NamedTuple, days::Int, seed::Int)::Matrix{F
     g_m = Y[:, 1];
     F = Y[:, 2:end];
 
-    # Sampling steps 2 and 3, for each ticker i: draw the own part u of ticker i, then compose its growth rate
-    # from the market, the sector factors, and the own part. SPY is the market, so its own part stays zero -
+    # Draw the shocks of the stock β drift separately so that the factor and own draws keep their sequence -
     number_of_tickers = length(generator.tickers);
+    drift_rng = Random.Xoshiro(Int128(3 * 10^12) + seed);
+    shocks = Random.randn(drift_rng, days, number_of_tickers);
+
+    # Sampling steps 2 and 3: draw the own part and compose the growth rates from the market, the sector factors,
+    # and the own part. SPY is the market, so its own part stays zero -
     G = zeros(days, number_of_tickers);
     for i ∈ 1:number_of_tickers
         ticker = generator.tickers[i];
@@ -322,7 +424,15 @@ function synthetic_growth(generator::NamedTuple, days::Int, seed::Int)::Matrix{F
         if haskey(generator.own_models, ticker)
             u = draw_series(generator.own_models[ticker], days);
         end
-        G[:, i] = generator.α[i] .+ generator.β[i] .* g_m .+ F * generator.Δ[:, i] .+ generator.ψ[i] .* u;
+        # Each stock's market sensitivity is its fitted β plus its drift on that day -
+        β = generator.β[i];
+        if generator.β_scale[i] > 0.0
+            drift = JumpHMM.drift_path(shocks[:, i], generator.β_halflife, generator.β_scale[i]);
+            β = β .+ drift;
+        end
+
+        # Add the market, sector, and own terms to the intercept -
+        G[:, i] = generator.α[i] .+ β .* g_m .+ F * generator.Δ[:, i] .+ generator.ψ[i] .* u;
     end
     return G;
 end

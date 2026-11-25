@@ -1,12 +1,17 @@
-# Tests for the synthetic-market generator (Task 3): data/generator.jld2, load_generator, and synthetic_growth.
+# Tests for the synthetic-market generator, its stock β drift, and the public sampling interface.
 # The co-movement checks compare 10 synthetic markets of 504 days (seed 5660; market k uses 5660 + k, as the stress
 # test numbers its paths) with the real growth rates of the fit window, 2016-01-04 to 2024-12-31.
 using Statistics, LinearAlgebra;
 
+module StandaloneGeneratorTest
+    include(joinpath(@__DIR__, "..", "..", "src", "Generator.jl"));
+end
+
 # The statistics live with the instructor scripts, so that fit_generator.jl writes the same numbers -
 include(joinpath(_ROOT, "instructor", "universe", "GeneratorChecks.jl"));
 
-generator_data = load_generator(joinpath(_ROOT, "data", "generator.jld2"));
+generator_file = joinpath(_ROOT, "data", "generator.jld2");
+generator_data = StandaloneGeneratorTest.load_generator(generator_file);
 generator_prices = load_prices(joinpath(_ROOT, "data", "prices.jld2"));
 generator_n = length(generator_data.tickers);
 
@@ -17,7 +22,7 @@ generator_n = length(generator_data.tickers);
     @test "TLT" in generator_data.tickers && "XLC" in generator_data.tickers
     @test length(generator_data.sector) == generator_n
     @test length(generator_data.α) == generator_n && length(generator_data.β) == generator_n
-    @test length(generator_data.ψ) == generator_n && all(generator_data.ψ .== 1.0)
+    @test length(generator_data.ψ) == generator_n && all(0.0 .< generator_data.ψ .<= 1.0)
     @test size(generator_data.Δ) == (11, generator_n)
     @test length(generator_data.μ) == 12
     @test size(generator_data.chol_L) == (12, 12) && istril(generator_data.chol_L)
@@ -36,17 +41,55 @@ generator_n = length(generator_data.tickers);
     @test_throws ArgumentError load_generator(joinpath(_ROOT, "data", "no-such-generator.jld2"))
 end
 
+@testset "stock drift calibration" begin
+    base = JLD2.load(generator_file);
+    stock = findall(!=("ETF"), generator_data.sector);
+    etf = findall(==("ETF"), generator_data.sector);
+    α_mean = mean(base["α"][stock]);
+    @test generator_data.α[stock] == α_mean .+ 0.62 .* (base["α"][stock] .- α_mean)
+    @test generator_data.α[etf] == base["α"][etf]
+    @test generator_data.β == base["β"]
+    @test generator_data.β_halflife == 126.0
+    @test all(iszero, generator_data.β_scale[etf])
+    @test generator_data.ψ[etf] == base["ψ"][etf]
+
+    # A appears in the calibration table. ABNB does not and receives the stock median -
+    a = findfirst(==("A"), generator_data.tickers);
+    abnb = findfirst(==("ABNB"), generator_data.tickers);
+    @test generator_data.β_scale[a] == 4.165780690527775
+    @test generator_data.β_scale[abnb] == 4.988227798385586
+
+    # Across stocks, adding the drift variance back recovers the fitted own variance -
+    own_variance = [var(filter(isfinite, base["U"][:, i])) for i ∈ stock];
+    market_variance = base["chol_L"][1, 1]^2;
+    drift_variance = [JumpHMM.drift_variance(126.0, generator_data.β_scale[i]) * market_variance for i ∈ stock];
+    @test generator_data.ψ[stock].^2 .* own_variance .+ drift_variance ≈ base["ψ"][stock].^2 .* own_variance
+end
+
 @testset "sampling" begin
-    G = synthetic_growth(generator_data, 504, 5660);
+    days = 504;
+    seed = 5660;
+    G = StandaloneGeneratorTest.synthetic_growth(generator_data, days, seed);
     @test size(G) == (504, generator_n)
     @test all(isfinite, G)
     # the same seed draws the same market, and another seed draws another market -
     @test synthetic_growth(generator_data, 504, 5660) == G
     @test synthetic_growth(generator_data, 504, 5661) != G
     # load_generator fits the models again from the stored series; a second load draws the same market -
-    @test synthetic_growth(load_generator(joinpath(_ROOT, "data", "generator.jld2")), 504, 5660) == G
-    @test size(synthetic_growth(generator_data, 1, 5660)) == (1, generator_n)
-    @test_throws ArgumentError synthetic_growth(generator_data, 0, 5660)
+    @test synthetic_growth(load_generator(generator_file), days, seed) == G
+    @test size(synthetic_growth(generator_data, 1, seed)) == (1, generator_n)
+    @test_throws ArgumentError synthetic_growth(generator_data, 0, seed)
+
+    # Turning off only the drift keeps the other draws in the same order and leaves every ETF path identical -
+    no_drift = merge(generator_data, (β_scale = zeros(generator_n),));
+    G_no_drift = synthetic_growth(no_drift, days, seed);
+    etf = findall(==("ETF"), generator_data.sector);
+    @test G_no_drift[:, etf] == G[:, etf]
+    a = findfirst(==("A"), generator_data.tickers);
+    spy = findfirst(==("SPY"), generator_data.tickers);
+    shocks = Random.randn(Random.Xoshiro(3 * 10^12 + seed), days, generator_n);
+    drift = JumpHMM.drift_path(shocks[:, a], generator_data.β_halflife, generator_data.β_scale[a]);
+    @test G[:, a] ≈ G_no_drift[:, a] .+ drift .* G[:, spy]
 end
 
 @testset "co-movement" begin

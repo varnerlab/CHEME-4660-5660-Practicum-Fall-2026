@@ -24,7 +24,9 @@
 # that the models are fit to (Z and the own parts U) and the settings, not the models: load_generator fits the models
 # again with fit_jump_model, which draws no random numbers. The script checks that the models load_generator fits
 # equal the models fit here, field by field. Then it draws 10 synthetic markets of 504 days and writes the check
-# table to instructor/universe/GENERATOR-CHECK.md.
+# table to instructor/universe/GENERATOR-CHECK.md. The check paths use the stock intercept pull and beta drift
+# applied by load_generator. The supplied k_beta values in data/beta-drift.csv come from the course calibration
+# table L14a-Synthetic-Drift-Settings.csv (source SHA-1 69364703c6ca3fbe26a94939b0717ccd55d948ea).
 using Statistics, LinearAlgebra, Dates, JLD2, Printf;
 import JumpHMM;
 
@@ -314,8 +316,8 @@ println(io, "# Generator check");
 println(io);
 println(io, "`instructor/universe/fit_generator.jl` writes this file. Each row compares the real growth rates of " *
     "$(_SETTINGS.fit_start) to $(_SETTINGS.fit_stop) with $(check_markets) synthetic markets of $(check_days) " *
-    "trading days from `data/generator.jld2`. Synthetic market k uses the seed `$(seed) + k`, as the stress test " *
-    "numbers its paths.");
+    "trading days from `data/generator.jld2`, with the stock drift scales in `data/beta-drift.csv`. " *
+    "Synthetic market k uses the seed `$(seed) + k`, as the stress test numbers its paths.");
 println(io);
 println(io, "| Statistic | Real, 2016–2024 | Synthetic, lowest | Synthetic, highest | Synthetic, mean |");
 println(io, "|:--|--:|--:|--:|--:|");
