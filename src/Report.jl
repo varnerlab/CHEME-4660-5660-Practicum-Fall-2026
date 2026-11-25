@@ -1286,6 +1286,15 @@ function stress_html(entry::NamedTuple, settings::NamedTuple)::String
     medians = table_html(["Median terminal wealth across the paths", "USD"], [false, true], rows);
     push!(parts, """<div class="row">$(figure)<div class="stack">$(medians)</div></div>""");
     push!(parts, gates_part);
+    notes = get(stress, :notes, String[]);
+    if !isempty(notes)
+        push!(parts, """<p class="note">The stress test recorded $(count_text(length(notes), "note", "notes")).</p>""");
+        push!(parts, """<ul class="notes">""");
+        for k ∈ 1:min(8, length(notes))
+            push!(parts, "<li>" * xml_escape(notes[k]) * "</li>");
+        end
+        push!(parts, "</ul>");
+    end
     push!(parts, "</div>");
     return join(parts, "\n");
 end
@@ -1966,47 +1975,9 @@ Backtest (`backtest_html` for each fund), Stress test (`stress_html` for each fu
 Option trades (`options_html`), Paper test (`paper_html`), and Run settings (`settings_html`). A step without results
 writes a line that says how to run it. The page holds its charts as SVG and loads nothing from outside the file.
 
-`julia run.jl report` reads the results that `julia run.jl backtest` and `julia run.jl stress` saved in
-`results/backtest.jld2` and `results/stress.jld2`, one entry per fund name, and puts `nothing` in place of a step that
-has not run. It runs no backtest and no stress test of its own:
-
-```julia
-funds = load_funds(joinpath(_ROOT, "config", "funds.toml"), _TRACK);
-
-# The results that earlier runs saved, or an empty Dict before the first run -
-saved_backtests = Dict{String,Any}();
-if isfile(joinpath(_ROOT, "results", "backtest.jld2"))
-    saved_backtests = load(joinpath(_ROOT, "results", "backtest.jld2"));
-end
-saved_stress = Dict{String,Any}();
-if isfile(joinpath(_ROOT, "results", "stress.jld2"))
-    saved_stress = load(joinpath(_ROOT, "results", "stress.jld2"));
-end
-
-# One entry per fund, with nothing in place of a step that has not run -
-entries = [];
-for k ∈ 1:length(funds.funds)
-    fund = funds.funds[k];
-    backtest_result = nothing;
-    benchmarks = nothing;
-    if haskey(saved_backtests, fund.name)
-        backtest_result = saved_backtests[fund.name].backtest;
-        benchmarks = saved_backtests[fund.name].benchmarks;
-    end
-    stress_result = nothing;
-    gate_table = nothing;
-    if haskey(saved_stress, fund.name)
-        stress_result = saved_stress[fund.name];
-        gate_table = gates(stress_result, _SETTINGS);
-    end
-    push!(entries, (fund = fund, backtest = backtest_result, benchmarks = benchmarks, stress = stress_result,
-        gates = gate_table));
-end
-results = (track = _TRACK, deploy = funds.deploy, settings = _SETTINGS, funds = entries,
-    model_vs_market = load_model_vs_market(joinpath(_ROOT, "data", "model-vs-market.csv")),
-    paper = read_paper_log(joinpath(_ROOT, "logs", "paper")));
-write_report(joinpath(_ROOT, "results", "FundReport.html"), results);
-```
+`julia run.jl report` calls `run_report` in `run.jl`. The command reads JLD2 entries keyed by fund name from
+`results/backtest.jld2` and `results/stress.jld2`, and reads the paper logs. A step with no saved result has the
+value `nothing`. The command writes `results/FundReport.html`.
 
 ### Course references
 

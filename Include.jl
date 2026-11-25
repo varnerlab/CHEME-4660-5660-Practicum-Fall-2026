@@ -32,13 +32,6 @@ const _ROOT = @__DIR__;
 # A solution run (local instructor validation only) loads the instructor's code from instructor/reference -
 const _USE_SOLUTION = "--solution" in ARGS;
 
-# The only optional command-line argument is --solution -
-for argument ∈ ARGS
-    if argument != "--solution"
-        throw(ArgumentError("The only optional argument is --solution."));
-    end
-end
-
 # The track named in TRACK.txt: standard, advanced, or expert, in any letter case -
 const _TRACK = lowercase(String(Base.strip(read(joinpath(_ROOT, "TRACK.txt"), String))));
 if !(_TRACK in ("standard", "advanced", "expert"))
