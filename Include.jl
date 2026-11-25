@@ -57,3 +57,6 @@ const _SETTINGS = load_config(joinpath(_ROOT, "config", "defaults.toml"));
 # LATER TASKS ADD THEIR INCLUDES BELOW THIS LINE (data, types, book, pricing, menu, engine, backtest, stress,
 # paper, report, then the track source and the checks).
 # ---------------------------------------------------------------------------------------------------------
+
+# Option pricing, strikes, and expirations -
+include(joinpath(_ROOT, "src", "Pricing.jl"));
