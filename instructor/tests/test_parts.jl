@@ -56,6 +56,13 @@ for ref ∈ (reference_standard, reference_advanced)
     @test ref.vertical_spread_order(100.0, 0.05, "bull_put", 1.0) == (kind = :put, buy_strike = 95.0, sell_strike = 100.0)
     @test ref.vertical_spread_order(100.0, 0.05, "bear_put", 1.0) == (kind = :put, buy_strike = 100.0, sell_strike = 95.0)
     @test ref.vertical_spread_order(100.0, 0.05, "bear_call", 1.0) == (kind = :call, buy_strike = 105.0, sell_strike = 100.0)
+    # Off the grid: the second strike sits on the strike grid -
+    @test ref.vertical_spread_order(101.3, 0.05, "bull_call", 1.0) == (kind = :call, buy_strike = 101.0, sell_strike = 106.0)
+    @test ref.vertical_spread_order(101.3, 0.05, "bull_put", 1.0) == (kind = :put, buy_strike = 96.0, sell_strike = 101.0)
+    @test ref.vertical_spread_order(100.0, 0.001, "bull_call", 1.0) == (kind = :call, buy_strike = 100.0, sell_strike = 101.0)
+    @test ref.vertical_spread_order(100.0, 0.001, "bear_put", 1.0) == (kind = :put, buy_strike = 100.0, sell_strike = 99.0)
+    @test ref.vertical_spread_order(101.3, 0.05, "bull_call", 2.5) == (kind = :call, buy_strike = 102.5, sell_strike = 107.5)
+    @test ref.vertical_spread_order(101.3, 0.05, "bear_call", 2.5) == (kind = :call, buy_strike = 107.5, sell_strike = 102.5)
     @test_throws ArgumentError ref.vertical_spread_order(100.0, 0.05, "butterfly", 1.0)
 end
 

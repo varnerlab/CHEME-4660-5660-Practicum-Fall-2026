@@ -367,12 +367,12 @@ end
     vertical_spread_order(price::Float64, width::Float64, spread::String, step::Float64) -> NamedTuple
 
 Find the two strikes of a vertical spread. One leg sits at the money, which is the listed strike nearest the
-price. The other leg sits `width` of the price away. The spread buys one option and sells the other.
+price. The other leg sits on the strike grid, about `width` of the price away. The spread buys one option and sells the other.
 
 ### Arguments
 
 - `price`: The price of the stock (USD per share).
-- `width`: The distance between the two strikes, as a fraction of the price.
+- `width`: The target distance between the two strikes, as a fraction of the price.
 - `spread`: `"bull_call"`, `"bear_put"`, `"bull_put"`, or `"bear_call"`.
 - `step`: The gap between two listed strikes (USD per share).
 
@@ -390,7 +390,8 @@ price. The other leg sits `width` of the price away. The spread buys one option 
 A bull call spread buys the at-the-money call and sells a call above it. A bear put spread buys the
 at-the-money put and sells a put below it. A bull put spread sells the at-the-money put and buys a put below
 it. A bear call spread sells the at-the-money call and buys a call above it. The at-the-money strike is
-`round(price / step) * step`, and the distance between the strikes is `width * price`.
+`round(price / step) * step`, and the distance between the strikes is `max(1, round(width * price / step)) * step`: the width in dollars,
+rounded to a whole number of steps, and at least one step.
 
 ### Course references
 
@@ -398,40 +399,43 @@ it. A bear call spread sells the at-the-money call and buys a call above it. The
 """
 function vertical_spread_order(price::Float64, width::Float64, spread::String, step::Float64)::NamedTuple
 
-    # Find the at-the-money strike and the distance between the strikes -
+    # Find the at-the-money strike and the distance between the strikes, both on the strike grid -
     # TODO 1: Round the price to the nearest listed strike.
     # Replace the error line below with this line:
     #     at_the_money = round(price / step) * step;
     at_the_money = error("Complete vertical_spread_order: round the price to the nearest listed strike.");
-    distance = width * price;
+    # TODO 2: Round the width in dollars to a whole number of steps, and use at least one step.
+    # Replace the error line below with this line:
+    #     distance = max(1, round(width * price / step)) * step;
+    distance = error("Complete vertical_spread_order: round the width in dollars to a whole number of steps, and use at least one step.");
 
     # Choose the kind and the strikes of the spread -
     kind = :call;
     buy_strike = at_the_money;
     sell_strike = at_the_money;
     if spread == "bull_call"
-        # TODO 2: Buy the at-the-money call and sell the call above it.
+        # TODO 3: Buy the at-the-money call and sell the call above it.
         # Replace the error line below with these three lines:
         #     kind = :call;
         #     buy_strike = at_the_money;
         #     sell_strike = at_the_money + distance;
         error("Complete vertical_spread_order: buy the at-the-money call and sell the call above it.");
     elseif spread == "bear_put"
-        # TODO 3: Buy the at-the-money put and sell the put below it.
+        # TODO 4: Buy the at-the-money put and sell the put below it.
         # Replace the error line below with these three lines:
         #     kind = :put;
         #     buy_strike = at_the_money;
         #     sell_strike = at_the_money - distance;
         error("Complete vertical_spread_order: buy the at-the-money put and sell the put below it.");
     elseif spread == "bull_put"
-        # TODO 4: Sell the at-the-money put and buy the put below it.
+        # TODO 5: Sell the at-the-money put and buy the put below it.
         # Replace the error line below with these three lines:
         #     kind = :put;
         #     buy_strike = at_the_money - distance;
         #     sell_strike = at_the_money;
         error("Complete vertical_spread_order: sell the at-the-money put and buy the put below it.");
     elseif spread == "bear_call"
-        # TODO 5: Sell the at-the-money call and buy the call above it.
+        # TODO 6: Sell the at-the-money call and buy the call above it.
         # Replace the error line below with these three lines:
         #     kind = :call;
         #     buy_strike = at_the_money + distance;
