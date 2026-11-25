@@ -17,8 +17,9 @@ Base.include(menu_sandbox, joinpath(_ROOT, "instructor", "tests", "helpers.jl"))
 Base.include(menu_sandbox, joinpath(_ROOT, "instructor", "tests", "menu_cases.jl"));
 
 @testset "Main keeps its track file" begin
-    # The student functions of Main still come from the track file that Include.jl loaded -
-    if _TRACK_FILE != ""
+    # The student functions of Main still come from the track file that Include.jl loaded. The Expert track file holds
+    # only decide, which test_expert.jl checks -
+    if _TRACK != "expert"
         @test abspath(String(functionloc(utility_weights, (Vector{Float64},))[1])) == abspath(_TRACK_PATH)
     end
     @test isdefined(Main, :bab_weights) == (_TRACK == "advanced")

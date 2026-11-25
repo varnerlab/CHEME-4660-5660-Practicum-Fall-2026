@@ -42,7 +42,8 @@
 #   design               "menu" (Standard and Advanced) or "expert" (Expert)
 #   equity               "minimum_variance", "utility_basket", "betting_against_beta", or "none"
 #   equity_weight        share of the equity in the equity sleeve, before leverage (fraction)
-#   tickers              the stocks of the equity sleeve. An empty list in the file means every stock of the universe
+#   tickers              the stocks the equity sleeve can choose from
+#   listed_tickers       the tickers named in the file, before a basket expands an empty list
 #   basket_per_sector    stocks the utility basket picks in each sector (count)
 #   estimates            "fixed" (fitted on 2016 to 2024) or "updated" (updated every trading day)
 #   options              "covered_calls", "cash_secured_puts", "protective_puts", "vertical_spreads", "wheel", or "none"
@@ -66,6 +67,7 @@
 #   default === nothing    is true when default is the value nothing, which here marks a setting without a default
 #   x in list         is true when x is an entry of list; !(x in list) is true when it is not
 #   push!(list, x)    adds x at the end of list; String[] is an empty list of texts
+#   isequal(a, b)    compares two values, treating two NaN values as equal
 #   sort(collect(keys(table)))   the names of the entries of a Dict, in alphabetical order
 #   sprint(showerror, err)       the message of the error err, as text
 #   universe.ticker[i]           the entry in row i of the column ticker of the universe table
@@ -427,21 +429,20 @@ Read and check the settings of one fund.
 
 - A NamedTuple with the fields `name, design, equity, equity_weight, tickers, basket_per_sector, estimates, options,
   option_tickers, put_kind, moneyness, width, spread, days_to_expiration, fixed_income, fixed_income_weight, leverage,
-  expert_settings`. The header of this file describes each field. An empty `tickers` list in the file becomes every
-  stock of the universe for the utility basket, and every stock Alpaca marks shortable and easy to borrow for betting
-  against beta, without the wheel's tickers.
+  expert_settings`. The `listed_tickers` field holds the tickers named in the file. An empty list in the file becomes
+  every stock of the universe for the utility basket, and every stock Alpaca marks shortable and easy to borrow for
+  betting against beta, without the wheel's tickers. The `tickers` field holds the resulting list.
 
 ### Errors
 
 - An `ArgumentError` with a one-sentence message that names the fund and the setting when a setting is missing, has
-  the wrong type, or breaks a rule of the menu. The rules: the choices of each sleeve must be on the menu, and
-  `betting_against_beta`, `wheel`, and `updated` need the Advanced track; the two weights must add up to at most 1;
-  the leverage is from 1.0 to 2.0; every ticker is in the universe and is listed once; minimum variance and betting
-  against beta need at least two tickers; betting against beta sells short, so its tickers must be shortable and easy
-  to borrow; protective
-  puts need an equity sleeve, and their option tickers must be among its tickers; covered calls, cash-secured puts,
-  vertical spreads, and the wheel need at least one option ticker; the wheel's tickers stay out of the equity sleeve;
-  the fixed income asset is not one of the fund's tickers.
+  the wrong type, or breaks a rule of the menu. The rules: the choices of each sleeve must be on the menu;
+  `betting_against_beta`, `wheel`, and `updated` need the Advanced track; an Expert fund uses the fixed estimates; the
+  two weights must add up to at most 1; the leverage is from 1.0 to 2.0; every ticker is in the universe and is listed
+  once; minimum variance and betting against beta need at least two tickers; betting against beta sells short, so its
+  tickers must be shortable and easy to borrow; protective puts need an equity sleeve, and their option tickers must
+  be among its tickers; covered calls, cash-secured puts, vertical spreads, and the wheel need at least one option
+  ticker; the wheel's tickers stay out of the equity sleeve; the fixed income asset is not one of the fund's tickers.
 
 ### Method
 
@@ -536,6 +537,12 @@ function fund_settings(name::String, table::Dict, track::String, universe::DataF
             "The fund $(name) uses the wheel, which needs the Advanced track. Set TRACK.txt to advanced, or choose another option sleeve.");
         check_setting(estimates != "updated",
             "The fund $(name) uses updated estimates, which need the Advanced track. Set TRACK.txt to advanced, or use fixed estimates.");
+    end
+
+    # The Expert track does not update the estimates, so an Expert fund uses the fixed estimates -
+    if design == "expert"
+        check_setting(estimates != "updated",
+            "The fund $(name) uses updated estimates, which need the Advanced track. An Expert fund uses the fixed estimates, so set estimates = \"fixed\" or delete the estimates line.");
     end
 
     # The weights, the leverage, and the option settings -
@@ -635,6 +642,7 @@ function fund_settings(name::String, table::Dict, track::String, universe::DataF
 
     # Return the settings by name -
     return (name = name, design = design, equity = equity, equity_weight = equity_weight, tickers = tickers,
+        listed_tickers = listed_tickers,
         basket_per_sector = basket_per_sector, estimates = estimates, options = options, option_tickers = option_tickers,
         put_kind = put_kind, moneyness = moneyness, width = width, spread = spread, days_to_expiration = days_to_expiration,
         fixed_income = fixed_income, fixed_income_weight = fixed_income_weight, leverage = leverage,
@@ -659,12 +667,14 @@ Read and check the fund settings file, `config/funds.toml`: your two funds and t
 ### Errors
 
 - An `ArgumentError` with a one-sentence message when the file is not valid TOML, when `deploy` is missing or does not
-  name one of the funds, when the file does not define two funds, or when a fund breaks a rule (see `fund_settings`).
+  name one of the funds, when the file does not define two funds, when the two Expert funds of the Expert track have the
+  same `expert_settings`, or when a fund breaks a rule (see `fund_settings`).
 
 ### Method
 
 Parse the TOML file. Every table, such as `[fund_a]`, is a fund. Read each fund with `fund_settings`, checking its
-tickers against `data/universe.csv`, and check that `deploy` names one of the two funds.
+tickers against `data/universe.csv`, and check that `deploy` names one of the two funds. On the Expert track, the two
+funds run the same `decide` function, so check that their `expert_settings` tables differ.
 
 ### Course references
 
@@ -709,6 +719,12 @@ function load_funds(path::String, track::String)::NamedTuple
     check_setting(length(funds) == 2, "The fund settings file must define two funds, and it defines $(length(funds)).");
     check_setting(deploy == funds[1].name || deploy == funds[2].name,
         "deploy = \"$(deploy)\" must name one of the two funds, $(funds[1].name) or $(funds[2].name).");
+
+    # The two Expert funds run one decide function, so their expert_settings must differ in at least one setting -
+    if track == "expert"
+        check_setting(!isequal(funds[1].expert_settings, funds[2].expert_settings),
+            "The Expert funds $(funds[1].name) and $(funds[2].name) have the same expert_settings, and the two funds must differ in at least one setting. Change a value under [$(funds[2].name).expert_settings].");
+    end
 
     # Return the fund to deploy and the two funds -
     return (deploy = deploy, funds = funds);

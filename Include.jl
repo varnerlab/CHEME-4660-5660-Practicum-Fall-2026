@@ -104,6 +104,8 @@ if _TRACK == "standard"
     _TRACK_FILE = "Standard.jl";
 elseif _TRACK == "advanced"
     _TRACK_FILE = "Advanced.jl";
+elseif _TRACK == "expert"
+    _TRACK_FILE = "Expert.jl";
 end
 if _TRACK_FILE != ""
     _TRACK_PATH = joinpath(_ROOT, "src", _TRACK_FILE);
@@ -115,4 +117,3 @@ if _TRACK_FILE != ""
     end
     include(_TRACK_PATH);
 end
-# The expert track loads no track file yet; src/Expert.jl comes later.

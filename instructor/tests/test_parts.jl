@@ -130,10 +130,13 @@ for stage ∈ ("sell put", "hold put", "sell call", "hold call")
     @test occursin("Complete wheel_next", complete_message(starter_advanced.wheel_next, stage, false, false, false))
 end
 
-# Include.jl loads the starter, or the reference with --solution. A fresh Julia process reads the switch from ARGS -
-probe = "include(\"Include.jl\"); println(sum(utility_weights([0.5, 0.3])))";
-starter_command = Cmd(`$(Base.julia_cmd()) --project=. --startup-file=no -e $probe`; dir = _ROOT, ignorestatus = true);
-starter_run = run(pipeline(starter_command; stdout = devnull, stderr = devnull));
-@test starter_run.exitcode != 0
-solution_command = Cmd(`$(Base.julia_cmd()) --project=. --startup-file=no -e $probe -- --solution`; dir = _ROOT);
-@test Base.strip(read(solution_command, String)) == "1.0"
+# Include.jl loads the starter, or the reference with --solution. A fresh Julia process reads the switch from ARGS.
+# The Expert track file holds only decide, so test_expert.jl runs the same check for the Expert track -
+if _TRACK != "expert"
+    probe = "include(\"Include.jl\"); println(sum(utility_weights([0.5, 0.3])))";
+    starter_command = Cmd(`$(Base.julia_cmd()) --project=. --startup-file=no -e $probe`; dir = _ROOT, ignorestatus = true);
+    starter_run = run(pipeline(starter_command; stdout = devnull, stderr = devnull));
+    @test starter_run.exitcode != 0
+    solution_command = Cmd(`$(Base.julia_cmd()) --project=. --startup-file=no -e $probe -- --solution`; dir = _ROOT);
+    @test Base.strip(read(solution_command, String)) == "1.0"
+end

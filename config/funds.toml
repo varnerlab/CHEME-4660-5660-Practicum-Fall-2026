@@ -144,16 +144,22 @@ leverage = 1.0
 # days_to_expiration = 7
 
 # ------------------------------------------------------------------------------------------------------------------
-# An example fund for the Expert track. Set TRACK.txt to expert, replace both funds above with Expert funds, and
-# write your decide function in src/Expert.jl.
+# Example funds for the Expert track: the example decide function of src/Expert.jl, with 60% and with 80% of the
+# equity in SPY. To use them, set TRACK.txt to expert, delete fund A and fund B above, and delete the # of each
+# example line below. The two Expert funds must differ in at least one of their expert_settings.
 # ------------------------------------------------------------------------------------------------------------------
 
-# The name of the Expert fund.
-# [fund_expert]
-
-# The engine runs your decide function in place of the menu.
+# Fund A of the Expert track. The engine runs your decide function in place of the menu.
+# [fund_a]
 # design = "expert"
 
-# The settings the engine passes to your decide function, one per line, such as a lookback of 63 trading days.
-# [fund_expert.expert_settings]
-# lookback = 63
+# The settings the engine passes to your decide function, one per line. The example design holds spy_weight of the
+# equity in SPY and the rest in TLT, and trades back to those weights on the first trading day of each month.
+# [fund_a.expert_settings]
+# spy_weight = 0.60
+
+# Fund B of the Expert track: the same design, with 80% of the equity in SPY.
+# [fund_b]
+# design = "expert"
+# [fund_b.expert_settings]
+# spy_weight = 0.80
