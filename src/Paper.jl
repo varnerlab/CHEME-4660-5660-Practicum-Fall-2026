@@ -29,55 +29,58 @@
 #  11. view_tickers        the fund's tickers, plus SPY, TLT, SGOV, and USDG
 #  12. latest_trade_date   the New York date of SPY's latest trade, which is today in the paper view
 #  13. weekly_expirations  the last listed expiration of each week
-#  14. splice_view         builds today's market view from the stored prices and the tables Alpaca returned
-#  15. stock_request       reads one table of stock data from Alpaca: the latest trades or the daily bars
-#  16. stock_data          reads the trades or the bars of many tickers, and leaves out a ticker Alpaca refuses
-#  17. tickers_with_bars   the tickers whose bars can be joined to the stored prices
-#  18. required_tickers    the tickers the paper view cannot leave out: SPY, the fund's, and the held ones
-#  19. needed_text         the start of the message when the view has no data for a ticker it needs
-#  20. paper_view          reads the live prices from Alpaca and builds today's market view
-#  21. alpaca_book         builds the books from Alpaca's account and positions tables and the ledger
-#  22. paper_book          reads the account and the positions from Alpaca and builds the books
-#  23. quote_table         the bid and the ask of each stock and option contract of a ticket
-#  24. ticket_quotes       reads the quotes of the orders from Alpaca
-#  25. quote_mid           the middle of the bid and the ask of one symbol
-#  26. round_tick          rounds a price to the nearest multiple of a price step
-#  27. option_tick         the price step of one option contract: USD 0.01, 0.05, or 0.10
-#  28. limit_price         the limit price of one order: the mid of its quote, or the net mid of its legs
-#  29. whole_share_orders  rounds the stock and USDG orders to whole shares and whole tokens
-#  30. leg_intent          whether an option leg opens a position or closes one
-#  31. split_mixed_orders  splits a structure that closes some positions and opens others into two orders
-#  32. next_ticket         the number and the file paths of the next ticket of a day
-#  33. ticket_entry        one order of the ticket, with its tag, its limit price, and its MCP tool
-#  34. entry_summary       one line that says what an order of the ticket trades
-#  35. order_arguments     the arguments of one order for its MCP tool, as JSON text
-#  36. ticket_markdown     the text of the Markdown file of a ticket
-#  37. write_ticket        writes the ticket: the TOML file and the Markdown file
-#  38. send_order          sends one order of the ticket through Alpaca.jl
-#  39. send_ticket         sends the orders of a ticket, with a y/n prompt for each
-#  40. read_log            reads one log of the paper test, such as fills.csv
-#  41. append_log          adds rows at the end of one log
-#  42. ticket_orders       the orders of every ticket in a folder, in Alpaca's units
-#  43. alpaca_orders       one row for each order in Alpaca's orders table, with the legs joined
-#  44. fill_status         the status of one order in the fills log, such as "partially_filled"
-#  45. leg_pairs           the legs of an order as symbol and side pairs, in alphabetical order
-#  46. reconcile!          matches Alpaca's orders to the tickets by tag, and cancels the open practicum orders
-#  47. last_run_date       the date of the last run, from books.csv
-#  48. distribution_rows   the ledger rows of the cash dividends on the positions the fund holds
-#  49. interest_dates      the days on which Alpaca charged interest
-#  50. dividend_payments   the dividends Alpaca paid or charged itself, from its DIV activities
-#  51. paid_distributions  the distributions of the ledger that a DIV activity paid
-#  52. distribution_guard  drops or reverses a distribution that Alpaca paid itself
-#  53. interest_reversal_rows reverses the margin interest of the days an INT activity covers
-#  54. daily_rows          the ledger rows of the USDG reward and of margin interest, one for each day
-#  55. update_ledger!      books the income and the interest since the last run into ledger.csv
-#  56. usd_text            writes an amount in USD with commas, such as 98,900.00
-#  57. fresh_account_check checks that the paper account is fresh before the first run
-#  58. weekly_options_check checks that each ticker of a wheel fund lists weekly options
-#  59. state_types         the Julia types the state file can hold, by name
-#  60. load_state          reads the fund's state from the last run, each entry in its own type
-#  61. save_state          writes the fund's state for the next run
-#  62. paper_run           runs one day of the paper test
+#  14. history_dates       the trading days of the history of today's paper view
+#  15. splice_view         builds today's market view from the stored prices and the tables Alpaca returned
+#  16. stock_request       reads one table of stock data from Alpaca: the latest trades or the daily bars
+#  17. stock_data          reads the trades or the bars of many tickers, and leaves out a ticker Alpaca refuses
+#  18. tickers_with_bars   the tickers whose bars can be joined to the stored prices
+#  19. required_tickers    the tickers the paper view cannot leave out: SPY, the fund's, and the held ones
+#  20. paper_estimates!    the updated estimates of today's view, which continue the six sums of the last run
+#  21. needed_text         the start of the message when the view has no data for a ticker it needs
+#  22. paper_view          reads the live prices from Alpaca and builds today's market view
+#  23. alpaca_book         builds the books from Alpaca's account and positions tables and the ledger
+#  24. paper_book          reads the account and the positions from Alpaca and builds the books
+#  25. quote_table         the bid and the ask of each stock and option contract of a ticket
+#  26. ticket_quotes       reads the quotes of the orders from Alpaca
+#  27. quote_mid           the middle of the bid and the ask of one symbol
+#  28. round_tick          rounds a price to the nearest multiple of a price step
+#  29. option_tick         the price step of one option contract: USD 0.01, 0.05, or 0.10
+#  30. limit_price         the limit price of one order: the mid of its quote, or the net mid of its legs
+#  31. whole_share_orders  rounds the stock and USDG orders to whole shares and whole tokens
+#  32. leg_intent          whether an option leg opens a position or closes one
+#  33. split_mixed_orders  splits a structure that closes some positions and opens others into two orders
+#  34. next_ticket         the number and the file paths of the next ticket of a day
+#  35. ticket_entry        one order of the ticket, with its tag, its limit price, and its MCP tool
+#  36. entry_summary       one line that says what an order of the ticket trades
+#  37. order_arguments     the arguments of one order for its MCP tool, as JSON text
+#  38. ticket_markdown     the text of the Markdown file of a ticket
+#  39. write_ticket        writes the ticket: the TOML file and the Markdown file
+#  40. send_order          sends one order of the ticket through Alpaca.jl
+#  41. send_ticket         sends the orders of a ticket, with a y/n prompt for each
+#  42. read_log            reads one log of the paper test, such as fills.csv
+#  43. append_log          adds rows at the end of one log
+#  44. ticket_orders       the orders of every ticket in a folder, in Alpaca's units
+#  45. alpaca_orders       one row for each order in Alpaca's orders table, with the legs joined
+#  46. fill_status         the status of one order in the fills log, such as "partially_filled"
+#  47. leg_pairs           the legs of an order as symbol and side pairs, in alphabetical order
+#  48. reconcile!          matches Alpaca's orders to the tickets by tag, and cancels the open practicum orders
+#  49. last_run_date       the date of the last run, from books.csv
+#  50. distribution_rows   the ledger rows of the cash dividends on the positions the fund holds
+#  51. interest_dates      the days on which Alpaca charged interest
+#  52. dividend_payments   the dividends Alpaca paid or charged itself, from its DIV activities
+#  53. paid_distributions  the distributions of the ledger that a DIV activity paid
+#  54. distribution_guard  drops or reverses a distribution that Alpaca paid itself
+#  55. interest_reversal_rows reverses the margin interest of the days an INT activity covers
+#  56. daily_rows          the ledger rows of the USDG reward and of margin interest, one for each day
+#  57. update_ledger!      books the income and the interest since the last run into ledger.csv
+#  58. usd_text            writes an amount in USD with commas, such as 98,900.00
+#  59. fresh_account_check checks that the paper account is fresh before the first run
+#  60. weekly_options_check checks that each ticker of a wheel fund lists weekly options
+#  61. state_types         the Julia types the state file can hold, by name
+#  62. load_state          reads the fund's state from the last run, each entry in its own type
+#  63. check_state         checks that the state file can hold each entry of the fund's state
+#  64. save_state          writes the fund's state for the next run
+#  65. paper_run           runs one day of the paper test
 #
 # Names used in this file, with their units:
 #   PAPER_ENDPOINT  String        the address of Alpaca's paper trading API, the only endpoint the paper test uses
@@ -113,8 +116,13 @@
 #   amount          Float64       the amount of a ledger row (USD); a dividend owed is negative
 #   alpaca_equity   Float64       the equity of the paper account at a run (USD)
 #   fund_value      Float64       Alpaca's equity plus the income less the interest of the ledger (USD)
-#   state           Dict          what the fund remembers between runs, such as its past values of ξ ("ξ_history")
-#                                 and the stage of the wheel on each ticker ("wheel_stage")
+#   state           Dict          what the fund remembers between runs, such as its past values of ξ ("ξ_history"),
+#                                 the stage of the wheel on each ticker ("wheel_stage"), and the six sums of the
+#                                 updated estimates of each ticker ("ewls_sums")
+#   sums            Vector        the six sums [Sw, Swx, Swy, Swxx, Swxy, Swyy] of one ticker's regression, or one such
+#                                 list for each ticker of the view (src/Estimates.jl)
+#   last_run        Date          the date of the last run, from books.csv, or nothing before the first run
+#   through         Date          the date of the last completed bar in the saved estimates
 #   notes           Vector{String} the notes of the ticket: tickers the view left out, margin calls, the fund's
 #                                 notes, dropped orders, and snaps
 #   charged         Vector{Date}  the dates of Alpaca's INT activities: the interest Alpaca charged itself
@@ -191,6 +199,12 @@
 #   list[i:j]                       the entries i through j of list
 #   append!(table, other; cols = :union) adds the rows of other, with the columns of both tables
 #   relpath(path, folder)           the path of a file from folder, such as logs/paper/ticket-2026-11-30.md
+#   copy(list)                      a new list with the same entries, so that a change to one leaves the other as it is
+#   delete!(table, key)             removes the entry named key from a lookup table
+#   zeros(Int, n)                   a list of n whole-number zeros
+#   searchsortedlast(dates, day)    the position of the last date on or before day in the sorted list
+#   searchsortedfirst(dates, day)   the position of the first date on or after day in the sorted list
+#   mktemp(dir)                    the path and open stream of a new temporary file in dir
 
 # Alpaca.jl talks to the paper account. The other packages read and write the tables, the dates, the ticket, and the
 # logs -
@@ -966,8 +980,72 @@ function weekly_expirations(dates::Vector{Date}, date::Date)::Vector{Date}
 end
 
 """
+    history_dates(prices::NamedTuple, bars::DataFrame, view_date::Date) -> Vector{Date}
+
+List the trading days of the history of today's paper view, oldest first.
+
+### Arguments
+
+- `prices`: The stored prices, from `load_prices`.
+- `bars`: The daily bars, from `MyStockBarsEndpointModel`, with the columns `symbol`, `timestamp`, and `close`. A table
+  with no rows and no columns is allowed.
+- `view_date`: Today's date.
+
+### Returns
+
+- The stored days before today, then the days after the stored prices end and before today on which SPY has a bar,
+  then today.
+
+### Errors
+
+- An `ArgumentError` when the stored prices have no day before today.
+
+### Method
+
+SPY trades on every trading day, so the days of SPY's bars after the stored prices end are the trading days that the
+stored prices do not hold yet. Today comes last: its close is the latest trade.
+
+### Course references
+
+None. This function lists dates and uses no method from the lectures.
+"""
+function history_dates(prices::NamedTuple, bars::DataFrame, view_date::Date)::Vector{Date}
+
+    # The stored days before today -
+    dates = Date[];
+    for t ∈ 1:length(prices.dates)
+        if prices.dates[t] < view_date
+            push!(dates, prices.dates[t]);
+        end
+    end
+    if isempty(dates)
+        throw(ArgumentError("The stored prices have no day before $(view_date)."));
+    end
+    last_stored = dates[end];
+
+    # The days with a SPY bar after the stored days and before today, in order, each once -
+    new_days = Date[];
+    for i ∈ 1:nrow(bars)
+        if ismissing(bars.symbol[i]) || ismissing(bars.close[i]) || ismissing(bars.timestamp[i])
+            continue;
+        end
+        day = Date(bars.timestamp[i]);
+        if bars.symbol[i] == "SPY" && day > last_stored && day < view_date && !(day in new_days)
+            push!(new_days, day);
+        end
+    end
+    sort!(new_days);
+    append!(dates, new_days);
+
+    # Today comes last -
+    push!(dates, view_date);
+    return dates;
+end
+
+"""
     splice_view(prices::NamedTuple, universe::DataFrame, estimates::DataFrame, tbill::DataFrame,
-        tickers::Vector{String}, trades::DataFrame, bars::DataFrame, contracts::DataFrame) -> MarketView
+        tickers::Vector{String}, trades::DataFrame, bars::DataFrame, contracts::DataFrame;
+        dates::Vector{Date} = history_dates(prices, bars, latest_trade_date(trades))) -> MarketView
 
 Build today's market view from the stored prices and the tables that Alpaca returned.
 
@@ -982,6 +1060,7 @@ Build today's market view from the stored prices and the tables that Alpaca retu
 - `trades`: Today's latest trades, from `MyStockLatestTradesEndpointModel`.
 - `bars`: The daily bars since before the stored prices end, from `MyStockBarsEndpointModel` with `adjustment = "all"`.
 - `contracts`: SPY's listed option contracts, from `MyOptionContractsEndpointModel`.
+- `dates`: The trading days of the view's history, from `history_dates`.
 
 ### Returns
 
@@ -996,7 +1075,7 @@ Build today's market view from the stored prices and the tables that Alpaca retu
 ### Method
 
 1. Today is `latest_trade_date(trades)`. Keep the stored days before today, and add the days after the stored prices
-   end and before today on which SPY has a bar.
+   end and before today on which SPY has a bar (see `history_dates`).
 2. Alpaca adjusts the whole history of a ticker again after each distribution, so the stored prices and the bars can
    differ by a constant factor. For each ticker, divide the bar close by the stored close on the first day that has
    both, and multiply the stored series by that ratio. The days after the stored prices end take the bar closes. A
@@ -1014,22 +1093,18 @@ Growth rates from adjusted prices, and the smoothed market growth rate and the m
 on the single-index model and on the utility portfolio.
 """
 function splice_view(prices::NamedTuple, universe::DataFrame, estimates::DataFrame, tbill::DataFrame,
-    tickers::Vector{String}, trades::DataFrame, bars::DataFrame, contracts::DataFrame)::MarketView
+    tickers::Vector{String}, trades::DataFrame, bars::DataFrame, contracts::DataFrame;
+    dates::Vector{Date} = history_dates(prices, bars, latest_trade_date(trades)))::MarketView
 
-    # Today is the New York date of SPY's latest trade -
-    view_date = latest_trade_date(trades);
-
-    # Keep the stored days before today -
+    # Today is the last day of the history, from the New York date of SPY's latest trade -
+    view_date = dates[end];
+    number_of_days = length(dates);
     number_of_stored = 0;
     for t ∈ 1:length(prices.dates)
         if prices.dates[t] < view_date
             number_of_stored = t;
         end
     end
-    if number_of_stored == 0
-        throw(ArgumentError("The stored prices have no day before $(view_date)."));
-    end
-    last_stored = prices.dates[number_of_stored];
 
     # Sort the bar closes by ticker and date, in one pass over the bars -
     fetched = Dict{String,Dict{Date,Float64}}();
@@ -1044,20 +1119,7 @@ function splice_view(prices::NamedTuple, universe::DataFrame, estimates::DataFra
         fetched[symbol][Date(bars.timestamp[i])] = bars.close[i];
     end
 
-    # The new days: the days with a SPY bar after the stored days and before today, in order -
-    new_days = Date[];
-    if haskey(fetched, "SPY")
-        spy_days = collect(keys(fetched["SPY"]));
-        for i ∈ 1:length(spy_days)
-            if spy_days[i] > last_stored && spy_days[i] < view_date
-                push!(new_days, spy_days[i]);
-            end
-        end
-    end
-    sort!(new_days);
-
     # The panel of closes: the stored days, the new days, and today, with one column for each ticker -
-    number_of_days = number_of_stored + length(new_days) + 1;
     number_of_tickers = length(tickers);
     panel = zeros(number_of_days, number_of_tickers);
     for k ∈ 1:number_of_tickers
@@ -1104,11 +1166,10 @@ function splice_view(prices::NamedTuple, universe::DataFrame, estimates::DataFra
         end
 
         # The new days take the bar closes. A day without a bar repeats the close of the day before -
-        for i ∈ 1:length(new_days)
-            t = number_of_stored + i;
+        for t ∈ (number_of_stored + 1):(number_of_days - 1)
             panel[t, k] = panel[t - 1, k];
-            if haskey(closes_of_ticker, new_days[i])
-                panel[t, k] = closes_of_ticker[new_days[i]];
+            if haskey(closes_of_ticker, dates[t])
+                panel[t, k] = closes_of_ticker[dates[t]];
             end
         end
 
@@ -1362,43 +1423,57 @@ function tickers_with_bars(bars::DataFrame, prices::NamedTuple, view_date::Date)
 end
 
 """
-    required_tickers(fund::NamedTuple, positions::DataFrame) -> Vector{String}
+    required_tickers(fund::NamedTuple, positions::DataFrame;
+        held_options::Vector{OptionPosition} = OptionPosition[]) -> Vector{String}
 
 List the tickers that the paper view cannot leave out.
 
 ### Arguments
 
-- `fund`: The fund to deploy, with the fields `tickers`, `option_tickers`, and `fixed_income`.
+- `fund`: The fund to deploy, from `load_funds`, with the tickers entered in its settings and its sleeve choices.
 - `positions`: The positions table, from `MyPositionsEndpointModel`, with the columns `symbol` and `asset_class`.
+- `held_options`: The options in the paper book, with each underlying's ticker.
 
 ### Returns
 
-- SPY, then the fund's tickers, its option tickers, its fixed income ticker (unless it is USDG, which has no stock
-  data), and the stocks and ETFs the account holds, without repeats.
+- SPY, the tickers listed in the fund's settings, the tickers of its active option and fixed income sleeves, and
+  the account's stocks, ETFs, and option underlyings. Each ticker appears once. USDG has no stock data.
 
 ### Method
 
 The view needs SPY for the market signals. The fund trades its own tickers, and the books value each position the
-account holds at today's close, so a run without one of these tickers stops (see `paper_view`). Any other ticker of the
-universe can be left out of today's view.
+account holds at today's close, so a run without one of these tickers stops (see `paper_view`). A utility basket or a
+betting-against-beta sleeve with an empty ticker list can pick from the stocks of the universe that have today's data.
 
 ### Course references
 
 None. This function builds a list and uses no method from the lectures.
 """
-function required_tickers(fund::NamedTuple, positions::DataFrame)::Vector{String}
+function required_tickers(fund::NamedTuple, positions::DataFrame;
+    held_options::Vector{OptionPosition} = OptionPosition[])::Vector{String}
 
     # SPY, the fund's tickers, its option tickers, and its fixed income ticker -
     candidates = ["SPY"];
-    append!(candidates, fund.tickers);
-    append!(candidates, fund.option_tickers);
-    push!(candidates, fund.fixed_income);
+    if hasproperty(fund, :listed_tickers)
+        append!(candidates, fund.listed_tickers);
+    elseif !(get(fund, :equity, "") in ("utility_basket", "betting_against_beta"))
+        append!(candidates, fund.tickers);
+    end
+    if get(fund, :options, "") != "none"
+        append!(candidates, fund.option_tickers);
+    end
+    if get(fund, :fixed_income_weight, 1.0) > 0.0
+        push!(candidates, fund.fixed_income);
+    end
 
     # The stocks and ETFs the account holds -
     for k ∈ 1:nrow(positions)
         if isequal(positions.asset_class[k], "us_equity")
             push!(candidates, String(positions.symbol[k]));
         end
+    end
+    for k ∈ 1:length(held_options)
+        push!(candidates, held_options[k].underlying);
     end
 
     # Each ticker once, without USDG -
@@ -1409,6 +1484,114 @@ function required_tickers(fund::NamedTuple, positions::DataFrame)::Vector{String
         end
     end
     return result;
+end
+
+"""
+    paper_estimates!(view::MarketView, dates::Vector{Date}, estimates::DataFrame, settings::NamedTuple,
+        state::Dict{String,Any}, last_run::Union{Nothing,Date}) -> Nothing
+
+Update the paper view's estimates. Save the six sums through the last completed trading day.
+
+### Arguments
+
+- `view`: Today's view from `splice_view`, with the fixed estimates and a row of closes for each date.
+- `dates`: The dates in `view.history`, in order.
+- `estimates`: The fitted estimates, from `data/estimates.csv`.
+- `settings`: The graded settings. The update reads the fit window, the prior weight, the length of a trading day,
+  and the half-life.
+- `state`: The working state. `"ewls_sums"` holds the six sums for each stock or ETF and `"ewls_through"` dates them.
+- `last_run`: The latest date in the books log, or `nothing` before the first run.
+
+### Returns
+
+- `nothing`. The function updates the estimates in `view` and the six sums in `state`.
+
+### Method
+
+Seed the sums at the end of the fit window for each ticker whose sums are missing, then add its completed trading
+days with `update_estimates`. Use the latest trade to update today's view, and save the sums before that trade.
+The next run can then use the completed bar for today, and another run on the same day reuses the same past closes.
+
+### Course references
+
+- Course topic: exponentially weighted least squares and the single-index model.
+"""
+function paper_estimates!(view::MarketView, dates::Vector{Date}, estimates::DataFrame, settings::NamedTuple,
+    state::Dict{String,Any}, last_run::Union{Nothing,Date})::Nothing
+
+    # Seed the sums, which incorporate the fit window's fixed estimates -
+    fit_day = searchsortedlast(dates, settings.fit_stop);
+    if fit_day == 0
+        throw(ArgumentError("The stored prices have no day on or before fit_stop, $(settings.fit_stop), so the updated estimates cannot start."));
+    end
+    sums = seed_estimates(view.tickers, estimates, settings);
+    n = length(view.tickers);
+    first_update = fill(fit_day + 1, n);
+    k_spy = ticker_index(view, "SPY");
+    for k ∈ 1:n
+        if isempty(sums[k])
+            first_update[k] = length(dates) + 1;
+        end
+    end
+
+    # Reuse a ticker's sums through the date saved with them. Earlier state without a date holds days before last_run -
+    saved = get(state, "ewls_sums", Dict{String,Vector{Float64}}());
+    through = get(state, "ewls_through", nothing);
+    if last_run !== nothing && last_run <= view.date && saved isa Dict
+        next_day = searchsortedfirst(dates, last_run);
+        if through isa Date
+            next_day = searchsortedlast(dates, through) + 1;
+        end
+        if next_day <= length(dates)
+            for k ∈ 1:n
+                ticker_sums = get(saved, view.tickers[k], nothing);
+                if !isempty(sums[k]) && ticker_sums isa Vector{Float64} && length(ticker_sums) == 6
+                    sums[k] = ticker_sums;
+                    first_update[k] = max(fit_day + 1, next_day);
+                end
+            end
+        end
+    end
+
+    # Update only the tickers that still need each day. The growth of SPY is the market input even when its
+    # own sums already hold the day. Keep the completed sums apart from the provisional ones that use today's trade -
+    completed = sums;
+    g = fill(NaN, n);
+    for t ∈ minimum(first_update):length(dates)
+        before = view.history[t - 1, k_spy];
+        after = view.history[t, k_spy];
+        g_m = NaN;
+        if isfinite(before) && isfinite(after) && before > 0.0 && after > 0.0
+            g_m = (1.0 / settings.Δt) * log(after / before);
+        end
+        for k ∈ 1:n
+            g[k] = NaN;
+            before = view.history[t - 1, k];
+            after = view.history[t, k];
+            if t >= first_update[k] && isfinite(before) && isfinite(after) && before > 0.0 && after > 0.0
+                g[k] = (1.0 / settings.Δt) * log(after / before);
+            end
+        end
+        sums = update_estimates(sums, g, g_m, settings);
+        if t < length(dates)
+            completed = sums;
+        end
+    end
+
+    # Put today's estimates in the view and the completed sums in the state -
+    updated = read_estimates(sums, (α = view.α, β = view.β, σ_ε = view.σ_ε));
+    view.α .= updated.α;
+    view.β .= updated.β;
+    view.σ_ε .= updated.σ_ε;
+    checkpoint = Dict{String,Vector{Float64}}();
+    for k ∈ 1:n
+        if !isempty(completed[k])
+            checkpoint[view.tickers[k]] = completed[k];
+        end
+    end
+    state["ewls_sums"] = checkpoint;
+    state["ewls_through"] = dates[end - 1];
+    return nothing;
 end
 
 """
@@ -1442,18 +1625,22 @@ end
 
 """
     paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::String, tickers::Vector{String};
-        required::Vector{String} = String[], notes::Vector{String} = String[]) -> MarketView
+        required::Vector{String} = String[], notes::Vector{String} = String[],
+        state::Dict{String,Any} = Dict{String,Any}(), last_run::Union{Nothing,Date} = nothing) -> MarketView
 
 Read the live prices from Alpaca, and build today's market view for the paper test.
 
 ### Arguments
 
 - `client`: The client of the paper account.
-- `settings`: The graded settings. The fixed estimates use none of them.
-- `estimates_mode`: `"fixed"`, for the estimates in `data/estimates.csv`.
+- `settings`: The graded settings.
+- `estimates_mode`: `"fixed"` uses the estimates in `data/estimates.csv`. `"updated"` updates them with
+  `paper_estimates!` and needs the Advanced track.
 - `tickers`: The tickers of the view, such as the whole universe. The view also holds SPY, TLT, SGOV, and USDG.
 - `required`: The tickers the view cannot leave out, from `required_tickers`. SPY is always required.
 - `notes`: A list that gets one line when the view leaves tickers out.
+- `state`: The working state, which keeps the updated estimates' six sums between trading days.
+- `last_run`: The latest date in the books log, or `nothing` before the first run.
 
 ### Returns
 
@@ -1461,7 +1648,7 @@ Read the live prices from Alpaca, and build today's market view for the paper te
 
 ### Errors
 
-- An error when `estimates_mode` is `"updated"`: the updated estimates are not supported in the paper view yet.
+- An error when `estimates_mode` is `"updated"` and no Advanced `ewls_update` function is loaded.
 - An `ArgumentError` when `estimates_mode` is neither `"fixed"` nor `"updated"`, when a ticker is not in the
   practicum universe, or when Alpaca returned no data for a required ticker. The message names the ticker.
 - A `PaperRequestError` when a request to Alpaca fails for another reason than a ticker (see `stock_data`).
@@ -1472,29 +1659,30 @@ Read the live prices from Alpaca, and build today's market view for the paper te
 2. Read today's latest trades of the stocks and ETFs with `stock_data`. Today is the New York date of SPY's latest
    trade.
 3. Read the daily bars from 400 calendar days before the stored prices end through yesterday with `stock_data`.
-4. Leave out each ticker that Alpaca refused, or whose bars cannot be joined to the stored prices (see
-   `tickers_with_bars`), and add one note that names them. A required ticker stops the run instead.
+4. Leave out each ticker that Alpaca refused or that lacks a latest trade on today's date or an overlapping bar
+   (see `tickers_with_bars`). Add one note that names those tickers. A required ticker stops the run instead.
 5. Read SPY's call contracts within 2% of SPY's price through the Sunday after a year from today, for the listed
    expirations.
-6. Build the view with `splice_view`.
+6. Build the view with `splice_view`, then update its estimates with `paper_estimates!` in `"updated"` mode.
 
 ### Course references
 
 Growth rates from adjusted prices, from the lectures on the single-index model.
 """
 function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::String, tickers::Vector{String};
-    required::Vector{String} = String[], notes::Vector{String} = String[])::MarketView
+    required::Vector{String} = String[], notes::Vector{String} = String[],
+    state::Dict{String,Any} = Dict{String,Any}(), last_run::Union{Nothing,Date} = nothing)::MarketView
 
-    # The fixed estimates come from data/estimates.csv -
-    if estimates_mode == "updated"
-        throw(ErrorException("The updated estimates are not supported in the paper view yet."));
-    end
-    if estimates_mode != "fixed"
+    # The estimates mode is checked before reading the prices -
+    if !(estimates_mode in ("fixed", "updated"))
         throw(ArgumentError("The estimates mode must be \"fixed\" or \"updated\", not \"$(estimates_mode)\"."));
+    end
+    if estimates_mode == "updated" && !isdefined(@__MODULE__, :ewls_update)
+        throw(ErrorException("The updated estimates call ewls_update, which only the Advanced track file defines. Set TRACK.txt to advanced, or use fixed estimates."));
     end
 
     # The tickers of the view, and the stored data files -
-    view_list = view_tickers(tickers);
+    view_list = view_tickers(vcat(tickers, required));
     prices = load_prices(joinpath(_ROOT, "data", "prices.jld2"));
     universe = load_universe(joinpath(_ROOT, "data", "universe.csv"));
     estimates = load_estimates(joinpath(_ROOT, "data", "estimates.csv"));
@@ -1543,6 +1731,15 @@ function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::
     end
     bars = stock_data(client, "bars", bar_list, first_day, view_date - Day(1), failed);
 
+    # Find the tickers that traded today. A stale trade is not today's price -
+    traded = Set{String}();
+    for k ∈ 1:nrow(trades)
+        if !ismissing(trades.symbol[k]) && !ismissing(trades.price[k]) && !ismissing(trades.timestamp[k]) &&
+            isfinite(trades.price[k]) && trades.price[k] > 0.0 && Date(trades.timestamp[k] - Hour(5)) == view_date
+            push!(traded, String(trades.symbol[k]));
+        end
+    end
+
     # Leave out each ticker without data. A required ticker stops the run -
     joined = tickers_with_bars(bars, prices, view_date);
     left_out = String[];
@@ -1556,7 +1753,11 @@ function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::
             throw(ArgumentError(needed_text(ticker) * ", but Alpaca returned no daily bar of $(ticker) on a day of " *
                 "the stored prices. Run julia run.jl paper again later."));
         end
-        if haskey(failed, ticker) || !(ticker in joined)
+        if !(ticker in traded) && ticker in needed
+            throw(ArgumentError(needed_text(ticker) * ", but Alpaca returned no latest trade of $(ticker) for " *
+                "$(view_date). Run julia run.jl paper again later."));
+        end
+        if haskey(failed, ticker) || !(ticker in joined) || !(ticker in traded)
             push!(left_out, ticker);
         end
     end
@@ -1589,8 +1790,16 @@ function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::
         expiration_date_lte = last_day, strike_price_gte = 0.98 * spy_price, strike_price_lte = 1.02 * spy_price,
         limit = 10000));
 
-    # Build the view -
-    return splice_view(prices, universe, estimates, tbill, kept, trades, bars, contracts);
+    # Build the view, then update its estimates when the fund uses them -
+    dates = history_dates(prices, bars, view_date);
+    view = splice_view(prices, universe, estimates, tbill, kept, trades, bars, contracts; dates = dates);
+    if estimates_mode == "updated"
+        paper_estimates!(view, dates, estimates, settings, state, last_run);
+    else
+        delete!(state, "ewls_sums");
+        delete!(state, "ewls_through");
+    end
+    return view;
 end
 
 """
@@ -3270,8 +3479,8 @@ Match the orders at Alpaca to the tickets by tag, cancel the practicum orders th
 
 1. Read the open orders, and cancel each one whose tag starts with `prac-`. A practicum order that has not filled by
    the next run does not fill later at a stale price.
-2. Read the orders Alpaca received since the day before the first ticket, newest first, and write each one in one row
-   with `alpaca_orders`. An order that still works, and that this run did not cancel, gets its row in a later run.
+2. Read the orders Alpaca received since the day before the first ticket, newest first, with `alpaca_orders`.
+   An order that still works or has a cancel pending gets its row in a later run, once Alpaca reports its final fill.
 3. Each done order gets one row, with its status from `fill_status`: an order that filled 4 of 10 shares is
    `"partially_filled"`, with `ordered = 10` and `filled = 4`. The average price of an order with no fill is `0.0`.
 4. An order whose tag is in a ticket gets the ticket's date and quantity. It is matched when Alpaca's legs, each
@@ -3305,15 +3514,13 @@ function reconcile!(client::AlpacaClient, dir::String; today::Date = Dates.today
     # Cancel the open orders of the practicum. A cancel that Alpaca refuses is printed, and the run goes on -
     open_orders = alpaca_orders(alpaca_call(api, "the open orders (MyOrdersEndpointModel)", client,
         MyOrdersEndpointModel(status = "open", limit = 500)));
-    canceled = String[];
     for k ∈ 1:nrow(open_orders)
-        if !startswith(open_orders.tag[k], "prac-")
+        if !startswith(open_orders.tag[k], "prac-") || open_orders.status[k] == "pending_cancel"
             continue;
         end
         try
             alpaca_call(cancel, "the cancel of the order $(open_orders.tag[k]) (cancel, the orders endpoint)", client,
                 open_orders.id[k]);
-            push!(canceled, open_orders.id[k]);
         catch e
             if !(e isa PaperRequestError)
                 rethrow();
@@ -3334,20 +3541,16 @@ function reconcile!(client::AlpacaClient, dir::String; today::Date = Dates.today
     orders = alpaca_orders(alpaca_call(api, "the orders (MyOrdersEndpointModel)", client,
         MyOrdersEndpointModel(status = "all", limit = 500, after = after, direction = "desc")));
 
-    # One row for each order that is done, or that this run canceled -
+    # One row for each order that is done. Alpaca can fill more shares while it processes a cancel -
     done = ["filled", "canceled", "expired", "rejected", "replaced"];
     placed = String[];
     for k ∈ 1:nrow(orders)
         tag = orders.tag[k];
         push!(placed, tag);
-        canceled_now = orders.id[k] in canceled;
-        if tag in recorded
+        if tag in recorded || !(orders.status[k] in done)
             continue;
         end
-        if !(orders.status[k] in done) && !canceled_now
-            continue;
-        end
-        status = fill_status(orders.status[k], orders.qty[k], orders.filled[k], canceled_now);
+        status = fill_status(orders.status[k], orders.qty[k], orders.filled[k], false);
 
         # The ticket order with the same tag -
         row = 0;
@@ -4262,42 +4465,37 @@ function load_state(dir::String)::Dict{String,Any}
 end
 
 """
-    save_state(dir::String, state::Dict{String,Any}) -> Nothing
+    check_state(state::Dict{String,Any}) -> Dict{String,Any}
 
-Write the fund's state to `state.toml`, for the next run of the paper test.
+Check that the fund's state fits in `state.toml`.
 
 ### Arguments
 
-- `dir`: The folder of the logs, such as `logs/paper`.
 - `state`: The fund's state. Each entry is text, a whole number, a number, `true` or `false`, or a date, or a list or
   a table of these (see `state_types`).
 
 ### Returns
 
-- `nothing`. The file `state.toml` holds the state.
+- A lookup table with the Julia type name of each entry.
 
 ### Errors
 
-- An `ArgumentError` that names the first entry whose type the file cannot hold, such as a matrix. The old file stays
-  as it was.
+- An `ArgumentError` that names the first entry whose type the file cannot hold, such as a matrix.
 
 ### Method
 
-1. Check each entry: its type must be in `state_types`, and TOML must be able to write it.
-2. Write the TOML file with two tables: `types`, the name of each entry's type, and `values`, the entries. Write the
-   whole file to text first, then the text to the file, so that a failed write never leaves half a file.
+Check that each entry's type is in `state_types` and that TOML can write its value.
 
 ### Course references
 
-None. This function writes a file and uses no method from the lectures.
+None. This function checks data types and uses no method from the lectures.
 """
-function save_state(dir::String, state::Dict{String,Any})::Nothing
+function check_state(state::Dict{String,Any})::Dict{String,Any}
 
     # Check each entry, and keep the name of its type -
     types = state_types();
     entry_names = sort(collect(keys(state)));
     type_names = Dict{String,Any}();
-    failed = "";
     for k ∈ 1:length(entry_names)
         name = entry_names[k];
         type_name = string(typeof(state[name]));
@@ -4312,23 +4510,56 @@ function save_state(dir::String, state::Dict{String,Any})::Nothing
                 writable = false;
             end
         end
-        if !writable && failed == ""
-            failed = name;
+        if !writable
+            throw(ArgumentError("The fund's state holds the entry \"$(name)\", a $(type_name), which the " *
+                "paper test cannot keep in state.toml. Each entry must be text, a whole number, a number, true or false, " *
+                "or a date, or a list or a table of these."));
         end
         type_names[name] = type_name;
     end
-    if failed != ""
-        throw(ArgumentError("The fund's state holds the entry \"$(failed)\", a $(type_names[failed]), which the " *
-            "paper test cannot keep in state.toml. Each entry must be text, a whole number, a number, true or false, " *
-            "or a date, or a list or a table of these."));
-    end
+    return type_names;
+end
 
-    # The whole file as text, then the file -
-    io = IOBuffer();
-    println(io, "# The fund's state between runs of julia run.jl paper. values holds each entry, and types the Julia type of each.");
-    TOML.print(io, Dict{String,Any}("types" => type_names, "values" => state); sorted = true);
+"""
+    save_state(dir::String, state::Dict{String,Any}) -> Nothing
+
+Write the fund's state to `state.toml`, for the next run of the paper test.
+
+### Arguments
+
+- `dir`: The folder of the logs, such as `logs/paper`.
+- `state`: The fund's state, with entries that pass `check_state`.
+
+### Returns
+
+- `nothing`. The file `state.toml` holds the state.
+
+### Method
+
+Write the entries and their Julia types to a temporary file beside `state.toml`. Once the file is complete, replace
+`state.toml` with it.
+
+### Course references
+
+None. This function writes a file and uses no method from the lectures.
+"""
+function save_state(dir::String, state::Dict{String,Any})::Nothing
+
+    # Check each entry before creating its file -
+    type_names = check_state(state);
     mkpath(dir);
-    write(joinpath(dir, "state.toml"), String(take!(io)));
+
+    # Write the whole state before replacing the old file -
+    (path, io) = mktemp(dir);
+    try
+        println(io, "# The fund's state between runs of julia run.jl paper. values holds each entry, and types the Julia type of each.");
+        TOML.print(io, Dict{String,Any}("types" => type_names, "values" => state); sorted = true);
+        close(io);
+        Base.Filesystem.rename(path, joinpath(dir, "state.toml"));
+    finally
+        close(io);
+        rm(path; force = true);
+    end
     return nothing;
 end
 
@@ -4366,13 +4597,13 @@ day's ticket.
 3. Read the account and the positions. A first run, with no row in `books.csv`, needs a fresh account: no
    positions, no open orders, and equity near the starting capital.
 4. A wheel fund needs weekly options on each option ticker.
-5. Build today's market view over the universe with `paper_view`, and the books with `alpaca_book` and the ledger.
-   The view leaves out a ticker for which Alpaca returned no data, with a note, unless the fund needs that ticker
-   (see `required_tickers`).
+5. Read the fund's state and build the books with `alpaca_book` and the ledger. Build today's market view over the
+   universe with `paper_view`. The view leaves out a ticker for which Alpaca returned no data, with a note, unless
+   the fund needs that ticker (see `required_tickers`).
 6. A margin call comes first: `margin_call_orders` sizes the forced sales, and the fund's own orders see the books
    after those sales are filled on a copy of the books.
-7. Ask the fund for its orders with `fund_orders`, and drop the orders that break a rule with `check_orders`. Both
-   take the fund's state, which `load_state` reads, and add their notes to one list of notes.
+7. Ask the fund for its orders with `fund_orders`, which takes the state. Drop orders that break a rule with
+   `check_orders`. Collect their notes and check that the state fits in `state.toml`.
 8. Snap the option legs to the listed contracts, read the quotes, and write the ticket with `write_ticket`, with the
    notes of the view, the margin call, the fund, the checks, and the snaps. Print the line to type into the AI
    assistant, started in the practicum folder.
@@ -4407,7 +4638,8 @@ function paper_run(fund::NamedTuple, settings::NamedTuple; send::Bool = false, c
     # 3. The account and its positions. A first run needs a fresh account -
     account = alpaca_call(api, "the account (MyAccountEndpointModel)", client, MyAccountEndpointModel());
     positions = alpaca_call(api, "the positions (MyPositionsEndpointModel)", client, MyPositionsEndpointModel());
-    if isnothing(last_run_date(dir))
+    last_run = last_run_date(dir);
+    if isnothing(last_run)
         open_orders = alpaca_call(api, "the open orders (MyOrdersEndpointModel)", client,
             MyOrdersEndpointModel(status = "open", limit = 500));
         fresh_account_check(account, positions, open_orders, settings);
@@ -4419,10 +4651,12 @@ function paper_run(fund::NamedTuple, settings::NamedTuple; send::Bool = false, c
     # 5. Today's market view over the universe, without the tickers for which Alpaca returned no data, and the books -
     notes = String[];
     universe = load_universe(joinpath(_ROOT, "data", "universe.csv"));
-    view = paper_view(client, settings, fund.estimates, universe.ticker; required = required_tickers(fund, positions),
-        notes = notes);
     ledger = read_log(joinpath(dir, "ledger.csv"));
     book = alpaca_book(account, positions, ledger, universe.ticker);
+    required = required_tickers(fund, positions; held_options = book.options);
+    state = load_state(dir);
+    view = paper_view(client, settings, fund.estimates, universe.ticker; required = required, notes = notes,
+        state = state, last_run = last_run);
 
     # 6. A margin call comes first. The fund's orders see the books after the forced sales -
     margin_orders = margin_call_orders(book, view, settings);
@@ -4436,9 +4670,9 @@ function paper_run(fund::NamedTuple, settings::NamedTuple; send::Bool = false, c
     end
 
     # 7. The fund's orders, without the orders that break a rule. Both add their notes to the ticket's notes -
-    state = load_state(dir);
     fund_list = fund_orders(fund, view, after_margin, state, settings; notes = notes);
     checked = check_orders(fund_list, view, after_margin, fund, settings; notes = notes);
+    check_state(state);
     orders = Order[];
     append!(orders, margin_orders);
     append!(orders, checked);
@@ -4454,9 +4688,9 @@ function paper_run(fund::NamedTuple, settings::NamedTuple; send::Bool = false, c
 
     # 9. The day's row of books.csv, and the fund's state -
     equity = Float64(account.equity[1]);
+    save_state(dir, state);
     append_log(joinpath(dir, "books.csv"), DataFrame(date = [view.date], alpaca_equity = [equity],
         income = [book.income], interest = [book.interest], fund_value = [equity + book.income - book.interest]));
-    save_state(dir, state);
 
     # 10. Send the ticket through Alpaca.jl, with a y/n prompt for each order -
     if send

@@ -343,8 +343,10 @@ end
 
     # The estimates mode is checked before any request -
     offline = Alpaca.AlpacaClient("http://127.0.0.1:9/v2", "http://127.0.0.1:9/v2", "TEST", "TEST")
-    message = try paper_view(offline, load_config(joinpath(_ROOT, "config", "defaults.toml")), "updated", ["AAPL"]); "" catch e; sprint(showerror, e) end
-    @test occursin("not supported in the paper view yet", message)
+    if _TRACK != "advanced"
+        message = try paper_view(offline, _SETTINGS, "updated", ["AAPL"]); "" catch e; sprint(showerror, e) end
+        @test occursin("only the Advanced track", message)
+    end
     @test_throws ArgumentError paper_view(offline, load_config(joinpath(_ROOT, "config", "defaults.toml")), "frozen", ["AAPL"])
 end
 

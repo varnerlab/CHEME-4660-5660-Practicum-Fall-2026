@@ -93,6 +93,7 @@ end
     HTTP = Alpaca.HTTP
     open_text = reconcile_text("orders_open.json")
     all_text = reconcile_text("orders_all.json")
+    cancel_complete = Ref(false)
     targets = String[]
     deletes = String[]
 
@@ -111,7 +112,7 @@ end
         elseif path == "/v2/orders" && occursin("status=open", request.target)
             return HTTP.Response(200, open_text)
         elseif path == "/v2/orders" && occursin("status=all", request.target)
-            return HTTP.Response(200, all_text)
+            return HTTP.Response(200, cancel_complete[] ? replace(all_text, "pending_cancel" => "canceled") : all_text)
         end
         return HTTP.Response(404, """{"code":40410000,"message":"endpoint not found"}""")
     end
@@ -123,7 +124,7 @@ end
         end
         @test names(rows) == ["date", "tag", "symbol", "side", "ordered", "filled", "average_price", "status", "matched"]
         @test eltype(rows.matched) == Bool
-        @test nrow(rows) == 8
+        @test nrow(rows) == 7
         row(tag) = rows[findfirst(==(tag), rows.tag), :]
 
         # The brief's case: 4 of 10 shares filled. The rest is canceled, and the row records the partial fill -
@@ -139,10 +140,8 @@ end
         r = row("prac-20261124-05")
         @test r.status == "filled" && r.filled == 10.0 && r.matched == true && r.symbol == "USDG/USD"
 
-        # The put that never filled is canceled, with no price -
-        r = row("prac-20261124-03")
-        @test r.status == "canceled" && r.filled == 0.0 && r.average_price == 0.0 && r.matched == true
-        @test r.symbol == "SPY261218P00575000" && r.side == "sell" && r.ordered == 1.0
+        # The unfilled put has a cancel pending. Its final row waits for Alpaca -
+        @test !("prac-20261124-03" in rows.tag)
 
         # The spread: the contract symbols and the sides of its legs, and the net price of one structure -
         r = row("prac-20261124-04")
@@ -164,13 +163,17 @@ end
         # The ticket of today is not placed yet, so it gets no row -
         @test !("prac-20261125-01" in rows.tag)
 
-        # The file holds the same rows. A second run adds only the order of November 25, which never reached Alpaca -
+        # The second run logs the canceled put and the order of November 25, which never reached Alpaca -
         saved = CSV.read(joinpath(dir, "fills.csv"), DataFrame)
-        @test nrow(saved) == 8 && names(saved) == names(rows) && eltype(saved.matched) == Bool
+        @test nrow(saved) == 7 && names(saved) == names(rows) && eltype(saved.matched) == Bool
+        cancel_complete[] = true
         again = redirect_stdout(devnull) do
             reconcile!(client, dir; today = Date(2026, 11, 26))
         end
-        @test again.tag == ["prac-20261125-01"] && again.status == ["not placed"]
+        @test again.tag == ["prac-20261124-03", "prac-20261125-01"] && again.status == ["canceled", "not placed"]
+        r = again[1, :]
+        @test r.filled == 0.0 && r.average_price == 0.0 && r.matched
+        @test r.symbol == "SPY261218P00575000" && r.side == "sell" && r.ordered == 1.0
         @test nrow(CSV.read(joinpath(dir, "fills.csv"), DataFrame)) == 9
         @test any(t -> occursin("status=all", t) && occursin("after=2026-11-23", t), targets)
     finally
@@ -715,6 +718,16 @@ end
         message = reconcile_message(() -> paper_view(client, _SETTINGS, "fixed", ["MSFT"]; required = ["MSFT"]))
         @test occursin("The paper view needs MSFT", message) && occursin("invalid symbol: MSFT", message)
 
+        # An overlapping bar cannot supply today's price when the ticker has no latest trade -
+        aapl_trade = pop!(trades, "AAPL")
+        empty!(notes)
+        v = paper_view(client, _SETTINGS, "fixed", ["AAPL"]; notes = notes)
+        @test !("AAPL" in v.tickers)
+        @test notes == ["Alpaca returned no data for AAPL, so today's view leaves AAPL out."]
+        message = reconcile_message(() -> paper_view(client, _SETTINGS, "fixed", ["AAPL"]; required = ["AAPL"]))
+        @test occursin("no latest trade of AAPL", message)
+        trades["AAPL"] = aapl_trade
+
         # SPY is always needed, for the market signals -
         push!(refused, "SPY")
         message = reconcile_message(() -> paper_view(client, _SETTINGS, "fixed", ["AAPL"]))
@@ -994,9 +1007,22 @@ end
     messages = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",""" *
         """"capabilities":{},"clientInfo":{"name":"test","version":"0"}}}\n""" *
         """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_account","arguments":{}}}\n"""
-    command = addenv(Cmd(`$(Base.julia_cmd()) $(root_args)`; dir = _ROOT),
-        "ALPACA_CREDENTIALS" => joinpath(_ROOT, "logs", "paper", "apidata.toml"))
-    output = read(pipeline(command; stdin = IOBuffer(messages), stderr = devnull), String)
+    fixture_env = Dict("ALPACA_CREDENTIALS" => joinpath(_ROOT, "logs", "paper", "apidata.toml"))
+    for key ∈ ("HOME", "PATH", "TMPDIR", "JULIA_DEPOT_PATH", "JULIA_LOAD_PATH", "JULIA_CPU_TARGET")
+        if haskey(ENV, key)
+            fixture_env[key] = ENV[key]
+        end
+    end
+    command = setenv(Cmd(`$(Base.julia_cmd()) $(root_args)`; dir = _ROOT), fixture_env)
+    output = try
+        read(pipeline(command; stdin = IOBuffer(messages), stderr = devnull), String)
+    catch error
+        error isa InterruptException && rethrow()
+        nothing
+    end
+    if output === nothing
+        error("The MCP server subprocess failed during the offline stdio test.")
+    end
     replies = [Alpaca.JSON3.read(line, Dict{String,Any}) for line ∈ split(Base.strip(output), "\n")]
     @test length(replies) == 2 && replies[1]["result"]["serverInfo"]["name"] == "alpaca-paper"
     @test replies[2]["result"]["isError"] == true

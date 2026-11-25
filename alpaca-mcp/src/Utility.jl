@@ -67,7 +67,7 @@ function inside_folder(path::String, folder::String)::Bool
 end
 
 """
-    load_server_configuration(path::String) -> Dict{String,Any}
+    load_server_configuration(path::String; refuse_inside::String = "") -> Dict{String,Any}
 
 Read the credentials file, check that it names the paper trading endpoint, and build the Alpaca client.
 
