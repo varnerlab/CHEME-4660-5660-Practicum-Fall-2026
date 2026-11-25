@@ -1,0 +1,8 @@
+{"corporate_actions":{"cash_dividends":[
+{"id":"00000000-0000-0000-0000-0000000000e1","symbol":"SGOV","cusip":"000000000","rate":0.35,"special":false,"foreign":false,"process_date":"2026-12-08","ex_date":"2026-12-02","record_date":"2026-12-02","payable_date":"2026-12-08"},
+{"id":"00000000-0000-0000-0000-0000000000e2","symbol":"KO","cusip":"000000000","rate":0.51,"special":false,"foreign":false,"process_date":"2026-12-15","ex_date":"2026-12-03","record_date":"2026-12-03","payable_date":"2026-12-15"},
+{"id":"00000000-0000-0000-0000-0000000000e3","symbol":"TLT","cusip":"000000000","rate":0.27,"special":false,"foreign":false,"process_date":"2026-12-08","ex_date":"2026-12-02","record_date":"2026-12-02","payable_date":"2026-12-08"},
+{"id":"00000000-0000-0000-0000-0000000000e4","symbol":"SGOV","cusip":"000000000","rate":0.36,"special":false,"foreign":false,"process_date":"2026-11-07","ex_date":"2026-11-03","record_date":"2026-11-03","payable_date":"2026-11-07"}
+],"forward_splits":[
+{"id":"00000000-0000-0000-0000-0000000000e5","symbol":"SGOV","cusip":"000000000","new_rate":2,"old_rate":1,"process_date":"2026-12-02","ex_date":"2026-12-02","record_date":"2026-12-01","payable_date":"2026-12-01"}
+]},"next_page_token":null}

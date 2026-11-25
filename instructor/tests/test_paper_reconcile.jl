@@ -1,0 +1,598 @@
+# Offline tests of the paper mode, part 2 (src/Paper.jl and alpaca-mcp/): reconcile!, update_ledger!, the fresh-account
+# refusal, the weekly-options refusal of a wheel fund, the state file, paper_run up to the fund's orders, and the
+# position_intent arguments of the bundled MCP server.
+#
+# The tests need no network and no credentials. The order, account, position, activity, and corporate-action fixtures
+# in fixtures/ are hand-written in Alpaca's format, with zeros for every identifier and account number. Each fixture
+# becomes the same DataFrame that api returns, through Alpaca.jl's own response handler, or a local mock server
+# answers with it. The end-to-end run of paper_run through fund_orders and check_orders waits for the Task 7 merge.
+import Alpaca
+using DataFrames, TOML, Logging, CSV
+
+# The fixtures, as text and as the DataFrame that api returns for a model type -
+reconcile_fixtures = joinpath(@__DIR__, "fixtures");
+function reconcile_text(name::String)::String
+    return read(joinpath(reconcile_fixtures, name), String);
+end
+function reconcile_fixture(model::Type, name::String)::DataFrame
+    return Alpaca._default_handler(model, reconcile_text(name));
+end
+
+# Start a mock of Alpaca that answers each request with respond(request), and return the server and a client -
+function reconcile_mock(respond::Function)
+    HTTP = Alpaca.HTTP
+    server = with_logger(NullLogger()) do
+        HTTP.serve!(respond, "127.0.0.1", 0; listenany = true)
+    end
+    url = "http://127.0.0.1:$(HTTP.port(server))/v2"
+    return (server, Alpaca.AlpacaClient(url, url, "TEST", "TEST"))
+end
+function reconcile_stop(server)
+    with_logger(NullLogger()) do
+        close(server)
+    end
+end
+
+# The path of a request without its query -
+reconcile_path(request) = String(split(request.target, "?")[1])
+
+# The message of the error that f() throws, or "" when it throws none -
+function reconcile_message(f::Function)::String
+    try
+        f()
+    catch e
+        return sprint(showerror, e)
+    end
+    return ""
+end
+
+reconcile_empty_positions = Alpaca._default_handler(Alpaca.MyPositionsEndpointModel, "[]");
+reconcile_universe = load_universe(joinpath(_ROOT, "data", "universe.csv"));
+
+# A ticket of seven orders on November 24, in the format write_ticket writes. Alpaca's fixtures hold six of them: a
+# stock order that filled 4 of 10 shares, a stock order that filled, a put still open, a spread that filled, a USDG
+# order that filled while the run tried to cancel it, and a sale whose quantity the assistant changed from 100 to 120.
+# The seventh order (XLE) never reached Alpaca -
+function reconcile_ticket(dir::String)
+    stock(tag, symbol, side, qty) = Dict{String,Any}("tag" => tag, "asset" => "stock", "symbol" => symbol, "side" => side,
+        "qty" => qty, "type" => "limit", "limit_price" => 1.0, "time_in_force" => "day", "tool" => "submit_order",
+        "reason" => "equity sleeve")
+    put = Dict{String,Any}("tag" => "prac-20261124-03", "asset" => "option", "symbol" => "SPY", "side" => "sell", "qty" => 1,
+        "type" => "limit", "limit_price" => 1.11, "time_in_force" => "day", "tool" => "submit_option_order",
+        "reason" => "cash-secured put", "intent" => "open",
+        "legs" => [Dict{String,Any}("symbol" => "SPY261218P00575000", "side" => "sell", "ratio" => 1)])
+    spread = Dict{String,Any}("tag" => "prac-20261124-04", "asset" => "option", "symbol" => "AAPL", "side" => "sell",
+        "qty" => 1, "type" => "limit", "limit_price" => -2.84, "time_in_force" => "day", "tool" => "submit_option_order",
+        "reason" => "bear call spread", "intent" => "open",
+        "legs" => [Dict{String,Any}("symbol" => "AAPL261218C00355000", "side" => "sell", "ratio" => 1),
+            Dict{String,Any}("symbol" => "AAPL261218C00360000", "side" => "buy", "ratio" => 1)])
+    usdg = Dict{String,Any}("tag" => "prac-20261124-05", "asset" => "crypto", "symbol" => "USDG/USD", "side" => "buy",
+        "qty" => 10, "type" => "limit", "limit_price" => 1.0, "time_in_force" => "gtc", "tool" => "submit_crypto_order",
+        "reason" => "fixed income sleeve")
+    orders = [stock("prac-20261124-01", "SPY", "buy", 10), stock("prac-20261124-02", "TLT", "buy", 50), put, spread, usdg,
+        stock("prac-20261124-06", "AAPL", "sell", 100), stock("prac-20261124-07", "XLE", "buy", 3)]
+    ticket = Dict{String,Any}("date" => Date(2026, 11, 24), "number" => 1, "notes" => String[], "orders" => orders)
+    open(joinpath(dir, "ticket-2026-11-24.toml"), "w") do io
+        TOML.print(io, ticket; sorted = true)
+    end
+
+    # A ticket of November 25 that has not been placed yet -
+    later = Dict{String,Any}("date" => Date(2026, 11, 25), "number" => 1, "notes" => String[],
+        "orders" => [stock("prac-20261125-01", "SPY", "buy", 2)])
+    open(joinpath(dir, "ticket-2026-11-25.toml"), "w") do io
+        TOML.print(io, later; sorted = true)
+    end
+end
+
+# ---------------------------------------------------------------------------------------------------------
+# reconcile! (Review Focus 2): cancel the open practicum orders, record partial fills, and mark untagged fills.
+# ---------------------------------------------------------------------------------------------------------
+
+@testset "reconcile" begin
+    HTTP = Alpaca.HTTP
+    open_text = reconcile_text("orders_open.json")
+    all_text = reconcile_text("orders_all.json")
+    targets = String[]
+    deletes = String[]
+
+    # The mock lists the open orders and all orders, cancels any order, and refuses the cancel of the USDG order, which
+    # filled before the cancel arrived -
+    (server, client) = reconcile_mock() do request
+        push!(targets, request.target)
+        path = reconcile_path(request)
+        if request.method == "DELETE" && startswith(path, "/v2/orders/")
+            id = String(split(path, "/")[end])
+            push!(deletes, id)
+            if endswith(id, "a5")
+                return HTTP.Response(422, """{"code":42210000,"message":"order is already in \\"filled\\" state"}""")
+            end
+            return HTTP.Response(204, "")
+        elseif path == "/v2/orders" && occursin("status=open", request.target)
+            return HTTP.Response(200, open_text)
+        elseif path == "/v2/orders" && occursin("status=all", request.target)
+            return HTTP.Response(200, all_text)
+        end
+        return HTTP.Response(404, """{"code":40410000,"message":"endpoint not found"}""")
+    end
+    try
+        dir = mktempdir()
+        reconcile_ticket(dir)
+        rows = redirect_stdout(devnull) do
+            reconcile!(client, dir; today = Date(2026, 11, 25))
+        end
+        @test names(rows) == ["date", "tag", "symbol", "side", "ordered", "filled", "average_price", "status", "matched"]
+        @test eltype(rows.matched) == Bool
+        @test nrow(rows) == 8
+        row(tag) = rows[findfirst(==(tag), rows.tag), :]
+
+        # The brief's case: 4 of 10 shares filled. The rest is canceled, and the row records the partial fill -
+        r = row("prac-20261124-01")
+        @test r.status == "partially_filled" && r.ordered == 10.0 && r.filled == 4.0 && r.average_price == 716.85
+        @test r.matched == true && r.symbol == "SPY" && r.side == "buy" && r.date == Date(2026, 11, 24)
+
+        # Every open order with a prac- tag is canceled. The untagged MSFT order is not, and it is not recorded while it
+        # works. The refused cancel of the USDG order is no error -
+        @test sort(deletes) == ["00000000-0000-0000-0000-0000000000a1", "00000000-0000-0000-0000-0000000000a3",
+            "00000000-0000-0000-0000-0000000000a5"]
+        @test !("00000000-0000-0000-0000-0000000000c2" in rows.tag)
+        r = row("prac-20261124-05")
+        @test r.status == "filled" && r.filled == 10.0 && r.matched == true && r.symbol == "USDG/USD"
+
+        # The put that never filled is canceled, with no price -
+        r = row("prac-20261124-03")
+        @test r.status == "canceled" && r.filled == 0.0 && r.average_price == 0.0 && r.matched == true
+        @test r.symbol == "SPY261218P00575000" && r.side == "sell" && r.ordered == 1.0
+
+        # The spread: the contract symbols and the sides of its legs, and the net price of one structure -
+        r = row("prac-20261124-04")
+        @test r.symbol == "AAPL261218C00355000 AAPL261218C00360000" && r.side == "sell buy"
+        @test r.status == "filled" && r.ordered == 1.0 && r.filled == 1.0 && r.average_price == -2.86 && r.matched == true
+
+        # The assistant changed the quantity: the row keeps the ticket's quantity and is not matched -
+        r = row("prac-20261124-06")
+        @test r.matched == false && r.ordered == 100.0 && r.filled == 120.0 && r.status == "filled"
+
+        # The order that never reached Alpaca, and the filled order without a prac- tag -
+        r = row("prac-20261124-07")
+        @test r.status == "not placed" && r.matched == false && r.filled == 0.0 && r.symbol == "XLE"
+        r = row("00000000-0000-0000-0000-0000000000c1")
+        @test r.matched == false && r.symbol == "KO" && r.side == "buy" && r.filled == 5.0 && r.ordered == 5.0
+        @test r.status == "filled" && r.date == Date(2026, 11, 24)
+        @test row("prac-20261124-02").matched == true
+
+        # The ticket of today is not placed yet, so it gets no row -
+        @test !("prac-20261125-01" in rows.tag)
+
+        # The file holds the same rows. A second run adds only the order of November 25, which never reached Alpaca -
+        saved = CSV.read(joinpath(dir, "fills.csv"), DataFrame)
+        @test nrow(saved) == 8 && names(saved) == names(rows) && eltype(saved.matched) == Bool
+        again = redirect_stdout(devnull) do
+            reconcile!(client, dir; today = Date(2026, 11, 26))
+        end
+        @test again.tag == ["prac-20261125-01"] && again.status == ["not placed"]
+        @test nrow(CSV.read(joinpath(dir, "fills.csv"), DataFrame)) == 9
+        @test any(t -> occursin("status=all", t) && occursin("after=2026-11-23", t), targets)
+    finally
+        reconcile_stop(server)
+    end
+end
+
+# ---------------------------------------------------------------------------------------------------------
+# update_ledger!: distributions, dividends owed, the USDG reward, and margin interest.
+# ---------------------------------------------------------------------------------------------------------
+
+@testset "ledger" begin
+    HTTP = Alpaca.HTTP
+    targets = String[]
+
+    # The account has a margin loan of USD 2,000 and holds 500 SGOV, 50 KO short, and 1,000 USDG. Alpaca lists an
+    # INT activity on December 2 -
+    (server, client) = reconcile_mock() do request
+        push!(targets, request.target)
+        path = reconcile_path(request)
+        if path == "/v2/account"
+            return HTTP.Response(200, reconcile_text("account_margin.json"))
+        elseif path == "/v2/positions"
+            return HTTP.Response(200, reconcile_text("positions_ledger.json"))
+        elseif path == "/v1/corporate-actions"
+            return HTTP.Response(200, reconcile_text("corporate_actions.json"))
+        elseif path == "/v2/account/activities/INT"
+            return HTTP.Response(200, reconcile_text("activities_int.json"))
+        end
+        return HTTP.Response(404, """{"code":40410000,"message":"endpoint not found"}""")
+    end
+    try
+        dir = mktempdir()
+
+        # A first run (no books.csv) books nothing and asks Alpaca for nothing -
+        first_run = update_ledger!(client, dir, _SETTINGS; today = Date(2026, 12, 3))
+        @test nrow(first_run) == 0 && names(first_run) == ["date", "kind", "symbol", "amount"] && isempty(targets)
+
+        # The last run was on December 1, so the ledger books December 2 and 3 -
+        CSV.write(joinpath(dir, "books.csv"), DataFrame(date = [Date(2026, 12, 1)], alpaca_equity = [46200.0],
+            income = [0.0], interest = [0.0], fund_value = [46200.0]))
+        rows = update_ledger!(client, dir, _SETTINGS; today = Date(2026, 12, 3))
+        @test names(rows) == ["date", "kind", "symbol", "amount"]
+
+        # The brief's case: 500 SGOV shares and a distribution of USD 0.35 per share on its ex-date -
+        sgov = rows[rows.kind .== "distribution", :]
+        @test nrow(sgov) == 1 && sgov.symbol[1] == "SGOV" && sgov.date[1] == Date(2026, 12, 2)
+        @test isapprox(sgov.amount[1], 175.00; atol = 1e-9)
+
+        # The short KO position owes the dividend. TLT pays, but the fund holds none, and the November SGOV payment
+        # and the split fall outside the window or are not cash -
+        owed = rows[rows.kind .== "dividend owed", :]
+        @test nrow(owed) == 1 && owed.symbol[1] == "KO" && owed.date[1] == Date(2026, 12, 3)
+        @test isapprox(owed.amount[1], -25.50; atol = 1e-9)
+        @test !("TLT" in rows.symbol)
+
+        # The USDG reward for each calendar day, and margin interest only on the day without an INT activity -
+        usdg = rows[rows.kind .== "usdg reward", :]
+        @test usdg.date == [Date(2026, 12, 2), Date(2026, 12, 3)] && all(usdg.symbol .== "USDG")
+        @test all(isapprox.(usdg.amount, 1000.0 * 0.07 / 365.0; rtol = 1e-12))
+        interest = rows[rows.kind .== "margin interest", :]
+        @test interest.date == [Date(2026, 12, 3)] && isapprox(interest.amount[1], 2000.0 * 0.065 / 360.0; rtol = 1e-12)
+        @test nrow(rows) == 5
+
+        # The file, and the books that alpaca_book builds from it -
+        ledger = CSV.read(joinpath(dir, "ledger.csv"), DataFrame)
+        @test nrow(ledger) == 5
+        book = alpaca_book(reconcile_fixture(Alpaca.MyAccountEndpointModel, "account_margin.json"),
+            reconcile_fixture(Alpaca.MyPositionsEndpointModel, "positions_ledger.json"), ledger, reconcile_universe.ticker)
+        @test isapprox(book.income, 175.0 - 25.5 + 2 * 1000.0 * 0.07 / 365.0; rtol = 1e-12)
+        @test isapprox(book.interest, 2000.0 * 0.065 / 360.0; rtol = 1e-12)
+
+        # The request names the held stocks and the cash dividends. A second run on the same day books nothing -
+        @test any(t -> startswith(t, "/v1/corporate-actions") && occursin("SGOV", t) && occursin("cash_dividend", t), targets)
+        @test nrow(update_ledger!(client, dir, _SETTINGS; today = Date(2026, 12, 3))) == 0
+        @test nrow(CSV.read(joinpath(dir, "ledger.csv"), DataFrame)) == 5
+    finally
+        reconcile_stop(server)
+    end
+end
+
+# ---------------------------------------------------------------------------------------------------------
+# The first run needs a fresh account (Review Focus 1), and a wheel ticker needs weekly options (spec call 12).
+# ---------------------------------------------------------------------------------------------------------
+
+@testset "fresh account" begin
+    fresh = reconcile_fixture(Alpaca.MyAccountEndpointModel, "account_fresh.json")
+    ko = reconcile_fixture(Alpaca.MyPositionsEndpointModel, "positions_ko.json")
+    @test fresh_account_check(fresh, reconcile_empty_positions, _SETTINGS) === nothing
+    @test_throws ArgumentError fresh_account_check(fresh, ko, _SETTINGS)
+    message = reconcile_message(() -> fresh_account_check(fresh, ko, _SETTINGS))
+    @test occursin("KO", message) && occursin("PAPER-TRADING.md", message) && occursin("Reset", message)
+    @test occursin("100,000", message) && occursin("julia run.jl paper", message)
+
+    # Equity within 1% of USD 100,000 is fresh, and equity 1.1% below is not -
+    near = copy(fresh); near.equity .= 99_100.0
+    @test fresh_account_check(near, reconcile_empty_positions, _SETTINGS) === nothing
+    far = copy(fresh); far.equity .= 98_900.0
+    @test_throws ArgumentError fresh_account_check(far, reconcile_empty_positions, _SETTINGS)
+    @test occursin("98,900.00", reconcile_message(() -> fresh_account_check(far, reconcile_empty_positions, _SETTINGS)))
+
+    # paper_run on a first run, with the KO shares of an earlier demo still in the account, stops with the reset steps
+    # before it writes a ticket or the books -
+    HTTP = Alpaca.HTTP
+    (server, client) = reconcile_mock() do request
+        path = reconcile_path(request)
+        if path == "/v2/orders"
+            return HTTP.Response(200, "[]")
+        elseif path == "/v2/account"
+            return HTTP.Response(200, reconcile_text("account_fresh.json"))
+        elseif path == "/v2/positions"
+            return HTTP.Response(200, reconcile_text("positions_ko.json"))
+        end
+        return HTTP.Response(404, """{"code":40410000,"message":"endpoint not found"}""")
+    end
+    try
+        dir = mktempdir()
+        fund = (name = "test fund", options = "covered_calls", option_tickers = ["KO"], estimates = "fixed")
+        caught = nothing
+        try
+            redirect_stdout(devnull) do
+                paper_run(fund, _SETTINGS; send = false, client = client, dir = dir, today = Date(2026, 11, 30))
+            end
+        catch e
+            caught = e
+        end
+        @test caught isa ArgumentError && occursin("PAPER-TRADING.md", caught.msg) && occursin("KO", caught.msg)
+        @test !isfile(joinpath(dir, "books.csv"))
+        @test !any(name -> startswith(name, "ticket-"), readdir(dir))
+    finally
+        reconcile_stop(server)
+    end
+end
+
+@testset "weekly options" begin
+    HTTP = Alpaca.HTTP
+    targets = String[]
+    weekly = """{"option_contracts":[{"id":"00000000-0000-0000-0000-000000000000","symbol":"SPY261127P00575000",""" *
+        """"status":"active","tradable":true,"expiration_date":"2026-11-27","underlying_symbol":"SPY","type":"put",""" *
+        """"strike_price":"575"}],"next_page_token":null}"""
+    none = """{"option_contracts":[],"next_page_token":null}"""
+
+    # SPY lists a contract that expires in 2 days, and KO lists none in the next 10 days -
+    (server, client) = reconcile_mock() do request
+        push!(targets, request.target)
+        path = reconcile_path(request)
+        if path == "/v2/options/contracts" && occursin("underlying_symbols=SPY", request.target)
+            return HTTP.Response(200, weekly)
+        elseif path == "/v2/options/contracts"
+            return HTTP.Response(200, none)
+        elseif path == "/v2/orders"
+            return HTTP.Response(200, "[]")
+        elseif path == "/v2/account"
+            return HTTP.Response(200, reconcile_text("account_fresh.json"))
+        elseif path == "/v2/positions"
+            return HTTP.Response(200, "[]")
+        end
+        return HTTP.Response(404, """{"code":40410000,"message":"endpoint not found"}""")
+    end
+    try
+        spy_wheel = (name = "spy wheel", options = "wheel", option_tickers = ["SPY"], estimates = "fixed")
+        ko_wheel = (name = "ko wheel", options = "wheel", option_tickers = ["SPY", "KO"], estimates = "fixed")
+        calls = (name = "covered calls", options = "covered_calls", option_tickers = ["KO"], estimates = "fixed")
+        @test weekly_options_check(client, spy_wheel, Date(2026, 11, 25)) === nothing
+        @test any(t -> occursin("expiration_date_gte=2026-11-25", t) && occursin("expiration_date_lte=2026-12-05", t), targets)
+        @test_throws ArgumentError weekly_options_check(client, ko_wheel, Date(2026, 11, 25))
+        message = reconcile_message(() -> weekly_options_check(client, ko_wheel, Date(2026, 11, 25)))
+        @test occursin("choose a ticker with weekly options", message) && occursin("KO", message)
+
+        # A fund without the wheel asks Alpaca for nothing -
+        count = length(targets)
+        @test weekly_options_check(client, calls, Date(2026, 11, 25)) === nothing && length(targets) == count
+
+        # paper_run refuses the KO wheel on a fresh account, before it writes a ticket -
+        dir = mktempdir()
+        caught = nothing
+        try
+            redirect_stdout(devnull) do
+                paper_run(ko_wheel, _SETTINGS; send = false, client = client, dir = dir, today = Date(2026, 11, 25))
+            end
+        catch e
+            caught = e
+        end
+        @test caught isa ArgumentError && occursin("choose a ticker with weekly options", caught.msg)
+        @test !isfile(joinpath(dir, "books.csv")) && !any(name -> startswith(name, "ticket-"), readdir(dir))
+    finally
+        reconcile_stop(server)
+    end
+end
+
+# ---------------------------------------------------------------------------------------------------------
+# The state file of the fund between runs.
+# ---------------------------------------------------------------------------------------------------------
+
+@testset "state file" begin
+    dir = mktempdir()
+    @test load_state(dir) == Dict{String,Any}()
+
+    # The keys of Task 7's composer, the running estimates of Task 8 (six sums for each ticker), and other values. Each
+    # entry comes back with the same value and the same Julia type -
+    state = Dict{String,Any}("ξ_history" => [0.12, -0.05, 0.31], "wheel_stage" => Dict{String,String}("KO" => "sell put",
+            "SPY" => "hold call"), "ewls" => Dict{String,Vector{Float64}}("AAPL" => [1.0, 0.1, 0.2, 0.3, 0.4, 0.5]),
+        "pick_days" => [Date(2026, 11, 30), Date(2026, 12, 29)], "count" => 3, "weight" => 0.5, "turned" => true,
+        "name" => "fund A", "empty" => Float64[], "no_stages" => Dict{String,String}(), "day" => Date(2026, 11, 30),
+        "mixed" => Dict{String,Any}("a" => 1, "b" => "two", "c" => [3.0]), "nan" => NaN)
+    save_state(dir, state)
+    @test isfile(joinpath(dir, "state.toml"))
+    back = load_state(dir)
+    @test sort(collect(keys(back))) == sort(collect(keys(state)))
+    for name ∈ keys(state)
+        @test typeof(back[name]) == typeof(state[name]) && isequal(back[name], state[name])
+    end
+    @test back["ξ_history"] isa Vector{Float64} && back["wheel_stage"] isa Dict{String,String}
+
+    # The fund adds a value, and the next run reads it back -
+    push!(back["ξ_history"], 0.07)
+    back["wheel_stage"]["AAPL"] = "sell call"
+    save_state(dir, back)
+    again = load_state(dir)
+    @test again["ξ_history"] == [0.12, -0.05, 0.31, 0.07] && again["wheel_stage"]["AAPL"] == "sell call"
+
+    # A value that the file cannot hold is refused with its name, and the old file stays -
+    @test_throws ArgumentError save_state(dir, Dict{String,Any}("count" => 4, "weights" => [1.0 2.0; 3.0 4.0]))
+    @test occursin("weights", reconcile_message(() -> save_state(dir, Dict{String,Any}("weights" => [1.0 2.0; 3.0 4.0]))))
+    @test load_state(dir)["count"] == 3
+
+    # An entry edited by hand so that it no longer fits its type is refused with its name -
+    text = replace(read(joinpath(dir, "state.toml"), String), "count = 3" => "count = \"three\"")
+    write(joinpath(dir, "state.toml"), text)
+    @test occursin("count", reconcile_message(() -> load_state(dir)))
+end
+
+# ---------------------------------------------------------------------------------------------------------
+# Controller decision 1: every option order of the ticket names the position_intent of each leg, and the bundled MCP
+# server sends the same Alpaca request bodies as julia run.jl paper --send.
+# ---------------------------------------------------------------------------------------------------------
+
+# The bundled server, loaded once, from this repository's environment -
+if !isdefined(Main, :AlpacaMCP)
+    include(joinpath(_ROOT, "alpaca-mcp", "src", "AlpacaMCP.jl"))
+end
+
+# The tool name and the JSON arguments of each order section of a ticket's Markdown file -
+function reconcile_tool_calls(md::String)::Vector{Tuple{String,String}}
+    calls = Tuple{String,String}[]
+    for m ∈ eachmatch(r"Tool: `(\w+)`\n\n```json\n(.*?)\n```"s, md)
+        push!(calls, (String(m.captures[1]), String(m.captures[2])))
+    end
+    return calls
+end
+
+@testset "ticket intents" begin
+    quotes = quote_table(Alpaca._default_handler(Alpaca.MyStockLatestQuotesEndpointModel, reconcile_text("latest_quotes.json")),
+        Alpaca._default_handler(Alpaca.MyStockLatestTradesEndpointModel, reconcile_text("latest_trades.json")),
+        Alpaca._default_handler(Alpaca.MyOptionSnapshotsEndpointModel, reconcile_text("option_snapshots.json")))
+    d18 = Date(2026, 12, 18)
+
+    # The books are short one SPY put and short the AAPL spread, so the ticket buys back the put and closes the spread -
+    book = new_book(100_000.0)
+    push!(book.options, OptionPosition("SPY", :put, 575.0, d18, -1))
+    push!(book.options, OptionPosition("AAPL", :call, 355.0, d18, -2))
+    push!(book.options, OptionPosition("AAPL", :call, 360.0, d18, 2))
+    orders = [Order(:option, "SPY", :buy, 1.0, [Leg("SPY", :put, 575.0, d18, :buy, 1)], "", "buy back the put"),
+        Order(:option, "AAPL", :buy, 2.0, [Leg("AAPL", :call, 360.0, d18, :sell, 1), Leg("AAPL", :call, 355.0, d18, :buy, 1)],
+            "", "close the bear call spread")]
+    (toml_path, md_path) = write_ticket(orders, Date(2026, 11, 27), mktempdir(), book, quotes)
+    entries = TOML.parsefile(toml_path)["orders"]
+    @test [e["tool"] for e ∈ entries] == ["submit_option_order", "submit_option_order"]
+    @test [e["intent"] for e ∈ entries] == ["close", "close"]
+    md = read(md_path, String)
+    @test occursin("\"position_intent\": \"buy_to_close\"", md) && occursin("\"position_intent\": \"sell_to_close\"", md)
+    @test !occursin("--send", md) && length(reconcile_tool_calls(md)) == 2
+    @test !occursin("only opens", md) && !occursin("only open", md)
+end
+
+@testset "mcp position_intent" begin
+    HTTP = Alpaca.HTTP
+    JSON3 = Alpaca.JSON3
+    template = reconcile_text("order.json")
+    bodies = Dict{String,Any}[]
+
+    # The mock records each order body and answers with the order fixture -
+    (server, client) = reconcile_mock() do request
+        if request.method == "POST" && reconcile_path(request) == "/v2/orders"
+            body = JSON3.read(String(request.body), Dict{String,Any})
+            push!(bodies, body)
+            return HTTP.Response(200, replace(template, "CLIENT_ORDER_ID" => string(get(body, "client_order_id", "none")),
+                "SYMBOL" => string(get(body, "symbol", ""))))
+        end
+        return HTTP.Response(404, """{"code":40410000,"message":"endpoint not found"}""")
+    end
+    try
+        mcp = AlpacaMCP.build_alpaca_server(Dict{String,Any}("client" => client, "key" => "TEST", "secret" => "TEST"))
+        function call_tool(name::String, arguments::AbstractDict)
+            message = Dict{String,Any}("jsonrpc" => "2.0", "id" => 1, "method" => "tools/call",
+                "params" => Dict{String,Any}("name" => name, "arguments" => arguments))
+            return AlpacaMCP.process_message(mcp, JSON3.write(message))["result"]
+        end
+        tool_error(result) = result["isError"] == true ? result["content"][1]["text"] : ""
+
+        # Two tickets. The first opens: a stock, a put, a spread, and USDG. The second closes: it buys back the put,
+        # and it closes the spread -
+        quotes = quote_table(Alpaca._default_handler(Alpaca.MyStockLatestQuotesEndpointModel, reconcile_text("latest_quotes.json")),
+            Alpaca._default_handler(Alpaca.MyStockLatestTradesEndpointModel, reconcile_text("latest_trades.json")),
+            Alpaca._default_handler(Alpaca.MyOptionSnapshotsEndpointModel, reconcile_text("option_snapshots.json")))
+        d18 = Date(2026, 12, 18)
+        opening = [Order(:stock, "SPY", :buy, 3.0, Leg[], "", "equity sleeve"),
+            Order(:option, "SPY", :sell, 1.0, [Leg("SPY", :put, 575.0, d18, :sell, 1)], "", "cash-secured put"),
+            Order(:option, "AAPL", :sell, 2.0, [Leg("AAPL", :call, 355.0, d18, :sell, 1), Leg("AAPL", :call, 360.0, d18, :buy, 1)],
+                "", "bear call spread"),
+            Order(:crypto, "USDG/USD", :buy, 10.0, Leg[], "", "fixed income sleeve")]
+        held = new_book(100_000.0)
+        push!(held.options, OptionPosition("SPY", :put, 575.0, d18, -1))
+        push!(held.options, OptionPosition("AAPL", :call, 355.0, d18, -2))
+        push!(held.options, OptionPosition("AAPL", :call, 360.0, d18, 2))
+        closing = [Order(:option, "SPY", :buy, 1.0, [Leg("SPY", :put, 575.0, d18, :buy, 1)], "", "buy back the put"),
+            Order(:option, "AAPL", :buy, 2.0, [Leg("AAPL", :call, 355.0, d18, :buy, 1), Leg("AAPL", :call, 360.0, d18, :sell, 1)],
+                "", "close the bear call spread")]
+        dir = mktempdir()
+        tickets = [write_ticket(opening, Date(2026, 11, 27), dir, new_book(100_000.0), quotes),
+            write_ticket(closing, Date(2026, 11, 27), dir, held, quotes)]
+
+        # Send each ticket with --send, then place it through the MCP tools with the ticket's own arguments. Both
+        # paths send the same request bodies to Alpaca. The server reads a stock or USDG quantity as a number, so it
+        # sends "3.0" where the sender sends "3"; Alpaca reads both as the same decimal -
+        same_quantity(body) = merge(body, Dict{String,Any}("qty" => parse(Float64, body["qty"])))
+        for (toml_path, md_path) ∈ tickets
+            empty!(bodies)
+            redirect_stdout(devnull) do
+                send_ticket(client, toml_path; confirm = false)
+            end
+            sent = copy(bodies)
+            empty!(bodies)
+            calls = reconcile_tool_calls(read(md_path, String))
+            @test length(calls) == length(sent)
+            for (name, arguments) ∈ calls
+                @test tool_error(call_tool(name, JSON3.read(arguments, Dict{String,Any}))) == ""
+            end
+            @test same_quantity.(bodies) == same_quantity.(sent)
+        end
+        @test bodies[1]["position_intent"] == "buy_to_close" && bodies[1]["side"] == "buy" && bodies[1]["qty"] == "1"
+        @test [leg["position_intent"] for leg ∈ bodies[2]["legs"]] == ["buy_to_close", "sell_to_close"]
+        @test [leg["side"] for leg ∈ bodies[2]["legs"]] == ["buy", "sell"] && bodies[2]["qty"] == "2"
+
+        # submit_option_order: a leg that closes and a leg that opens go out as one mleg order -
+        empty!(bodies)
+        roll = Dict{String,Any}("legs" => [
+                Dict{String,Any}("symbol" => "SPY261218P00575000", "side" => "buy", "position_intent" => "buy_to_close"),
+                Dict{String,Any}("symbol" => "SPY261224P00575000", "side" => "sell", "position_intent" => "sell_to_open")],
+            "qty" => 1, "type" => "limit", "limit_price" => -0.25, "client_order_id" => "roll-1")
+        @test tool_error(call_tool("submit_option_order", roll)) == ""
+        @test bodies[1]["order_class"] == "mleg" && [leg["position_intent"] for leg ∈ bodies[1]["legs"]] == ["buy_to_close", "sell_to_open"]
+        @test [leg["side"] for leg ∈ bodies[1]["legs"]] == ["buy", "sell"]
+
+        # submit_order with a contract symbol and a position_intent sends a single option order with that intent -
+        empty!(bodies)
+        single = Dict{String,Any}("symbol" => "SPY261218P00575000", "side" => "buy", "qty" => 1, "type" => "limit",
+            "limit_price" => 1.11, "position_intent" => "buy_to_close", "client_order_id" => "close-1")
+        @test tool_error(call_tool("submit_order", single)) == ""
+        @test bodies[1]["symbol"] == "SPY261218P00575000" && bodies[1]["side"] == "buy" && bodies[1]["qty"] == "1"
+        @test bodies[1]["position_intent"] == "buy_to_close" && bodies[1]["limit_price"] == "1.11"
+
+        # Arguments that do not fit are refused before any request -
+        empty!(bodies)
+        stock_intent = merge(single, Dict{String,Any}("symbol" => "SPY"))
+        @test occursin("option contract", tool_error(call_tool("submit_order", stock_intent)))
+        wrong_side = merge(single, Dict{String,Any}("position_intent" => "sell_to_close"))
+        @test occursin("position_intent", tool_error(call_tool("submit_order", wrong_side)))
+        notional = merge(delete!(copy(single), "qty"), Dict{String,Any}("notional" => 100.0))
+        @test tool_error(call_tool("submit_order", notional)) != ""
+        bad_leg = Dict{String,Any}("legs" => [Dict{String,Any}("symbol" => "SPY261218P00575000", "side" => "buy",
+            "position_intent" => "sell_to_open")], "qty" => 1, "type" => "limit", "limit_price" => 1.0)
+        @test occursin("position_intent", tool_error(call_tool("submit_option_order", bad_leg)))
+        roll_extended = merge(roll, Dict{String,Any}("extended_hours" => true))
+        @test occursin("extended_hours", tool_error(call_tool("submit_option_order", roll_extended)))
+        @test isempty(bodies)
+
+        # The schemas list the new arguments -
+        listing = AlpacaMCP.process_message(mcp, JSON3.write(Dict("jsonrpc" => "2.0", "id" => 2, "method" => "tools/list")))
+        tools = Dict(t["name"] => t for t ∈ listing["result"]["tools"])
+        @test haskey(tools["submit_order"]["inputSchema"]["properties"], "position_intent")
+        @test haskey(tools["submit_option_order"]["inputSchema"]["properties"]["legs"]["items"]["properties"], "position_intent")
+    finally
+        reconcile_stop(server)
+    end
+end
+
+# ---------------------------------------------------------------------------------------------------------
+# The bundled server reads the credentials from outside the practicum folder.
+# ---------------------------------------------------------------------------------------------------------
+
+@testset "mcp credentials" begin
+    saved = get(ENV, "ALPACA_CREDENTIALS", nothing)
+    try
+        # The default path is ~/.alpaca/apidata.toml, the same file as paper_client -
+        delete!(ENV, "ALPACA_CREDENTIALS")
+        @test AlpacaMCP.credentials_path(joinpath(_ROOT, "alpaca-mcp")) == joinpath(homedir(), ".alpaca", "apidata.toml")
+        ENV["ALPACA_CREDENTIALS"] = "~/elsewhere/apidata.toml"
+        @test AlpacaMCP.credentials_path(joinpath(_ROOT, "alpaca-mcp")) == joinpath(homedir(), "elsewhere", "apidata.toml")
+
+        # A file inside the practicum folder is refused before it is read -
+        inside = AlpacaMCP.load_server_configuration(joinpath(_ROOT, "alpaca-mcp", "conf", "apidata.toml"); refuse_inside = _ROOT)
+        @test haskey(inside, "setup_error") && occursin("inside the practicum folder", inside["setup_error"])
+        @test !haskey(inside, "client")
+
+        # A missing file names the default path and the template -
+        missing_file = AlpacaMCP.load_server_configuration(joinpath(mktempdir(), "apidata.toml"); refuse_inside = _ROOT)
+        @test occursin("~/.alpaca/apidata.toml", missing_file["setup_error"]) && occursin("apidata-template.toml", missing_file["setup_error"])
+    finally
+        if saved === nothing
+            delete!(ENV, "ALPACA_CREDENTIALS")
+        else
+            ENV["ALPACA_CREDENTIALS"] = saved
+        end
+    end
+
+    # The host configurations start the server with this repository's environment and pass ALPACA_CREDENTIALS -
+    mcp_json = Alpaca.JSON3.read(read(joinpath(_ROOT, "alpaca-mcp", ".mcp.json"), String), Dict{String,Any})
+    @test mcp_json["mcpServers"]["alpaca"]["args"] == ["--startup-file=no", "--project=..", "server.jl"]
+    @test haskey(mcp_json["mcpServers"]["alpaca"]["env"], "ALPACA_CREDENTIALS")
+    codex = TOML.parsefile(joinpath(_ROOT, "alpaca-mcp", ".codex", "config.toml"))
+    @test codex["mcp_servers"]["alpaca"]["args"] == ["--startup-file=no", "--project=..", "server.jl"]
+    @test codex["mcp_servers"]["alpaca"]["env_vars"] == ["ALPACA_CREDENTIALS"]
+    @test !isfile(joinpath(_ROOT, "alpaca-mcp", "conf", "apidata.toml"))
+    @test isfile(joinpath(_ROOT, "alpaca-mcp", "conf", "apidata-template.toml"))
+end

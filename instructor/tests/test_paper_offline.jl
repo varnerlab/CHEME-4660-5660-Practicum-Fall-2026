@@ -249,7 +249,7 @@ end
     split_entries = TOML.parsefile(toml_path)["orders"]
     @test [e["tag"] for e ∈ split_entries] == ["prac-20261125-01", "prac-20261125-02"]
     @test [e["intent"] for e ∈ split_entries] == ["close", "open"]
-    @test [e["tool"] for e ∈ split_entries] == ["submit_order", "submit_option_order"]
+    @test [e["tool"] for e ∈ split_entries] == ["submit_option_order", "submit_option_order"]   # Task 12: leg intents
     @test [e["legs"][1]["symbol"] for e ∈ split_entries] == ["AAPL261218C00360000", "AAPL261218C00355000"]
     @test [e["legs"][1]["side"] for e ∈ split_entries] == ["buy", "sell"]
     @test [e["limit_price"] for e ∈ split_entries] == [7.0, 9.8]       # one AAPL leg at or above 3.00: steps of 0.10
@@ -416,7 +416,7 @@ end
         (toml_path, md_path) = write_ticket(orders, Date(2026, 11, 25), dir, book, quotes)
         entries = TOML.parsefile(toml_path)["orders"]
         @test [e["intent"] for e ∈ entries[[2, 3, 5]]] == ["open", "open", "close"]
-        @test occursin("closes", read(md_path, String))
+        @test occursin("\"position_intent\": \"buy_to_close\"", read(md_path, String))
 
         # Send without the prompt: one request for each order, with the exact fields Alpaca reads -
         sent = redirect_stdout(devnull) do
@@ -460,7 +460,8 @@ end
         end
         @test all(skipped.status .== "skipped") && length(bodies) == 10
 
-        # A spread that closes both legs has no MCP tool, and the sender closes it with one mleg order at the net mid -
+        # A spread that closes both legs: the MCP tool closes it with the position_intent of each leg (Task 12), and the
+        # sender closes it with one mleg order at the net mid -
         spread_book = new_book(100_000.0)
         push!(spread_book.options, OptionPosition("AAPL", :call, 355.0, Date(2026, 12, 18), -2))
         push!(spread_book.options, OptionPosition("AAPL", :call, 360.0, Date(2026, 12, 18), 2))
@@ -468,8 +469,8 @@ end
             Leg("AAPL", :call, 355.0, Date(2026, 12, 18), :buy, 1)], "", "close the bear call spread")]
         (close_toml, close_md) = write_ticket(closing, Date(2026, 11, 27), dir, spread_book, quotes)
         close_entry = TOML.parsefile(close_toml)["orders"][1]
-        @test close_entry["intent"] == "close" && close_entry["tool"] == "none" && close_entry["limit_price"] == 2.84
-        @test occursin("--send", read(close_md, String)) && !occursin("```json", read(close_md, String))
+        @test close_entry["intent"] == "close" && close_entry["tool"] == "submit_option_order" && close_entry["limit_price"] == 2.84
+        @test occursin("\"position_intent\": \"sell_to_close\"", read(close_md, String)) && !occursin("--send", read(close_md, String))
         closed = redirect_stdout(devnull) do
             send_ticket(client, close_toml; confirm = false)
         end
