@@ -6,11 +6,19 @@
 # This file holds the other two steps: the first seeds the six sums from the fitted estimates in
 # data/estimates.csv, and the second turns the six sums back into the estimates. The file also computes the two
 # market signals of the last day from the SPY closes: the smoothed growth rate of the market and the market-state signal.
+# The last four functions apply these steps to every ticker of a market view: the market views of the backtest, the
+# stress test, and the paper test read the fixed estimates, or update the estimates of every ticker once a trading day
+# from the last day of the fit window on.
 #
 # The file reads from top to bottom:
-#   1. ewls_start      seeds the six sums from a fitted α, β, and σ_ε, as if the fit had seen prior_weight days
-#   2. ewls_estimates  recovers α, β, and σ_ε from the six sums
-#   3. market_signals  the smoothed growth rate of the market, g̃_M, and the market-state signal, ξ, on the last day
+#   1. ewls_start        seeds the six sums from a fitted α, β, and σ_ε, as if the fit had seen prior_weight days
+#   2. ewls_estimates    recovers α, β, and σ_ε from the six sums
+#   3. market_signals    the smoothed growth rate of the market, g̃_M, and the market-state signal, ξ, on the last day
+#   4. market_estimates  the mean and the variance of the market's growth rate, and the gain G, from the _market row
+#   5. fixed_estimates   the fixed α, β, and σ_ε of each ticker of a view
+#   6. seed_estimates    the six sums of each ticker of a view, seeded from the fixed estimates
+#   7. update_estimates  adds one trading day to the six sums of every ticker, with your ewls_update
+#   8. read_estimates    today's α, β, and σ_ε of each ticker of a view, from the six sums
 #
 # Names used in this file, with their units:
 #   state            Vector{Float64}  the six sums [Sw, Swx, Swy, Swxx, Swxy, Swyy]; x is the growth rate of the
@@ -25,6 +33,14 @@
 #   G                Float64          gain of the market-state signal (dimensionless)
 #   g̃_M              Float64          smoothed growth rate of the market (1/yr)
 #   ξ                Float64          market-state signal (dimensionless)
+#   estimates        DataFrame        the fixed estimates, from load_estimates in src/Data.jl
+#   tickers          Vector{String}   the tickers of a market view; USDG is the ticker "USDG"
+#   sums             Vector{Vector{Float64}}   the six sums of each ticker, in the order of tickers; an empty list for a
+#                                     ticker without fixed estimates, such as USDG
+#   g                Vector{Float64}  the growth rate of each ticker on one trading day (1/yr)
+#   g_m              Float64          the growth rate of the market (SPY) on the same day (1/yr)
+#   δ                Float64          the weight that one day of old data keeps after the next day (dimensionless)
+#   half_life        Float64          the number of trading days after which old data keeps half its weight (days)
 #
 # Julia notes for this file:
 #   zeros(n)    a list of n zeros
@@ -35,6 +51,16 @@
 #   log(x)      the natural logarithm of x
 #   isfinite(x) is true when x is a number that is not NaN and not infinite
 #   push!(list, x)   adds x at the end of list
+#   nrow(table)      the number of rows of a table (the DataFrames package)
+#   Dict{String,Int}()   an empty lookup table from tickers to row numbers; get(table, key, 0) gives 0 for a missing key
+#   fill(NaN, n)     a list of n values NaN (not a number), the value of a missing estimate
+#   Vector{Float64}[], Float64[]   an empty list of lists of numbers, and an empty list of numbers
+#   isempty(list)    is true when list has no entries; copy(list) is a new list with the same entries
+#   isdefined(@__MODULE__, :ewls_update)   is true when a function named ewls_update is loaded
+#   throw(ArgumentError(text))   stops the program with an error message
+
+# The DataFrames package holds the table of the fixed estimates -
+using DataFrames;
 
 """
     ewls_start(α::Float64, β::Float64, σ_ε::Float64, market_mean::Float64, market_variance::Float64,
@@ -212,4 +238,250 @@ function market_signals(spy_closes::Vector{Float64}, G::Float64)::NamedTuple
     ξ = -G * (short_average / long_average - 1.0);
 
     return (g̃_M = g̃_M, ξ = ξ);
+end
+
+"""
+    market_estimates(estimates::DataFrame) -> NamedTuple
+
+Read the row `_market` of the fixed estimates: the mean and the variance of the growth rate of the market, and the
+gain of the market-state signal.
+
+### Arguments
+
+- `estimates`: The fixed estimates, from `load_estimates`.
+
+### Returns
+
+- A named tuple `(market_mean, market_variance, G)`: the mean growth rate of SPY over the fit window (1/yr), the
+  variance of the growth rate of SPY over the fit window (1/yr²), and the gain `G` of the market-state signal.
+
+### Errors
+
+- An `ArgumentError` when the table has no `_market` row.
+
+### Method
+
+The `_market` row is not a ticker. Its `α` entry holds the mean, its `β` entry the variance, and its `σ_ε` entry the
+gain `G` (see the header of `data/estimates.csv`).
+
+### Course references
+
+- Course topic: the single-index model, fitted on the growth rates of the fit window, and the market-state signal.
+"""
+function market_estimates(estimates::DataFrame)::NamedTuple
+
+    # Find the _market row, and read its three entries -
+    for i ∈ 1:nrow(estimates)
+        if estimates.ticker[i] == "_market"
+            return (market_mean = estimates.α[i], market_variance = estimates.β[i], G = estimates.σ_ε[i]);
+        end
+    end
+
+    # The table has no _market row -
+    throw(ArgumentError("The fixed estimates have no _market row, so the market signals and the updated estimates cannot start."));
+end
+
+"""
+    fixed_estimates(tickers::Vector{String}, estimates::DataFrame) -> NamedTuple
+
+Read the fixed estimates of each ticker of a market view.
+
+### Arguments
+
+- `tickers`: The tickers of the view. USDG is the ticker `"USDG"`.
+- `estimates`: The fixed estimates, from `load_estimates`.
+
+### Returns
+
+- A named tuple `(α, β, σ_ε)` of three lists in the order of `tickers`: the baseline growth rate (1/yr), the market
+  sensitivity, and the residual risk (1/yr) of each ticker. USDG has the estimates `0.0`, as in the paper view. Any
+  other ticker without a row has the estimates `NaN`, so that the sleeves leave it out.
+
+### Method
+
+Build a lookup table from each ticker of the estimates to its row, then read the row of each ticker of the view.
+
+### Course references
+
+- Course topic: the single-index model, fitted on the growth rates of the fit window.
+"""
+function fixed_estimates(tickers::Vector{String}, estimates::DataFrame)::NamedTuple
+
+    # A lookup table from each ticker of the estimates to its row -
+    row_of = Dict{String,Int}();
+    for i ∈ 1:nrow(estimates)
+        row_of[estimates.ticker[i]] = i;
+    end
+
+    # The estimates of each ticker. A ticker without a row starts as NaN -
+    n = length(tickers);
+    α = fill(NaN, n);
+    β = fill(NaN, n);
+    σ_ε = fill(NaN, n);
+    for k ∈ 1:n
+        i = get(row_of, tickers[k], 0);
+        if i > 0
+            α[k] = estimates.α[i];
+            β[k] = estimates.β[i];
+            σ_ε[k] = estimates.σ_ε[i];
+        end
+
+        # USDG has no row; its estimates are 0, as in the paper view -
+        if tickers[k] == "USDG"
+            α[k] = 0.0;
+            β[k] = 0.0;
+            σ_ε[k] = 0.0;
+        end
+    end
+    return (α = α, β = β, σ_ε = σ_ε);
+end
+
+"""
+    seed_estimates(tickers::Vector{String}, estimates::DataFrame, settings::NamedTuple) -> Vector{Vector{Float64}}
+
+Seed the six sums of each ticker of a market view from the fixed estimates, on the last day of the fit window.
+
+### Arguments
+
+- `tickers`: The tickers of the view.
+- `estimates`: The fixed estimates, from `load_estimates`. The function reads the row of each ticker and the
+  `_market` row.
+- `settings`: The graded settings. The seed reads `prior_weight`.
+
+### Returns
+
+- `sums`: The six sums of each ticker, in the order of `tickers`. A ticker without a row of fixed estimates, such as
+  USDG, has an empty list, and its estimates never change.
+
+### Method
+
+For each ticker with a row, call `ewls_start` with its fixed `α`, `β`, and `σ_ε`, the mean and the variance of the
+market's growth rate from `market_estimates`, and `prior_weight`. The sums then give back the fixed estimates exactly.
+
+### Course references
+
+- Course topic: exponentially weighted least squares, seeded with a prior from the fit window.
+"""
+function seed_estimates(tickers::Vector{String}, estimates::DataFrame, settings::NamedTuple)::Vector{Vector{Float64}}
+
+    # The mean and the variance of the market's growth rate over the fit window -
+    market = market_estimates(estimates);
+
+    # A lookup table from each ticker of the estimates to its row -
+    row_of = Dict{String,Int}();
+    for i ∈ 1:nrow(estimates)
+        row_of[estimates.ticker[i]] = i;
+    end
+
+    # Seed the six sums of each ticker with a row. A ticker without a row gets an empty list -
+    sums = Vector{Float64}[];
+    for k ∈ 1:length(tickers)
+        i = get(row_of, tickers[k], 0);
+        if i > 0 && tickers[k] != "_market"
+            push!(sums, ewls_start(estimates.α[i], estimates.β[i], estimates.σ_ε[i], market.market_mean,
+                market.market_variance, settings.prior_weight));
+        else
+            push!(sums, Float64[]);
+        end
+    end
+    return sums;
+end
+
+"""
+    update_estimates(sums::Vector{Vector{Float64}}, g::Vector{Float64}, g_m::Float64, settings::NamedTuple) -> Vector{Vector{Float64}}
+
+Add one trading day to the six sums of every ticker of a market view, with your `ewls_update`.
+
+### Arguments
+
+- `sums`: The six sums of each ticker before the day, from `seed_estimates` or from the day before.
+- `g`: The growth rate of each ticker on the day (1/yr), in the order of `sums`. `NaN` marks a ticker without a
+  growth rate that day, such as a ticker that has not listed yet.
+- `g_m`: The growth rate of the market (SPY) on the day (1/yr).
+- `settings`: The graded settings. The update reads `half_life`.
+
+### Returns
+
+- `new_sums`: The six sums of each ticker after the day, in the same order. The input `sums` does not change.
+
+### Errors
+
+- An `ErrorException` when no `ewls_update` function is loaded: the updated estimates need the Advanced track.
+- The error of your `ewls_update`, such as the starter's `"Complete ewls_update: ..."`.
+
+### Method
+
+The weight that one day of old data keeps is `δ = 2^(-1/half_life)`, so that a day loses half its weight after
+`half_life` trading days. For each ticker with sums and a finite growth rate, the new sums are
+`ewls_update(sums, g, g_m, δ)`. A ticker without sums, or without a growth rate that day, keeps its sums.
+
+### Course references
+
+- Course topic: exponentially weighted least squares and adaptive estimates of the single-index model.
+"""
+function update_estimates(sums::Vector{Vector{Float64}}, g::Vector{Float64}, g_m::Float64,
+    settings::NamedTuple)::Vector{Vector{Float64}}
+
+    # The update calls your ewls_update, from the Advanced track file -
+    if !isdefined(@__MODULE__, :ewls_update)
+        throw(ErrorException("The updated estimates call ewls_update, which only the Advanced track file defines. Set TRACK.txt to advanced, or use fixed estimates."));
+    end
+
+    # The weight that one day of old data keeps: half of it is left after half_life trading days -
+    δ = 2.0^(-1.0 / settings.half_life);
+
+    # Add the day to the sums of each ticker that has sums and a growth rate. The others keep their sums -
+    new_sums = Vector{Float64}[];
+    for k ∈ 1:length(sums)
+        if !isempty(sums[k]) && isfinite(g[k]) && isfinite(g_m)
+            push!(new_sums, ewls_update(sums[k], g[k], g_m, δ));
+        else
+            push!(new_sums, copy(sums[k]));
+        end
+    end
+    return new_sums;
+end
+
+"""
+    read_estimates(sums::Vector{Vector{Float64}}, fixed::NamedTuple) -> NamedTuple
+
+Recover today's estimates of each ticker of a market view from the six sums.
+
+### Arguments
+
+- `sums`: The six sums of each ticker, from `update_estimates`.
+- `fixed`: The fixed estimates of the same tickers, from `fixed_estimates`, for the tickers without sums.
+
+### Returns
+
+- A named tuple `(α, β, σ_ε)` of three lists in the order of `sums`: the baseline growth rate (1/yr), the market
+  sensitivity, and the residual risk (1/yr) of each ticker today.
+
+### Method
+
+A ticker with sums gets its estimates from `ewls_estimates`. A ticker without sums, such as USDG, keeps its fixed
+estimates.
+
+### Course references
+
+- Course topic: exponentially weighted least squares, and the estimates of the single-index model.
+"""
+function read_estimates(sums::Vector{Vector{Float64}}, fixed::NamedTuple)::NamedTuple
+
+    # Start from the fixed estimates -
+    n = length(sums);
+    α = copy(fixed.α);
+    β = copy(fixed.β);
+    σ_ε = copy(fixed.σ_ε);
+
+    # A ticker with sums takes the estimates of its sums -
+    for k ∈ 1:n
+        if !isempty(sums[k])
+            estimate = ewls_estimates(sums[k]);
+            α[k] = estimate.α;
+            β[k] = estimate.β;
+            σ_ε[k] = estimate.σ_ε;
+        end
+    end
+    return (α = α, β = β, σ_ε = σ_ε);
 end

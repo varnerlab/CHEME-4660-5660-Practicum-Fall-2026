@@ -1158,7 +1158,7 @@ Build the orders of a margin call: just enough stock sales and short covers to m
 ### Method
 
 1. When `margin_shortfall` is 0, return no orders.
-2. The gross stock value is `long + short`. USDG counts at its full value in the requirement, so the equity that backs the stock is the equity less the USDG value. Size the cut in the gross stock value with `margin_sale_amount(gross, gross − backing, maintenance)`, and never cut more than the gross stock value.
+2. The gross stock value is `long + short`. USDG counts at its full value in the requirement, so the equity that backs the stock is the equity less the USDG value. Size the cut in the gross stock value with `margin_sale_amount(gross, gross − backing, maintenance)`, and never cut more than the gross stock value. A cut of USD 0.01 or less places no orders.
 3. Cut every stock position by the same fraction, `cut / gross`, so each position's part of the cut is in proportion to its value. Sell part of each long position, and buy back part of each short position.
 4. Each net short call (`net_short_calls`) needs 100 shares to stay covered. A short call that a long call of the same expiration covers, as in a call spread, needs no shares. When a sale would leave fewer shares than the net short calls need, first buy back enough of the net short calls on that stock that the remaining shares cover the rest. A buy-back takes contracts only from the expirations that have net short calls, so every spread stays whole.
 
@@ -1190,6 +1190,12 @@ function margin_call_orders(book::Book, view::MarketView, settings::NamedTuple):
     cut = margin_sale_amount(gross, gross - backing, settings.maintenance);
     if cut > gross
         cut = gross;
+    end
+
+    # A cut of one cent or less places no orders. Rounding can leave a shortfall of a fraction of a cent, and the
+    # orders of such a cut would trade almost no shares -
+    if cut <= 0.01
+        return orders;
     end
 
     # Every position shrinks by the same fraction, so each position's part of the cut is in proportion to its value -
