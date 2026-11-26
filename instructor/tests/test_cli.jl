@@ -1,5 +1,38 @@
 # Check the command-line entry points without accessing an Alpaca account.
-using Pkg;
+using Pkg, JLD2;
+
+# The hand-built results of the report tests stand in for the saved backtest and stress results -
+include(joinpath(@__DIR__, "fixtures", "report_results.jl"));
+
+"""Save hand-built backtest or stress results for the funds of a practicum copy, each with the settings it used."""
+function cli_save_results(root::String, step::String, funds::Vector)::Nothing
+    results = Dict{String,Any}();
+    dates = trading_days(Date(2025, 1, 2), Date(2026, 11, 24));
+    for k ∈ 1:length(funds)
+        fund = funds[k];
+        wealth = report_path(fill(0.01, length(dates)), 0.05 + 0.01 * k, 0.1);
+        if step == "backtest"
+            run = report_backtest(dates, wealth, ["KMI"], "put", "TLT");
+            benchmarks = Dict{String,Vector{Float64}}("SPY" => wealth, "T-bills" => wealth, "Equal weight" => wealth,
+                "60/40" => wealth);
+            results[fund.name] = (backtest = run, benchmarks = benchmarks, fund = fund);
+        else
+            (result, table) = report_stress(k, 0.05, 0.1, false, _SETTINGS);
+            results[fund.name] = merge(result, (comparison = "60/40", notes = String[], fund = fund));
+        end
+    end
+    mkpath(joinpath(root, "results"));
+    JLD2.save(joinpath(root, "results", "$(step).jld2"), results);
+    return nothing;
+end
+
+"""Run run.jl report in a practicum copy and return its exit code and error output."""
+function cli_report(root::String)::NamedTuple
+    error_path = joinpath(root, "report-errors.txt");
+    command = ignorestatus(`$(Base.julia_cmd()) --project=$(_ROOT) --startup-file=no $(joinpath(root, "run.jl")) report`);
+    process = run(pipeline(command; stdout = devnull, stderr = error_path));
+    return (code = process.exitcode, errors = read(error_path, String));
+end
 
 @testset "run command validates its mode" begin
     runner = joinpath(_ROOT, "run.jl");
@@ -54,6 +87,40 @@ end
             end
         end
         @test sort(archived) == sort(files)
+    finally
+        rm(temporary; recursive = true, force = true);
+    end
+end
+
+@testset "run.jl report checks that saved results match the fund settings" begin
+    temporary = mktempdir();
+    try
+        # A practicum copy with the supplied code, data, and fund settings -
+        for path ∈ ("Include.jl", "run.jl", "config", "data", "src")
+            cp(joinpath(_ROOT, path), joinpath(temporary, path));
+        end
+        write(joinpath(temporary, "TRACK.txt"), "standard\n");
+        mkpath(joinpath(temporary, "logs", "paper"));
+        settings_path = joinpath(temporary, "config", "funds.toml");
+        original = read(settings_path, String);
+        funds = load_funds(settings_path, "standard").funds;
+
+        # Results saved with the current settings make a report -
+        cli_save_results(temporary, "backtest", funds);
+        cli_save_results(temporary, "stress", funds);
+        matching = cli_report(temporary);
+        @test matching.code == 0
+        @test isfile(joinpath(temporary, "results", "FundReport.html"))
+
+        # After an edit of fund_b and a new backtest alone, the stress results are older than the settings -
+        edited = replace(original, "option_tickers = [\"KMI\", \"CBRE\"]" => "option_tickers = [\"KMI\"]");
+        @test edited != original
+        write(settings_path, edited);
+        cli_save_results(temporary, "backtest", load_funds(settings_path, "standard").funds);
+        stale = cli_report(temporary);
+        @test stale.code == 1
+        @test occursin("fund_b", stale.errors) && occursin("run.jl stress", stale.errors)
+        @test !occursin("fund_a", stale.errors)
     finally
         rm(temporary; recursive = true, force = true);
     end

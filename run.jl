@@ -6,6 +6,7 @@
 #   run_backtests      runs both funds and their benchmarks on the stored prices
 #   run_stress_tests   runs both funds on synthetic markets
 #   deployed_fund     looks up the fund named by deploy in config/funds.toml
+#   check_saved_fund   stops when a saved result used other fund settings than config/funds.toml
 #   run_report        builds the HTML report from the available saved results
 #   practicum_main    checks the command and runs the requested step
 #   practicum_run     reads the funds and dispatches a validated command
@@ -65,7 +66,8 @@ The path to `results/backtest.jld2`.
 
 ### Method
 
-Run each fund and its four benchmarks on the stored prices. Save the results by fund name.
+Run each fund and its four benchmarks on the stored prices. Save the results by fund name, with the fund's settings,
+so that `run_report` can check that the results match `config/funds.toml`.
 
 ### Course references
 
@@ -77,7 +79,8 @@ function run_backtests(funds::NamedTuple, settings::NamedTuple)::String
     for k ∈ 1:length(funds.funds)
         fund = funds.funds[k];
         println("Backtest for ", fund.name);
-        results[fund.name] = (backtest = backtest(fund, settings), benchmarks = benchmarks_real(fund, settings));
+        results[fund.name] = (backtest = backtest(fund, settings), benchmarks = benchmarks_real(fund, settings),
+            fund = fund);
     end
     return save_run_results(joinpath(_ROOT, "results", "backtest.jld2"), results);
 end
@@ -96,7 +99,8 @@ The path to `results/stress.jld2`.
 
 ### Method
 
-Run each fund on the synthetic markets. Save the results by fund name.
+Run each fund on the synthetic markets. Save the results by fund name, with the fund's settings added as the field
+`fund`, so that `run_report` can check that the results match `config/funds.toml`.
 
 ### Course references
 
@@ -108,7 +112,7 @@ function run_stress_tests(funds::NamedTuple, settings::NamedTuple)::String
     for k ∈ 1:length(funds.funds)
         fund = funds.funds[k];
         println("Stress test for ", fund.name, " on ", settings.stress_paths, " paths");
-        results[fund.name] = stress(fund, settings; paths = settings.stress_paths);
+        results[fund.name] = merge(stress(fund, settings; paths = settings.stress_paths), (fund = fund,));
     end
     return save_run_results(joinpath(_ROOT, "results", "stress.jld2"), results);
 end
@@ -143,6 +147,43 @@ function deployed_fund(funds::NamedTuple)::NamedTuple
 end
 
 """
+    check_saved_fund(entry, fund, step)
+
+### Arguments
+
+- `entry`: One fund's saved backtest or stress result, or `nothing` when the step has no saved result for the fund.
+- `fund`: The fund's current settings from `load_funds`.
+- `step`: `"backtest"` or `"stress"`, the step that saved `entry`.
+
+### Returns
+
+`nothing`. Stops with an `ArgumentError` that names the fund and the command to rerun when the saved result used
+other settings than `config/funds.toml`.
+
+### Method
+
+Compare the settings saved with the result to the fund's current settings. A result saved without settings counts as
+a result of other settings.
+
+### Course references
+
+None.
+"""
+function check_saved_fund(entry, fund::NamedTuple, step::String)::Nothing
+    # A step without a saved result for this fund leaves its section of the report empty -
+    if isnothing(entry)
+        return nothing;
+    end
+
+    # The saved settings must equal the fund's current settings -
+    if !hasproperty(entry, :fund) || !isequal(entry.fund, fund)
+        throw(ArgumentError("The saved $(step) results of $(fund.name) come from other settings than config/funds.toml. " *
+            "Run julia --project=. --startup-file=no run.jl $(step), then run.jl report again."));
+    end
+    return nothing;
+end
+
+"""
     run_report(funds, settings)
 
 ### Arguments
@@ -156,7 +197,8 @@ The path to `results/FundReport.html`.
 
 ### Method
 
-Read the saved runs and paper logs. Leave a step empty if its results have yet to be saved.
+Read the saved runs and paper logs. Leave a step empty if its results have yet to be saved. Stop with
+`check_saved_fund` when a saved result used other settings than `config/funds.toml`.
 
 ### Course references
 
@@ -180,8 +222,13 @@ function run_report(funds::NamedTuple, settings::NamedTuple)::String
     entries = NamedTuple[];
     for k ∈ 1:length(funds.funds)
         fund = funds.funds[k];
-        saved = get(saved_backtests, fund.name, (backtest = nothing, benchmarks = nothing));
+        saved = get(saved_backtests, fund.name, nothing);
         stress_result = get(saved_stress, fund.name, nothing);
+        check_saved_fund(saved, fund, "backtest");
+        check_saved_fund(stress_result, fund, "stress");
+        if isnothing(saved)
+            saved = (backtest = nothing, benchmarks = nothing);
+        end
         gate_table = nothing;
         if !isnothing(stress_result)
             gate_table = gates(stress_result, settings);
