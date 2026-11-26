@@ -7,6 +7,7 @@
 using DataFrames, Dates
 
 include(joinpath(@__DIR__, "fixtures", "report_results.jl"))
+include(joinpath(_ROOT, "test", "paper_log_checks.jl"))
 
 # Is the text well-formed XML? The report and its charts must pass the strict parser of Python's standard library -
 function report_parses_as_xml(text::String)::Bool
@@ -224,4 +225,8 @@ end
     @test nrow(log.tickets) == 8
     @test log.tickets.limit_price[log.tickets.tag .== "prac-20261130-04"] == [4.35]
     @test log.tickets.limit_price[log.tickets.tag .== "prac-20261130-06"] == [0.9998]
+
+    # Every matched fill of the fixture's log is an order of its ticket, so the checker's paper check passes -
+    fund =(name = "fund_a", design = "menu", tickers = ["AAPL", "APH", "XOM"], fixed_income = "SGOV")
+    @test check_paper_sleeves(dir, fund)
 end

@@ -71,19 +71,21 @@ dir is the paper log folder. fund contains the deployed fund settings.
 
 ### Returns
 
-True when the check passes.
+True when the check passes. Stops with an error when a matched fill's tag is not an order of a ticket in `dir`.
 
 ### Method
 
-Use the filled quantity and the match flag in fills.csv. Match the symbol to the type of sleeve.
+Use the filled quantity and the match flag in fills.csv. Each matched fill carries the tag that `run.jl paper` wrote
+into a ticket, `prac-YYYYMMDD-NN`. Match the symbol to the type of sleeve.
 
 ### Course references
 
 None.
 """
 function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
-    # The fill must have reached Alpaca, match the ticket, and have a positive filled quantity -
+    # Read the fills and the tags of the ticket orders. run.jl paper tags each order prac-YYYYMMDD-NN -
     fills = read_log(joinpath(dir, "fills.csv"));
+    ticket_tags = Set{String}(ticket_orders(dir).tag);
     equity = false;
     fixed_income = false;
     option = false;
@@ -93,9 +95,22 @@ function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
     end
     universe = load_universe(joinpath(_ROOT, "data", "universe.csv"));
     for k ∈ 1:nrow(fills)
+        # The fill must have reached Alpaca, match the ticket, and have a positive filled quantity -
         if fills.matched[k] !== true || ismissing(fills.filled[k]) || !(0.0 < fills.filled[k] < Inf)
             continue;
         end
+
+        # The tag of a matched fill is an order of a submitted ticket -
+        tag = "";
+        if !ismissing(fills.tag[k])
+            tag = String(fills.tag[k]);
+        end
+        if !occursin(r"^prac-\d{8}-\d{2,}$", tag) || !(tag in ticket_tags)
+            throw(ArgumentError("fills.csv marks the fill of $(fills.symbol[k]) as matched, but its tag $(tag) is not " *
+                "an order of a ticket in logs/paper. Keep the ticket files that run.jl paper writes."));
+        end
+
+        # The symbol of the fill names its sleeve -
         symbol = String(fills.symbol[k]);
         normalized = replace(symbol, "USDG/USD" => "USDG", "USDGUSD" => "USDG");
         legs = split(symbol);

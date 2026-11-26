@@ -3,6 +3,7 @@
 using Test, CSV, DataFrames, Dates, Pkg;
 
 include(joinpath(@__DIR__, "..", "grading", "grade_night.jl"));
+include(joinpath(@__DIR__, "..", "..", "test", "paper_log_checks.jl"));
 
 # The fund settings of the fixtures: Standard funds even when the instructor suite runs on another track -
 const GRADING_TEST_FUNDS = Dict(
@@ -64,6 +65,47 @@ const GRADING_TEST_HELPER = """
     end
     """;
 
+"""
+Write a paper log in `dir` as `run.jl paper` writes it: five trading days in books.csv, one ticket whose orders carry
+the tags `prac-20261201-01` to `-03`, and a matched fill of each order in fills.csv. `tags` replaces the fill tags.
+"""
+function grading_test_paper(dir::String, track::String; tags::Vector{String} = String[])::Nothing
+    mkpath(dir);
+    books = "date,alpaca_equity,income,interest,fund_value\n";
+    for day ∈ (1, 2, 3, 4, 7)
+        books *= "2026-12-0$(day),100100,0,0,100100\n";
+    end
+    write(joinpath(dir, "books.csv"), books);
+
+    # One ticket order for each sleeve: a stock, the fixed income, and a one-leg option -
+    symbols = ["AAPL", "SGOV", "APH", "APH261218C00100000"];
+    if track == "expert"
+        symbols = ["SPY", "TLT", "SPY", "SPY261218P00500000"];
+    end
+    ticket_tags = ["prac-20261201-01", "prac-20261201-02", "prac-20261201-03"];
+    ticket = "date = 2026-12-01\nnumber = 1\nnotes = []\n";
+    for k ∈ 1:2
+        ticket *= "\n[[orders]]\ntag = \"$(ticket_tags[k])\"\nasset = \"stock\"\nsymbol = \"$(symbols[k])\"\n" *
+            "side = \"buy\"\nqty = 1\n";
+    end
+    ticket *= "\n[[orders]]\ntag = \"$(ticket_tags[3])\"\nasset = \"option\"\nsymbol = \"$(symbols[3])\"\n" *
+        "side = \"sell\"\nqty = 1\n\n[[orders.legs]]\nsymbol = \"$(symbols[4])\"\nside = \"sell\"\nratio = 1\n";
+    write(joinpath(dir, "ticket-2026-12-01.toml"), ticket);
+
+    # The fills of the three orders, matched to the ticket -
+    if isempty(tags)
+        tags = ticket_tags;
+    end
+    fill_symbols = [symbols[1], symbols[2], symbols[4]];
+    fill_sides = ["buy", "buy", "sell"];
+    fills = "date,tag,symbol,side,ordered,filled,average_price,status,matched\n";
+    for k ∈ 1:3
+        fills *= "2026-12-01,$(tags[k]),$(fill_symbols[k]),$(fill_sides[k]),1,1,100,filled,true\n";
+    end
+    write(joinpath(dir, "fills.csv"), fills);
+    return nothing;
+end
+
 """Fill the completion lines of a starter copy with its hints, as instructor/tests/fixtures/submission_proof.py does."""
 function grading_test_fill(path::String)::Nothing
     fixtures = joinpath(@__DIR__, "fixtures");
@@ -109,20 +151,7 @@ function grading_test_zip(root::String, downloads::String, filename::String; sou
         # A submitted report makes an intentionally false claim. Grading must use the fresh run -
         write(joinpath(fixture, "results", "Report.md"), "track: $(track)\nchecks: 99/99\nscore: 3 or 4\n");
         if paper
-            books = "date,alpaca_equity,income,interest,fund_value\n";
-            for day ∈ (1, 2, 3, 4, 7)
-                books *= "2026-12-0$(day),100100,0,0,100100\n";
-            end
-            write(joinpath(fixture, "logs", "paper", "books.csv"), books);
-            symbols = ["AAPL", "SGOV", "APH261218C00100000"];
-            if track == "expert"
-                symbols = ["SPY", "TLT", "SPY261218P00500000"];
-            end
-            fills = "date,tag,symbol,side,ordered,filled,average_price,status,matched\n" *
-                "2026-12-01,stock-fixture,$(symbols[1]),buy,1,1,200,filled,true\n" *
-                "2026-12-01,bond-fixture,$(symbols[2]),buy,1,1,100,filled,true\n" *
-                "2026-12-01,call-fixture,$(symbols[3]),sell,1,1,1,filled,true\n";
-            write(joinpath(fixture, "logs", "paper", "fills.csv"), fills);
+            grading_test_paper(joinpath(fixture, "logs", "paper"), track);
         end
 
         # Place only a dummy filename and harmless content in the rejected archive -
@@ -281,6 +310,38 @@ end
 
         # The fund settings must parse as TOML -
         @test occursin("funds.toml", grading_test_lint(work, "expert", expert, lint_names; funds = "[fund_a\n"));
+    finally
+        rm(work; recursive = true, force = true);
+    end
+end
+
+@testset "Paper evidence needs the tags of a submitted ticket" begin
+    fund =(name = "fund_a", design = "menu", tickers = ["AAPL", "APH"], fixed_income = "SGOV");
+    work = mktempdir();
+    try
+        # The log that run.jl paper writes passes -
+        honest = joinpath(work, "honest");
+        grading_test_paper(honest, "standard");
+        @test check_paper_sleeves(honest, fund);
+
+        # Fills copied from a fixture carry fixture tags, and the check stops with a message that names the tag -
+        for tags ∈ (["proof-0", "proof-1", "proof-2"], ["stock-fixture", "bond-fixture", "call-fixture"],
+            ["prac-20261201-01", "prac-20261201-02", "prac-20261201-09"])
+            copied = joinpath(work, "copied-" * tags[3]);
+            grading_test_paper(copied, "standard"; tags = tags);
+            @test_throws ArgumentError check_paper_sleeves(copied, fund);
+        end
+        message = "";
+        try
+            check_paper_sleeves(joinpath(work, "copied-proof-2"), fund);
+        catch err
+            message = sprint(showerror, err);
+        end
+        @test occursin("proof-0", message) && occursin("ticket", message);
+
+        # A log without its ticket fails too -
+        rm(joinpath(honest, "ticket-2026-12-01.toml"));
+        @test_throws ArgumentError check_paper_sleeves(honest, fund);
     finally
         rm(work; recursive = true, force = true);
     end

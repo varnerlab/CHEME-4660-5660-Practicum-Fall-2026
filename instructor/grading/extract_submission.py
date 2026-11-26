@@ -77,19 +77,22 @@ def extract_inputs(zip_path, workdir):
     with zipfile.ZipFile(zip_path) as archive:
         members = validate_entries(archive)
         track, required = required_inputs(archive, members)
-        to_copy = required | (PAPER_INPUTS & members.keys())
         allowed = required | DIRECTORIES | RESULTS | PAPER_INPUTS | {"logs/paper/state.toml", "logs/paper/.gitkeep"}
 
-        # Ticket paths use the same date and sequence format as submit.jl.
-
+        # Ticket paths use the same date and sequence format as submit.jl. The paper check reads the TOML tickets.
         ticket = re.compile(r"logs/paper/ticket-\d{4}-\d{2}-\d{2}(?:-\d+)?\.(toml|md)")
+        tickets = set()
         for name in members:
-            if name not in allowed and ticket.fullmatch(name) is None:
+            matched = ticket.fullmatch(name)
+            if name not in allowed and matched is None:
                 raise SubmissionError("ZIP contains a file outside the submission paths.")
+            if matched is not None and matched.group(1) == "toml":
+                tickets.add(name)
+        to_copy = required | (PAPER_INPUTS & members.keys()) | tickets
         if sum(members[name].file_size for name in to_copy) > MAX_INPUT_BYTES:
             raise SubmissionError("The source, settings, answers, and paper logs exceed the grading size limit.")
 
-        # Every written path comes from the fixed list above, never an unchecked ZIP member.
+        # Every written path comes from the fixed list above or matches the ticket pattern, never an unchecked ZIP member.
         for name in sorted(to_copy):
             target = workdir / name
             target.parent.mkdir(parents=True, exist_ok=True)
