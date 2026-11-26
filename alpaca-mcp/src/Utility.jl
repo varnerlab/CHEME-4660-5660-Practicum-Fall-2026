@@ -16,8 +16,7 @@ const PAPER_ENDPOINT = "https://paper-api.alpaca.markets/v2";
     credentials_path(root::String) -> String
 
 The path to the credentials file. When the environment variable `ALPACA_CREDENTIALS` holds a path, the server uses
-that file. Otherwise, the server uses `~/.alpaca/apidata.toml`, the same file that `julia run.jl paper` reads. Both
-paths are outside the practicum folder, so a commit or a submission never carries the keys.
+that file. Otherwise, the server uses `~/.alpaca/apidata.toml`, the same file that `run.jl paper` reads.
 
 ### Arguments
 - `root::String`: the server folder, e.g., `ALPACA_MCP_ROOT`. The path does not depend on it.
@@ -100,7 +99,7 @@ function load_server_configuration(path::String; refuse_inside::String = "")::Di
 
     # check: does the file exist?
     if (isfile(path) == false)
-        configuration["setup_error"] = "We cannot find the credentials file. Copy conf/apidata-template.toml to " *
+        configuration["setup_error"] = "We cannot find the credentials file. Copy alpaca-mcp/conf/apidata-template.toml to " *
             "~/.alpaca/apidata.toml and paste your paper key and secret into it, or set ALPACA_CREDENTIALS to the path of your file.";
         return configuration;
     end
@@ -111,19 +110,19 @@ function load_server_configuration(path::String; refuse_inside::String = "")::Di
     try
         contents = TOML.parsefile(path);
     catch
-        configuration["setup_error"] = "We cannot read the credentials file. Compare it with conf/apidata-template.toml.";
+        configuration["setup_error"] = "We cannot read the credentials file. Compare it with alpaca-mcp/conf/apidata-template.toml.";
         return configuration;
     end
 
     # check: does the file have a [Credentials] section with the three entries?
     if (haskey(contents, "Credentials") == false)
-        configuration["setup_error"] = "The credentials file has no [Credentials] section. Compare it with conf/apidata-template.toml.";
+        configuration["setup_error"] = "The credentials file has no [Credentials] section. Compare it with alpaca-mcp/conf/apidata-template.toml.";
         return configuration;
     end
     credentials = contents["Credentials"];
     for name ∈ ("endpoint", "key", "secret")
         if (haskey(credentials, name) == false)
-            configuration["setup_error"] = "The [Credentials] section has no $(name) entry. Compare it with conf/apidata-template.toml.";
+            configuration["setup_error"] = "The [Credentials] section has no $(name) entry. Compare it with alpaca-mcp/conf/apidata-template.toml.";
             return configuration;
         end
     end

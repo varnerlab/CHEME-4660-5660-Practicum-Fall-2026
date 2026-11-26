@@ -4,7 +4,7 @@
 # 2. In that file, replace the text between the quotes on the key and secret lines with the key and secret of
 #    your paper account. Alpaca shows them on the paper dashboard, under API Keys.
 #
-# Your key and secret are like a password: do not share them. julia run.jl paper and the server both refuse a
+# Your key and secret are like a password: do not share them. run.jl paper and the server both refuse a
 # credentials file inside the practicum folder, and both work only with the paper endpoint below.
 
 [Credentials]

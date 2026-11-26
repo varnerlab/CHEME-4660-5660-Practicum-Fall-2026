@@ -1,6 +1,5 @@
 # The Alpaca server of the practicum, for the Codex command-line tool. Codex reads
-# this file when you start it in the practicum folder and trust the folder. The
-# same server starts from alpaca-mcp/ with the file there.
+# this file when you start it in the practicum folder and trust the folder.
 [mcp_servers.alpaca]
 command = "julia"
 args = ["--startup-file=no", "--project=.", "alpaca-mcp/server.jl"]

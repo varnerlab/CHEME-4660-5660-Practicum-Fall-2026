@@ -174,7 +174,7 @@ end
     report_results(paper_dir::String; partial::Bool = false) -> NamedTuple
 
 Build the results of two funds for `write_report`. With `partial = true`, fund_b has no stress results and there is no
-paper log, as after `julia run.jl backtest` alone.
+paper log, as after `run.jl backtest` alone.
 """
 function report_results(paper_dir::String; partial::Bool = false)
     settings = _SETTINGS

@@ -382,7 +382,7 @@ function _add_account_tools!(tools::Array{MyMCPToolModel,1})::Nothing
         inputschema = _input_schema(properties, ["underlying_symbols"]), handler = _get_option_contracts)));
 
     properties = Dict{String,Any}();
-    properties["symbol"] = _property("string", "The option contract symbol or its id, e.g., SPY261120C00600000.");
+    properties["symbol"] = _property("string", "The option contract symbol or its id, e.g., AAPL261218C00200000.");
     push!(tools, build(MyMCPToolModel, (name = "get_option_contract",
         description = "One option contract: its type, strike price (USD per share), expiration date, size (shares per contract), and status.",
         inputschema = _input_schema(properties, ["symbol"]), handler = _get_option_contract)));

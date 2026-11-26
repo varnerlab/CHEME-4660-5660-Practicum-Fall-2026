@@ -3,7 +3,7 @@
 # =============================================================================
 # server.jl runs this file when a host starts the server. It finds this folder,
 # activates the practicum environment (the Project.toml one folder up), and loads
-# the server code. The server loads only the packages it needs, so it starts quickly.
+# the server code.
 # =============================================================================
 
 # the folder of this file, so nothing depends on the working directory. The guard makes running this file again harmless -
@@ -12,7 +12,7 @@ if !isdefined(@__MODULE__, :ALPACA_MCP_ROOT)
 end
 
 # activate the practicum environment, the folder above this one, so the server runs with the same Alpaca package
-# as julia run.jl paper. Pkg writes its messages to the standard error stream -
+# as run.jl paper. Pkg writes its messages to the standard error stream -
 import Pkg
 Pkg.activate(dirname(ALPACA_MCP_ROOT));
 

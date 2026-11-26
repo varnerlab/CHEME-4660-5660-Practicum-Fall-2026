@@ -160,8 +160,8 @@ end
 
     # Two backtest charts and one fan; fund_b has no stress test, and there is no paper log -
     @test count("<svg", html) == 3
-    @test occursin("julia run.jl stress", html)
-    @test occursin("julia run.jl paper", html)
+    @test occursin("<code>julia --project=. --startup-file=no run.jl stress</code>", html)
+    @test occursin("<code>run.jl paper</code>", html)
     @test report_parses_as_xml(html)
 end
 

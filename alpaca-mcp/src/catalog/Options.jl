@@ -2,7 +2,7 @@
 # Practicum Alpaca server: the Options tools
 # =============================================================================
 # The handlers of the tools for option market data, followed by _add_options_tools!(...), which lists each tool's
-# name, description, input schema, and handler. An option is named by its OCC symbol, e.g., AAPL251219C00200000.
+# name, description, input schema, and handler. An option is named by its OCC symbol, e.g., AAPL261218C00200000.
 # One contract covers 100 shares, and the prices are in USD per share of the underlying.
 # =============================================================================
 
@@ -137,7 +137,7 @@ end
 # The property of a list of option symbols -
 function _option_symbols_property()::Dict{String,Any}
 
-    return _symbols_property("The OCC symbols of the option contracts, e.g., [\"AAPL251219C00200000\"].");
+    return _symbols_property("The OCC symbols of the option contracts, e.g., [\"AAPL261218C00200000\"].");
 end
 
 # Add the tools of this file to the list of tools of the server -

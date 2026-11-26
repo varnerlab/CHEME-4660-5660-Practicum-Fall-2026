@@ -492,7 +492,8 @@ end
     @test_throws ArgumentError fresh_account_check(fresh, ko, reconcile_no_orders, _SETTINGS)
     message = reconcile_message(() -> fresh_account_check(fresh, ko, reconcile_no_orders, _SETTINGS))
     @test occursin("KO", message) && occursin("PAPER-TRADING.md", message) && occursin("Reset", message)
-    @test occursin("100,000", message) && occursin("julia run.jl paper", message) && !occursin("Cancel", message)
+    @test occursin("100,000", message) && occursin("julia --project=. --startup-file=no run.jl paper", message)
+    @test !occursin("Cancel", message)
 
     # Equity within 1% of USD 100,000 is fresh, and equity 1.1% below is not -
     near = copy(fresh); near.equity .= 99_100.0
@@ -511,7 +512,8 @@ end
     @test_throws ArgumentError fresh_account_check(fresh, reconcile_empty_positions, msft_order, _SETTINGS)
     message = reconcile_message(() -> fresh_account_check(fresh, reconcile_empty_positions, msft_order, _SETTINGS))
     @test occursin("it has 1 open order (MSFT)", message) && occursin("no open orders", message)
-    @test occursin("Cancel the open orders on Alpaca's paper dashboard, and run julia run.jl paper again.", message)
+    @test occursin("Cancel the open orders on Alpaca's paper dashboard, and run " *
+        "julia --project=. --startup-file=no run.jl paper again.", message)
     @test !occursin("reset", lowercase(message)) && occursin("PAPER-TRADING.md", message)
     message = reconcile_message(() -> fresh_account_check(fresh, ko, open_orders, _SETTINGS))
     @test occursin("it holds KO, it has 4 open orders (SPY, SPY261218P00575000, USDG/USD, MSFT), and its equity", message)
@@ -530,20 +532,22 @@ end
     needs = "The first paper run needs an account with no positions, no open orders, and equity within 1% of USD " *
         "100,000.00. "
     reset = "Reset the paper account to USD 100,000 on Alpaca's paper dashboard, copy the account's API keys into your " *
-        "credentials file, and run julia run.jl paper again. PAPER-TRADING.md shows each step."
+        "credentials file, and run julia --project=. --startup-file=no run.jl paper again. " *
+        "PAPER-TRADING.md shows each step."
     @test fresh_text(far, reconcile_empty_positions, reconcile_no_orders) ==
         "The paper account is not fresh: its equity is USD 98,900.00. " * needs * reset
     @test fresh_text(fresh, ko, reconcile_no_orders) ==
         "The paper account is not fresh: it holds KO, and its equity is USD 100,000.00. " * needs * reset
     @test fresh_text(fresh, reconcile_empty_positions, msft_order) ==
         "The paper account is not fresh: it has 1 open order (MSFT), and its equity is USD 100,000.00. " * needs *
-        "Cancel the open orders on Alpaca's paper dashboard, and run julia run.jl paper again. PAPER-TRADING.md shows " *
-        "each step."
+        "Cancel the open orders on Alpaca's paper dashboard, and run " *
+        "julia --project=. --startup-file=no run.jl paper again. " *
+        "PAPER-TRADING.md shows each step."
     @test fresh_text(fresh, ko, open_orders) ==
         "The paper account is not fresh: it holds KO, it has 4 open orders (SPY, SPY261218P00575000, USDG/USD, MSFT), " *
         "and its equity is USD 100,000.00. " * needs * "Cancel the open orders on Alpaca's paper dashboard, reset the " *
-        "paper account to USD 100,000, copy the account's API keys into your credentials file, and run julia run.jl " *
-        "paper again. PAPER-TRADING.md shows each step."
+        "paper account to USD 100,000, copy the account's API keys into your credentials file, and run " *
+        "julia --project=. --startup-file=no run.jl paper again. PAPER-TRADING.md shows each step."
 
     # paper_run on a first run, with the KO shares of an earlier demo still in the account, stops with the reset steps
     # before it writes a ticket or the books -
@@ -799,7 +803,7 @@ end
 
 # ---------------------------------------------------------------------------------------------------------
 # Every option order of the ticket names the position_intent of each leg, and the bundled MCP
-# server sends the same Alpaca request bodies as julia run.jl paper --send.
+# server sends the same Alpaca request bodies as run.jl paper --send.
 # ---------------------------------------------------------------------------------------------------------
 
 # The bundled server, loaded once, from this repository's environment -
