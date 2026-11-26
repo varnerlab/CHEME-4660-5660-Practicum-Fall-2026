@@ -49,14 +49,18 @@ const PAUSE = 0.4;             # seconds between two requests
 const ALIASES = Dict("BK" => "BNY");   # Bank of New York Mellon renamed its ticker in 2026
 
 # Alpaca's "all" adjustment does not join the series across these spin-offs and mergers (the one-day jump is an
-# artifact of the adjustment, not a loss of wealth). Closes before the restart day are set to NaN, so the ticker's
-# history starts on that day. EXE: the old Chesapeake stock was cancelled in bankruptcy and the new stock listed on 2021-02-10 -
+# artifact of the adjustment, not a loss of wealth). DOW and SMCI had months without trades, on which Alpaca repeats
+# the last close with zero volume. Bars before the restart day are set to NaN, so the ticker's history starts on that
+# day.
+# EXE: the old Chesapeake stock was cancelled in bankruptcy and the new stock listed on 2021-02-10 -
 const RESTARTS = Dict(
     "RTX" => (Date(2020, 4, 3), "Raytheon merger with United Technologies and the Carrier and Otis spin-offs"),
     "APTV" => (Date(2017, 12, 5), "spin-off of Delphi Technologies"),
     "EQT" => (Date(2018, 11, 13), "spin-off of Equitrans Midstream"),
     "SW" => (Date(2016, 5, 16), "the adjusted series of the predecessor stock is scaled wrongly before this day"),
     "EXE" => (Date(2021, 2, 10), "the old Chesapeake stock was cancelled in bankruptcy and the new stock listed"),
+    "DOW" => (Date(2019, 4, 2), "Dow Chemical stopped trading in the 2017 DowDuPont merger, and Dow Inc. listed"),
+    "SMCI" => (Date(2020, 1, 14), "delisted from Nasdaq in August 2018, with no trades until it listed again"),
 );
 
 # The credentials path: the environment variable, or the default. It must be outside the practicum folder -
