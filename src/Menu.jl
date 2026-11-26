@@ -2047,6 +2047,7 @@ function check_orders(orders::Vector{Order}, view::MarketView, book::Book, fund:
     stocks = stock_values(projected, view);
     gross = stocks.long + stocks.short;
 
+    # Check the orders one at a time. An order that breaks a rule is dropped with a note -
     for k ∈ 1:length(orders)
         order = orders[k];
         start = "$(view.date): dropped the order to $(order_label(order))";

@@ -4,8 +4,15 @@
 #   submission_files     lists the files the ZIP may contain
 #   build_submission     checks the folder and builds the ZIP in dist/
 #
-# Names: root is the practicum folder. paths are relative to root. archive is the finished ZIP.
-# Julia notes: walkdir lists a folder without following links. mktempdir supplies a private staging folder.
+# Names used in this file:
+#   root      the practicum folder
+#   paths     the files of the submission, relative to root
+#   archive   the finished ZIP, dist/practicum-submission.zip
+#
+# Julia notes for this file:
+#   walkdir(root)        lists every folder under root, with its folders and files, without following links
+#   mktempdir(dist)      makes a private staging folder inside dist
+#   `program arguments`  backticks form a command (a Cmd) that run starts as a separate program
 
 using Pkg;
 
@@ -33,22 +40,25 @@ function submission_files(root::String, track::String)::Vector{String}
     # All submissions have a track, the fund settings, the source, and the answers -
     track_name = titlecase(track);
     paths = ["TRACK.txt", "config/funds.toml", "src/$(track_name).jl", "responses/$(track_name).md"];
-    for path ∈ paths
-        if !isfile(joinpath(root, path))
-            throw(ArgumentError("The submission is missing $(path)."));
+    for k ∈ 1:length(paths)
+        if !isfile(joinpath(root, paths[k]))
+            throw(ArgumentError("The submission is missing $(paths[k])."));
         end
     end
 
     # Add the output files written by the checker and the three tests -
-    for file ∈ ("backtest.jld2", "stress.jld2", "FundReport.html", "Report.md")
-        path = joinpath("results", file);
+    outputs = ["backtest.jld2", "stress.jld2", "FundReport.html", "Report.md"];
+    for k ∈ 1:length(outputs)
+        path = joinpath("results", outputs[k]);
         if isfile(joinpath(root, path))
             push!(paths, path);
         end
     end
     paper = joinpath(root, "logs", "paper");
     if isdir(paper)
-        for file ∈ readdir(paper)
+        paper_files = readdir(paper);
+        for k ∈ 1:length(paper_files)
+            file = paper_files[k];
             if file in ("fills.csv", "books.csv", "ledger.csv", "state.toml") ||
                occursin(r"^ticket-\d{4}-\d{2}-\d{2}(?:-\d+)?\.(toml|md)$", file)
                 push!(paths, joinpath("logs", "paper", file));
@@ -81,11 +91,12 @@ None.
 function build_submission(root::String)::String
     # Refuse a credentials file anywhere in the practicum folder -
     root = abspath(root);
-    for (_, directories, files) ∈ walkdir(root)
+    folders = collect(walkdir(root));
+    for k ∈ 1:length(folders)
+        files = folders[k][3];
         if "apidata.toml" in files
             throw(ArgumentError("Move apidata.toml outside the practicum folder before building the submission."));
         end
-        filter!(!=(".git"), directories);
     end
 
     # Find the selected track and the files to stage -
@@ -105,7 +116,8 @@ function build_submission(root::String)::String
     try
         mkpath(joinpath(staging, "results"));
         mkpath(joinpath(staging, "logs", "paper"));
-        for path ∈ paths
+        for k ∈ 1:length(paths)
+            path = paths[k];
             source = joinpath(root, path);
             cursor = source;
             while cursor != root

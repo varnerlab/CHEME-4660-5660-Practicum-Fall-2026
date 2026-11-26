@@ -1,5 +1,18 @@
 # Standard part checks. Each function returns true when its part passes on the supplied inputs.
 # The checker calls the functions in the order listed by standard_public_checks.
+#
+# Functions in this file:
+#   check_minimum_variance   checks minimum_variance_weights on fixed inputs
+#   check_utility_weights    checks utility_weights on fixed inputs
+#   check_covered_call       checks covered_call_order on fixed inputs
+#   check_cash_secured_put   checks cash_secured_put_order on fixed inputs
+#   check_protective_put     checks protective_put_order on fixed inputs
+#   check_vertical_spread    checks vertical_spread_order on fixed inputs
+#   standard_public_checks   lists the six checks with their names in the report
+#
+# Names used in this file:
+#   weights   the weights that minimum_variance_weights returns (fraction of the sleeve)
+#
 # Julia notes: ≈ compares numbers within a tolerance. A tuple of named fields is a NamedTuple.
 
 """
@@ -47,6 +60,7 @@ Compare the student function on fixed inputs with the expected result.
 Portfolio construction and options.
 """
 function check_utility_weights()::Bool
+    # The negative score gets no weight, and the two positive scores share the sleeve -
     return utility_weights([0.5, -0.2, 0.3]) ≈ [0.625, 0.0, 0.375];
 end
 
@@ -70,6 +84,7 @@ Compare the student function on fixed inputs with the expected result.
 Portfolio construction and options.
 """
 function check_covered_call()::Bool
+    # 250 shares cover 2 contracts, and the target strike 106.365 rounds up to 107.0 -
     return covered_call_order(250.0, 101.3, 0.05, 1.0) == (contracts = 2, strike = 107.0);
 end
 
@@ -93,6 +108,7 @@ Compare the student function on fixed inputs with the expected result.
 Portfolio construction and options.
 """
 function check_cash_secured_put()::Bool
+    # The target strike 96.235 rounds down to 96.0, and USD 20,000 secures 2 contracts of USD 9,600 -
     return cash_secured_put_order(20_000.0, 101.3, 0.05, 1.0) == (contracts = 2, strike = 96.0);
 end
 
@@ -116,6 +132,7 @@ Compare the student function on fixed inputs with the expected result.
 Portfolio construction and options.
 """
 function check_protective_put()::Bool
+    # A USD 200,000 hedge at β = 1.0 needs 4 contracts at a price of USD 500, and the strike 475.0 is on the grid -
     return protective_put_order(200_000.0, 1.0, 500.0, 0.05, 2.5) == (contracts = 4, strike = 475.0);
 end
 
@@ -139,6 +156,7 @@ Compare the student function on fixed inputs with the expected result.
 Portfolio construction and options.
 """
 function check_vertical_spread()::Bool
+    # A bull call spread on a 2.5 grid and a bull put spread on a 1.0 grid, each with both strikes on its grid -
     return vertical_spread_order(101.3, 0.05, "bull_call", 2.5) ==
         (kind = :call, buy_strike = 102.5, sell_strike = 107.5) &&
         vertical_spread_order(101.3, 0.05, "bull_put", 1.0) ==
@@ -150,7 +168,7 @@ Return the six part checks shared by the Standard and Advanced tracks.
 
 ### Arguments
 
-None. The check uses fixed inputs.
+None.
 
 ### Returns
 

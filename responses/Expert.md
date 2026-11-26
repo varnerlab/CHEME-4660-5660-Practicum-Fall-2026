@@ -5,9 +5,9 @@ numbers from [your fund report](../results/FundReport.html). Replace each `TODO`
 line with your answer. Keep the marker lines around each answer, because the
 checker reads those lines.
 
-## 1. Which variant do you expect to hold up under stress?
+## 1. Which fund do you expect to hold up under stress?
 
-Answer before you write any code. Which setting will you change between the two variants of your decision function? Predict which variant will fare better across the synthetic markets. Name the sleeve you expect to lose the most on its worst paths and explain why.
+Answer before you write any code. Which setting of `decide` will you change between the two funds? Predict which fund will fare better across the synthetic markets. Name the sleeve you expect to lose the most on the worst paths and explain why.
 
 <!-- answer-1:start -->
 TODO: Answer Question 1.
@@ -15,15 +15,15 @@ TODO: Answer Question 1.
 
 ## 2. What did the setting change?
 
-Cite numbers from the **Backtest** and **Stress test** sections to compare the two variants. Which gates did each variant pass or fail? Explain one difference that follows from the setting you changed.
+Cite numbers from the **Backtest** and **Stress test** sections to compare the two funds. Which gates did each fund pass or fail? Explain one difference that follows from the setting you changed.
 
 <!-- answer-2:start -->
 TODO: Answer Question 2.
 <!-- answer-2:end -->
 
-## 3. Which variant did you deploy?
+## 3. Which fund did you deploy?
 
-Explain your choice using the deployment gates. Cite numbers from the **Paper test** and another section of the report. Explain a difference between the paper result and the model, using a fill, an option price, or a distribution credit.
+Explain your choice using the deployment gates. Cite numbers from the **Paper test** and another section of the report. Explain a difference between the paper test and that section, using a fill, an option price, or a distribution credit.
 
 <!-- answer-3:start -->
 TODO: Answer Question 3.

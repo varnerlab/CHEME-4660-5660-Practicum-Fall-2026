@@ -476,11 +476,10 @@ None. This function lays out a chart and uses no method from the lectures.
 """
 function date_ticks(dates::Vector{Date})::Tuple{Vector{Int},Vector{String}}
 
+    # The ticks and their labels. A long axis: the first trading day of each quarter -
     indices = Int[];
     labels = String[];
     n = length(dates);
-
-    # A long axis: the first trading day of each quarter -
     if Dates.value(dates[n] - dates[1]) > 180
         for k ∈ 1:n
             new_month = false;
@@ -597,6 +596,7 @@ None. This function lays out a chart and uses no method from the lectures.
 function legend_svg(labels::Vector{String}, colors::Vector{String}, kinds::Vector{String}, opacities::Vector{String},
     left::Float64, right::Float64, y::Float64)::Tuple{String,Float64}
 
+    # Place the entries from left to right, and start a new row when an entry does not fit -
     parts = String[];
     x = left;
     row_y = y;

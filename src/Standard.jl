@@ -295,7 +295,7 @@ function cash_secured_put_order(collateral::Float64, price::Float64, moneyness::
         # TODO 2: Count the whole contracts that the collateral secures.
         # Replace the error line below with this line:
         #     contracts = Int(floor(collateral / (100.0 * strike)));
-        error("Complete cash_secured_put_order: count the whole contracts that the collateral secures.");
+        contracts = error("Complete cash_secured_put_order: count the whole contracts that the collateral secures.");
     end
 
     return (contracts = contracts, strike = strike);

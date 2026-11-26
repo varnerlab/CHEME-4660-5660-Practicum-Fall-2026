@@ -147,7 +147,6 @@ println(io, "# The model price versus the market mid of near-the-money $(target_
 println(io, "# Each session takes the expiration nearest $(target_days) calendar days out ($(target_days - largest_day_gap) to $(target_days + largest_day_gap) days) and its calls and puts with a strike within $(round(Int, 100 * largest_moneyness))% of the close and a bid above zero.");
 println(io, "# The model price is option_value (src/Pricing.jl) with the archive close, T = days/365, the trailing $(_SETTINGS.vol_window)-day realized volatility of the stored closes (at least $(@sprintf("%.2f", _SETTINGS.vol_floor))), and the 3-month T-bill rate.");
 println(io, "# median_gap_pct is the median of 100 (model - mid) / mid over the contract quotes (percent of the mid); a negative gap means the model price sits below the market. contracts counts the contract quotes: one quote is the bid and the ask of one contract on one session. first_session and last_session are the first and the last session with a quote.");
-println(io, "# Built by instructor/universe/model_vs_market.jl.");
 CSV.write(io, rows; append = true, writeheader = true);
 close(io);
 println("Wrote $(nrow(rows)) rows to data/model-vs-market.csv.");

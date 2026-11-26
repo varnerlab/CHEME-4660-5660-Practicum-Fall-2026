@@ -139,8 +139,7 @@ course options archive.
 
 ### Method
 
-Read the file and skip the header lines that start with `#`. The instructor built the file from the archive with
-`instructor/universe/model_vs_market.jl`; the header lines say how.
+Read the file and skip the header lines that start with `#`.
 
 ### Course references
 
@@ -522,6 +521,7 @@ None. This function writes a table and uses no method from the lectures.
 """
 function table_html(headers::Vector{String}, numeric::Vector{Bool}, rows::Vector{Vector{String}})::String
 
+    # The parts of the table's HTML, starting with its opening tags -
     parts = String[];
     push!(parts, """<div class="table-wrap"><table>""");
 
@@ -963,6 +963,7 @@ None. This function writes the report and uses no method from the lectures.
 """
 function cover_html(results::NamedTuple)::String
 
+    # The parts of the cover, and the funds and settings it shows -
     parts = String[];
     funds = results.funds;
     settings = results.settings;
@@ -976,9 +977,8 @@ function cover_html(results::NamedTuple)::String
         title = title * xml_escape(funds[k].fund.name);
     end
 
-    # The track, in words -
+    # The track, in words, and the header with the title and the lead paragraph -
     track = uppercase(results.track[1:1]) * results.track[2:end];
-
     push!(parts, """<header class="cover"><div class="wrap">""");
     push!(parts, """<p class="eyebrow">CHEME 4660/5660 practicum · Fund report</p>""");
     push!(parts, "<h1>" * title * "</h1>");
@@ -1091,6 +1091,7 @@ single-index model.
 """
 function backtest_html(entry::NamedTuple, settings::NamedTuple)::String
 
+    # The heading of the fund's block: its name and its design -
     parts = String[];
     name = entry.fund.name;
     push!(parts, """<div class="fund-block">""");
@@ -1214,6 +1215,7 @@ The deployment gates of the stress test, from the lectures on synthetic markets.
 """
 function stress_html(entry::NamedTuple, settings::NamedTuple)::String
 
+    # The heading of the fund's block: its name and its design -
     parts = String[];
     name = entry.fund.name;
     push!(parts, """<div class="fund-block">""");
@@ -1329,6 +1331,7 @@ None. This function writes the report and uses no method from the lectures.
 """
 function margin_html(results::NamedTuple)::String
 
+    # The heading of the section, and the margin rule of the books -
     parts = String[];
     settings = results.settings;
     push!(parts, """<section id="margin"><h2>Margin calls</h2>""");
@@ -1340,6 +1343,7 @@ function margin_html(results::NamedTuple)::String
         "long shares and buy back short shares, just enough to meet the requirement again, and they buy back a short " *
         "call first when the sale would leave the short call without the shares that cover it.</p>");
 
+    # One row for each fund, and one line for each fund whose stress results hold no count -
     rows = Vector{String}[];
     lines = String[];
     for k ∈ 1:length(results.funds)
@@ -1437,6 +1441,7 @@ lectures.
 """
 function option_summary_html(entry::NamedTuple, gaps::DataFrame)::String
 
+    # The heading of the fund's block: its name and its design -
     parts = String[];
     name = entry.fund.name;
     push!(parts, """<div class="fund-block">""");
@@ -1553,6 +1558,7 @@ volatility, from the options lectures and the lectures on risk.
 """
 function options_html(results::NamedTuple)::String
 
+    # The heading of the section, the settings, and the table of the model-versus-market gaps -
     parts = String[];
     settings = results.settings;
     gaps = results.model_vs_market;
@@ -1681,6 +1687,7 @@ None. This function writes the report and uses no method from the lectures.
 """
 function paper_html(results::NamedTuple)::String
 
+    # The heading of the section -
     parts = String[];
     push!(parts, """<section id="paper"><h2>Paper test</h2>""");
 
@@ -1862,6 +1869,7 @@ None. This function writes the report and uses no method from the lectures.
 """
 function settings_html(results::NamedTuple)::String
 
+    # The heading of the section, and the files the settings come from -
     parts = String[];
     settings = results.settings;
     push!(parts, """<section id="settings"><h2>Run settings</h2>""");

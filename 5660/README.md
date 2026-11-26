@@ -8,7 +8,7 @@ You will build and compare two funds from the Advanced menu. You can test how a 
 
 - The practicum opens **Tuesday, December 1, 2026**. Upload your ZIP to Canvas by **Saturday, December 19, 2026 at 11:59 PM ET**.
 - You may submit early and revise with **New Attempt** on Canvas until the deadline. The teaching team posts feedback after the evening grading run.
-- The checks and your interpretation determine the grade. The practicum has no Magic Points. [Grading rubric](../RUBRIC.md)
+- The checks and your answers determine the grade. The practicum has no Magic Points. [Grading rubric](../RUBRIC.md)
 
 ## Getting started
 
@@ -16,7 +16,7 @@ You will build and compare two funds from the Advanced menu. You can test how a 
 2. Set `TRACK.txt` to `advanced`. [Track file](../TRACK.txt)
 3. Sketch the two funds you will compare and answer Question 1 before writing code. [Response file](../responses/Advanced.md)
 4. Complete the nine functions in `src/Advanced.jl`, including the six Standard functions, `ewls_update`, `bab_weights`, and `wheel_next`. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments. [Advanced starter](../src/Advanced.jl)
-5. Edit the two example funds. Set `estimates` to `"updated"` for any fund you want to run with updates. [Fund settings](../config/funds.toml)
+5. Edit the two example funds. Set `estimates` to `"updated"` for any fund that uses updated estimates. [Fund settings](../config/funds.toml)
 
 ## The Advanced menu
 
@@ -24,7 +24,7 @@ SPY is the exchange-traded fund that tracks the S&P 500.
 
 | Sleeve | Choices |
 |:--|:--|
-| Equity | **Minimum variance** uses your list of tickers. The **utility basket** holds the highest-scoring stocks in each sector. **Betting against beta** buys stocks with low market sensitivity and sells short stocks with high market sensitivity. |
+| Equity | **Minimum variance** uses your list of tickers. The **utility basket** holds the highest-scoring stocks in each sector. **Betting against beta** buys low-beta stocks and sells short high-beta stocks. |
 | Options | Use **covered calls**, **cash-secured puts**, **protective puts**, or **vertical spreads** from the Standard menu. The **wheel** sells a cash-secured put, writes covered calls on the shares bought at assignment, and returns to selling puts after the shares are called away. |
 | Fixed income | **TLT** holds long-term US Treasury bonds. **SGOV** holds short-term Treasury bills. **USDG** is a stablecoin that the fund's books credit with a daily reward. |
 
@@ -40,14 +40,14 @@ julia --project=. --startup-file=no run.jl backtest
 
 ## Step 2. Stress test both funds
 
-Run both funds on the same synthetic markets. Each path is one year of trading days. The synthetic market model links the stocks through the market and through correlated sector factors.
+Run both funds on the same synthetic price paths. Each path is one year of trading days. The synthetic market model links the stocks through the market factor and correlated sector factors.
 
 ```text
 julia --project=. --startup-file=no run.jl stress
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html`. The report compares the funds with SPY, cash earning the 3-month Treasury bill rate, the fund's equity tickers in equal weights, and a fund that rebalances to 60% SPY and 40% TLT each month.
+Open `results/FundReport.html`. The report compares the funds with SPY, cash earning the 3-month Treasury bill rate, each fund's equity tickers in equal weights, and a fund that rebalances to 60% SPY and 40% TLT each month.
 
 Use the five **deployment gates** when you choose a fund for the paper test.
 
@@ -61,19 +61,19 @@ Use the five **deployment gates** when you choose a fund for the paper test.
 
 When your fund uses updated estimates, the comparison fund runs the same design with fixed estimates. When your fund uses fixed estimates, the comparison fund is the 60% SPY and 40% TLT benchmark.
 
-Explain what the gates tell you about the fund you choose. You can deploy a fund whose gates show a weakness and explain that decision in your answers.
+You can deploy a fund that fails a gate and explain that choice in Question 3.
 
 ## Step 3. Paper test one fund
 
 Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. [Paper-trading guide](../PAPER-TRADING.md)
 
-For each run, choose one way to place the ticket. With an AI assistant, write the ticket and ask Claude Code or Codex in the practicum folder to place the orders in the printed ticket path.
+Each run writes a ticket, the day's orders. With an AI assistant, write the ticket and ask Claude Code or Codex in the practicum folder to place the orders in the printed ticket path.
 
 ```text
 julia --project=. --startup-file=no run.jl paper
 ```
 
-To review and send each order from Julia, use the sending command for that run.
+Or review and send each order from Julia with this command instead.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send
@@ -83,7 +83,7 @@ A later paper run reads the fills from Alpaca. Run `report` again after the pape
 
 ## Check and submit your work
 
-1. Finish Questions 2 and 3. In Question 2, compare the backtest and stress test for the two funds. In Question 3, explain which fund you deployed and compare the paper results with the model. Cite numbers from `results/FundReport.html` in both answers. [Response file](../responses/Advanced.md)
+1. Finish Questions 2 and 3, and cite numbers from `results/FundReport.html` in both answers. [Response file](../responses/Advanced.md)
 2. Run the checker. Open `results/Report.md` to see the checks and any unfinished answer blocks.
 
    ```text

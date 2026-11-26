@@ -1,5 +1,5 @@
 # The universe: the current S&P 500 with at least 504 trading days of prices before 2025-01-01, plus 16 ETFs.
-# Pull end date: 2026-11-24 (last trading day of the data). Pulled 2026-11-25 by instructor/universe/pull_prices.jl.
+# Pull end date: 2026-11-24 (last trading day of the data). Pulled 2026-11-25.
 # Prices: Alpaca daily bars, feed sip, adjustment all (total return). META carries the history of FB. BRK.B and BF.B use the Alpaca dotted symbols.
 # APTV starts on 2017-12-05: spin-off of Delphi Technologies. The closes before that day are removed.
 # EQT starts on 2018-11-13: spin-off of Equitrans Midstream. The closes before that day are removed.

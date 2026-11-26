@@ -7,8 +7,14 @@
 #   write_check_report  writes the results and prints the local score
 #   practicum_check     loads the track and starts the checker
 #
-# Names: track is the selected track, checks holds the results of the public checks, and detail explains a failed check.
-# Julia notes: invokelatest calls a function that just loaded definitions. A Set stores each name once.
+# Names used in this file:
+#   track    the selected track, from TRACK.txt
+#   checks   the results of the public checks
+#   detail   the reason a check failed
+#
+# Julia notes for this file:
+#   Base.invokelatest(f)   calls a function that Include.jl just loaded
+#   Set{String}()          an empty set, which stores each name once
 
 using Dates: now;
 include(joinpath(@__DIR__, "test", "Rubric.jl"));
@@ -41,8 +47,9 @@ None.
 function original_starter(path::String, track::String)::Bool
     # Count each unfinished name once, even when a function has several steps -
     names = Set{String}();
-    for marker ∈ eachmatch(r"(?m)^\h*(?:\w+\h*=\h*)?error\(\"Complete (\w+):", read(path, String))
-        push!(names, marker.captures[1]);
+    markers = collect(eachmatch(r"(?m)^\h*(?:\w+\h*=\h*)?error\(\"Complete (\w+):", read(path, String)));
+    for k ∈ 1:length(markers)
+        push!(names, markers[k].captures[1]);
     end
     return length(names) == PRACTICUM_PART_COUNTS[track];
 end
@@ -75,7 +82,8 @@ function check_both_funds(funds::NamedTuple, settings::NamedTuple, mode::String)
         else
             result = stress(fund, settings; paths = settings.check_paths);
         end
-        for note ∈ result.notes
+        for j ∈ 1:length(result.notes)
+            note = result.notes[j];
             if startswith(note, "error") || (fund.design == "expert" && occursin(": dropped the order to ", note))
                 throw(ArgumentError("$(fund.name): $(note)"));
             end
@@ -86,6 +94,10 @@ end
 
 """
     submission_checks()
+
+### Arguments
+
+None.
 
 ### Returns
 
@@ -109,8 +121,8 @@ function submission_checks()::Vector{NamedTuple}
     elseif _TRACK == "advanced"
         parts = advanced_public_checks();
     end
-    for (name, check) ∈ parts
-        push!(checks, check_result(name, check));
+    for k ∈ 1:length(parts)
+        push!(checks, check_result(parts[k].first, parts[k].second));
     end
 
     # An unfinished starter cannot run the fund checks. Read the settings once when work has started -
@@ -132,8 +144,8 @@ function submission_checks()::Vector{NamedTuple}
         pushfirst!(run_names, "Expert decisions return valid orders");
     end
     if isnothing(funds)
-        for name ∈ run_names
-            push!(checks, (name = name, passed = false, detail = problem));
+        for k ∈ 1:length(run_names)
+            push!(checks, (name = run_names[k], passed = false, detail = problem));
         end
     else
         if _TRACK == "expert"
@@ -146,9 +158,10 @@ function submission_checks()::Vector{NamedTuple}
     # Grade the paper evidence from the local logs, without contacting the broker -
     dir = joinpath(_ROOT, "logs", "paper");
     if isnothing(funds) && occursin("Complete a function", problem)
-        for name ∈ ("Paper log files exist", "Five distinct paper trading days", "Matched fills in all three sleeves",
-            "Last paper fund value recorded")
-            push!(checks, (name = name, passed = false, detail = problem));
+        paper_names = ["Paper log files exist", "Five distinct paper trading days",
+            "Matched fills in all three sleeves", "Last paper fund value recorded"];
+        for k ∈ 1:length(paper_names)
+            push!(checks, (name = paper_names[k], passed = false, detail = problem));
         end
     else
         push!(checks, check_result("Paper log files exist", check_paper_files, dir));
@@ -156,7 +169,7 @@ function submission_checks()::Vector{NamedTuple}
         if isnothing(funds)
             push!(checks, (name = "Matched fills in all three sleeves", passed = false, detail = problem));
         else
-            fund = funds.funds[findfirst(==(funds.deploy), getproperty.(funds.funds, :name))];
+            fund = deployed_fund(funds);
             push!(checks, check_result("Matched fills in all three sleeves", check_paper_sleeves, dir, fund));
         end
         push!(checks, check_result("Last paper fund value recorded", check_paper_value, dir));
@@ -215,7 +228,8 @@ function write_check_report(root::String, track::String, checks::Vector{NamedTup
         if !tests_ran
             println(io, "Setup error: ", replace(setup_error, root * "/" => ""), "\n");
         end
-        for check ∈ checks
+        for k ∈ 1:length(checks)
+            check = checks[k];
             if check.passed
                 println(io, "- PASS ", check.name);
             else
@@ -225,8 +239,8 @@ function write_check_report(root::String, track::String, checks::Vector{NamedTup
         end
         if !isempty(issues)
             println(io, "\n## Responses\n");
-            for issue ∈ issues
-                println(io, "- ", issue);
+            for k ∈ 1:length(issues)
+                println(io, "- ", issues[k]);
             end
         end
     finally

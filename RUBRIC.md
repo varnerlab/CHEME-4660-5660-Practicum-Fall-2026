@@ -13,9 +13,10 @@ with the supplied defaults and reads your three answers.
 | 4 | All pass and all three answers are complete | All pass and all three answers are complete | All pass and all three answers are complete |
 
 The Standard and Advanced tracks have one check per part. The Expert track
-checks that the decisions return valid orders. On every track, the checker
+checks that `decide` returns valid orders. On every track, the checker
 reads two valid funds and their deployment choice and runs both funds through
-the backtest and a short stress test. The paper checks look for the two logs,
+the backtest and a quick stress test. On the Expert track, a dropped order
+fails the backtest and quick stress test checks. The paper checks look for the two logs,
 five distinct trading days, a matched fill in each sleeve, and the last
 recorded fund value.
 

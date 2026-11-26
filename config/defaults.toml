@@ -22,7 +22,7 @@ margin_rate = 0.065
 # Maintenance requirement: the fraction of the long stock value, and of the short stock value, the account must hold as equity (fraction).
 maintenance = 0.30
 
-# Largest leverage the fund may use: the gross stock value divided by the fund's equity (ratio).
+# Largest gross stock value the fund may hold, as a multiple of the fund's equity (ratio).
 max_leverage = 2.0
 
 # Reward rate on the USDG balance, credited daily at rate/365 per calendar day (1/yr).
@@ -73,7 +73,7 @@ stress_days = 252
 # Number of stress paths in a stress test (paths).
 stress_paths = 200
 
-# Number of paths in the quick check that runs before a stress test (paths).
+# Number of paths in the checker's quick stress test (paths).
 check_paths = 10
 
 # Seed of the random numbers, so that every run draws the same paths (integer).
@@ -85,8 +85,8 @@ repick_interval = 21
 # Half-life of the weights on past days when the estimates are updated (trading days).
 half_life = 63.0
 
-# Weight of the fitted estimates against the new data when the estimates are updated (trading days of data).
+# Weight of the fixed estimates against the new data when the estimates are updated (trading days of data).
 prior_weight = 63.0
 
-# Smallest market sensitivity β a stock may have in a sleeve (ratio).
+# Lowest |β| used in the γ scores and lowest basket β in betting against beta (ratio).
 "β_floor" = 0.1

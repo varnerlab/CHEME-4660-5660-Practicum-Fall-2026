@@ -2,8 +2,8 @@
 #
 # Every part of the practicum reads the same four files in the data folder: the closing prices of the stocks and
 # ETFs, the table that describes each ticker, the fixed estimates of each ticker, and the 3-month T-bill rate.
-# The instructor builds the files once (the scripts are in instructor/universe), and the functions in this file
-# read them into the shapes that the engine uses.
+# The instructor builds the files once, and the functions in this file read them into the shapes that the engine
+# uses.
 #
 # The file reads from top to bottom:
 #   1. load_prices     the trading days, the tickers, and the closing prices from data/prices.jld2

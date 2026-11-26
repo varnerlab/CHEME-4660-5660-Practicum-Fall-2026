@@ -148,7 +148,8 @@ Read the market-sensitivity drift scales for the stocks.
 
 ### Method
 
-Read `data/beta-drift.csv` from the checkout that supplies this source file. Use its scale for each matching stock.
+Read `data/beta-drift.csv` from the checkout that supplies this source file, skipping its header line that starts with
+`#`. Use its scale for each matching stock.
 Use the median of the full table for each remaining stock.
 
 ### Course references
@@ -159,16 +160,16 @@ function load_beta_scales(tickers::Vector{String}, sector::Vector{String})::Vect
 
     # Read the fixed calibration table next to the source, even when the generator file is in another folder -
     path = joinpath(@__DIR__, "..", "data", "beta-drift.csv");
-    rows = CSV.File(path; types = Dict(:ticker => String, :k_beta => Float64), strict = true);
+    rows = CSV.File(path; comment = "#", types = Dict(:ticker => String, :k_beta => Float64), strict = true);
     if isempty(rows)
         throw(ArgumentError("The stock drift scale table is empty."));
     end
 
     # Store the calibrated scales by ticker and take their median for stocks missing from the table -
     scale_by_ticker = Dict{String,Float64}();
-    for row ∈ rows
-        ticker = row.ticker;
-        scale = row.k_beta;
+    for k ∈ 1:length(rows)
+        ticker = rows[k].ticker;
+        scale = rows[k].k_beta;
         if ismissing(ticker) || ismissing(scale) || !isfinite(scale) || scale < 0.0
             throw(ArgumentError("Each row of the stock drift scale table needs a ticker and a nonnegative finite scale."));
         end
@@ -287,7 +288,8 @@ function load_generator(path::String)::NamedTuple
     end
     if !isempty(stock_columns)
         α_mean = mean(α[stock_columns]);
-        for i ∈ stock_columns
+        for k ∈ 1:length(stock_columns)
+            i = stock_columns[k];
             α[i] = α_mean + 0.62 * (α[i] - α_mean);
         end
     end

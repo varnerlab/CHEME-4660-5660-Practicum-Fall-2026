@@ -7,7 +7,7 @@ checker reads those lines.
 
 ## 1. Which fund do you expect to hold up under stress?
 
-Answer before you write any code. Which fund do you expect to fare better across the synthetic markets? Name the sleeve you expect to lose the most on its worst paths and explain why.
+Answer before you write any code. Which fund do you expect to fare better across the synthetic markets? Name the sleeve you expect to lose the most on the worst paths and explain why.
 
 <!-- answer-1:start -->
 TODO: Answer Question 1.
@@ -15,7 +15,7 @@ TODO: Answer Question 1.
 
 ## 2. How did the two funds hold up?
 
-Use the **Backtest** and **Stress test** sections to compare the backtest performance and the stress results of your two funds. Cite a number from each section. Which gates did each fund pass or fail, and what feature of the two designs accounts for one difference?
+Compare your two funds with a number from each of the **Backtest** and **Stress test** sections. Which gates did each fund pass or fail, and what design choice accounts for one difference?
 
 <!-- answer-2:start -->
 TODO: Answer Question 2.
@@ -23,7 +23,7 @@ TODO: Answer Question 2.
 
 ## 3. Which fund did you deploy?
 
-Explain your choice using the deployment gates. Cite numbers from the **Paper test** and another section of the report. Explain a difference between the paper result and the model, using a fill, an option price, or a distribution credit.
+Explain your choice using the deployment gates. Cite numbers from the **Paper test** and another section of the report. Explain a difference between the paper test and that section, using a fill, an option price, or a distribution credit.
 
 <!-- answer-3:start -->
 TODO: Answer Question 3.

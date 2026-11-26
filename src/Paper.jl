@@ -109,7 +109,7 @@
 #   ordered, filled Float64       the quantity of an order, and the part of it that filled: shares, tokens, contracts
 #                                 for one option leg, or structures for two to four legs
 #   average_price   Float64       the average fill price (USD per share, per token, or per structure; 0.0 with no fill)
-#   matched         Bool          true when Alpaca's order has a ticket tag and the ticket's legs and quantity
+#   matched         Bool          true when Alpaca's order matches a ticket's tag, legs, and quantity
 #   kind            String        the kind of a ledger row: "distribution", "dividend owed", "usdg reward", or
 #                                 "margin interest"; "distribution reversed", "dividend owed reversed", or "margin
 #                                 interest reversed" for a payment that Alpaca made itself after the ledger booked it
@@ -251,6 +251,10 @@ Print a `PaperRequestError` as its message.
 ### Returns
 
 - `nothing`. The text is `PaperRequestError: ` and the message of the error.
+
+### Method
+
+Print the name of the error, then its message.
 
 ### Course references
 
@@ -767,6 +771,7 @@ None. This function matches the orders to the listed contracts and uses no metho
 """
 function snap_orders(client::AlpacaClient, orders::Vector{Order}, date::Date)::Tuple{Vector{Order},Vector{String}}
 
+    # Snap the orders one at a time, and keep a note of each change -
     snapped_orders = Order[];
     notes = String[];
     for i ∈ 1:length(orders)
@@ -1324,6 +1329,7 @@ None. This function reads market data and uses no method from the lectures.
 function stock_data(client::AlpacaClient, kind::String, tickers::Vector{String}, first_day::Date, last_day::Date,
     failed::Dict{String,String})::DataFrame
 
+    # Ask Alpaca for the tickers in groups of 50, and add the rows of each group to one table -
     table = DataFrame();
     group_size = 50;
     number_of_groups = cld(length(tickers), group_size);
@@ -1388,9 +1394,8 @@ None. This function reads market data and uses no method from the lectures.
 """
 function tickers_with_bars(bars::DataFrame, prices::NamedTuple, view_date::Date)::Vector{String}
 
+    # The tickers with a bar. Alpaca returns a table with no columns when it has no bar -
     result = String[];
-
-    # Alpaca returns a table with no columns when it has no bar -
     if !("symbol" in names(bars)) || !("timestamp" in names(bars)) || !("close" in names(bars))
         return result;
     end
@@ -1617,6 +1622,8 @@ SPY gives the market signals. Every other required ticker is one the fund trades
 None. This function writes a message and uses no method from the lectures.
 """
 function needed_text(ticker::String)::String
+
+    # SPY gives the market signals, and the fund trades or holds every other needed ticker -
     if ticker == "SPY"
         return "The paper view needs SPY for the market signals";
     end
@@ -1986,12 +1993,11 @@ None. This function collects quotes and uses no method from the lectures.
 """
 function quote_table(stock_quotes::DataFrame, stock_trades::DataFrame, snapshots::DataFrame)::DataFrame
 
+    # The columns of the table and its notes, then the latest trade of each stock, for a stock without an active quote -
     symbols = String[];
     bids = Float64[];
     asks = Float64[];
     notes = String[];
-
-    # The latest trade of each stock, for a stock without an active quote -
     trade_price = Dict{String,Float64}();
     for k ∈ 1:nrow(stock_trades)
         if !ismissing(stock_trades.symbol[k]) && !ismissing(stock_trades.price[k])
@@ -2333,6 +2339,7 @@ None. This function sizes the orders for the broker and uses no method from the 
 """
 function whole_share_orders(orders::Vector{Order}, book::Book)::Tuple{Vector{Order},Vector{String}}
 
+    # Round the orders one at a time, and keep a note of each change -
     kept = Order[];
     notes = String[];
     for k ∈ 1:length(orders)
@@ -2441,6 +2448,7 @@ None. This function sorts the legs of an order and uses no method from the lectu
 """
 function split_mixed_orders(orders::Vector{Order}, book::Book)::Tuple{Vector{Order},Vector{String}}
 
+    # Check the orders one at a time, and keep a note of each split -
     result = Order[];
     notes = String[];
     for i ∈ 1:length(orders)
@@ -2828,9 +2836,8 @@ None. This function writes the ticket and uses no method from the lectures.
 """
 function ticket_markdown(entries::Vector{Dict{String,Any}}, date::Date, number::Int, notes::Vector{String})::String
 
+    # The text of the ticket, starting with the title and what to do -
     io = IOBuffer();
-
-    # The title, and what to do -
     println(io, "# Ticket of $(date)");
     println(io);
     if number > 1
@@ -3258,9 +3265,8 @@ None. This function reads the tickets and uses no method from the lectures.
 """
 function ticket_orders(dir::String)::DataFrame
 
+    # One row for each order, from the TOML files of the tickets -
     result = DataFrame(tag = String[], date = Date[], symbol = String[], side = String[], ordered = Float64[]);
-
-    # The TOML files of the tickets -
     files = String[];
     if isdir(dir)
         files = readdir(dir);
@@ -3655,9 +3661,8 @@ None. This function books the broker's payments and uses no method from the lect
 """
 function distribution_rows(actions::DataFrame, book::Book, first_day::Date, last_day::Date)::DataFrame
 
+    # The ledger rows. A table without cash dividends has no ex-date or rate column -
     rows = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
-
-    # A table without cash dividends has no ex-date or rate column -
     if !("ex_date" in names(actions)) || !("rate" in names(actions))
         return rows;
     end
@@ -3709,9 +3714,8 @@ None. This function reads the broker's records and uses no method from the lectu
 """
 function interest_dates(activities::DataFrame)::Vector{Date}
 
+    # The days of interest. Alpaca returns a table with no columns when it lists no activity -
     dates = Date[];
-
-    # Alpaca returns a table with no columns when it lists no activity -
     if !("date" in names(activities))
         return dates;
     end
@@ -3752,9 +3756,8 @@ None. This function reads the broker's records and uses no method from the lectu
 """
 function dividend_payments(activities::DataFrame)::DataFrame
 
+    # The dividend payments. Alpaca returns a table with no columns when it lists no activity -
     payments = DataFrame(symbol = String[], date = Date[]);
-
-    # Alpaca returns a table with no columns when it lists no activity -
     if !("date" in names(activities)) || !("symbol" in names(activities))
         return payments;
     end
@@ -3796,6 +3799,7 @@ None. This function reads the broker's records and uses no method from the lectu
 """
 function paid_distributions(distributions::DataFrame, payments::DataFrame)::Vector{String}
 
+    # Match each payment to one distribution of the ledger -
     paid = String[];
     for k ∈ 1:nrow(payments)
         symbol = payments.symbol[k];
@@ -3854,10 +3858,10 @@ None. This function books the broker's payments and uses no method from the lect
 function distribution_guard(ledger::DataFrame, candidates::DataFrame, payments::DataFrame;
     notes::Vector{String} = String[])::Tuple{DataFrame,DataFrame}
 
+    # The rows to book and the rows to reverse. First, the distributions the ledger holds, the ones it has reversed,
+    # and the new ones -
     unpaid = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
     reversals = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
-
-    # The distributions the ledger holds, the ones it has reversed, and the new ones -
     booked = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
     reversed = String[];
     for k ∈ 1:nrow(ledger)
@@ -3939,9 +3943,8 @@ None. This function books the broker's interest and uses no method from the lect
 function interest_reversal_rows(ledger::DataFrame, charged::Vector{Date}, first_run::Date;
     notes::Vector{String} = String[])::DataFrame
 
+    # The reversing rows, and the activities the ledger has reversed already -
     rows = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
-
-    # The activities the ledger has reversed already -
     reversed = Date[];
     for k ∈ 1:nrow(ledger)
         if ledger.kind[k] == "margin interest reversed"
@@ -4009,6 +4012,7 @@ None. This function books the broker's interest and uses no method from the lect
 function daily_rows(book::Book, settings::NamedTuple, first_day::Date, last_day::Date, covered_through::Date;
     notes::Vector{String} = String[])::DataFrame
 
+    # One pass for each calendar day of the window. skipped holds the days that Alpaca's interest covers -
     rows = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
     skipped = Date[];
     number_of_days = Dates.value(last_day - first_day) + 1;
@@ -4081,10 +4085,9 @@ None. This function books the broker's payments and uses no method from the lect
 """
 function update_ledger!(client::AlpacaClient, dir::String, settings::NamedTuple; today::Date = Dates.today())::DataFrame
 
+    # The new rows of ledger.csv. The window: the days after the last run, through today. A first run books nothing -
     rows = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
     path = joinpath(dir, "ledger.csv");
-
-    # The window: the days after the last run, through today. A first run books nothing -
     last_run = last_run_date(dir);
     if isnothing(last_run) || last_run >= today
         append_log(path, rows);
@@ -4355,6 +4358,10 @@ end
 
 List the Julia types that the state file can hold, by the name Julia gives each type.
 
+### Arguments
+
+None.
+
 ### Returns
 
 - A lookup table from a type name, such as `"Vector{Float64}"` or `"Dict{String, String}"`, to the type. Each of
@@ -4375,9 +4382,8 @@ None. This function lists types and uses no method from the lectures.
 """
 function state_types()::Dict{String,Type}
 
+    # The lookup table: each value type, alone and in the lists and tables the fund's state uses -
     types = Dict{String,Type}();
-
-    # Each value type, alone and in the lists and tables the fund's state uses -
     scalars = [String, Int64, Float64, Bool, Date];
     for k ∈ 1:length(scalars)
         S = scalars[k];

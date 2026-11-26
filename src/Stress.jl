@@ -4,12 +4,11 @@
 # The stress test runs a fund on synthetic markets that start at the last day of the stored prices. Each path holds
 # stress_days trading days (252, one year) of synthetic growth rates of every ticker, drawn from the general factor
 # model of src/Generator.jl with its own seed: the seed of the settings plus the number of the path. SGOV is not in the
-# generator, so it grows at the 3-month
-# T-bill rate. USDG closes at 1.00, except during a depeg. A path holds a depeg with the chance depeg_chance times the
-# length of the path in years, 0.02 for a one-year path. The depeg starts on a random trading day of the path, holds the
-# USDG close at 1 - depeg_depth (0.88) for depeg_days trading days (5), or until the path ends, and then the close
-# returns to 1.00. A day-one depeg precedes a fund's first purchase at the close. The depeg draws its own random
-# numbers, so that it never changes the rest of the market.
+# generator, so it grows at the 3-month T-bill rate. USDG closes at 1.00, except during a depeg. A path holds a depeg
+# with the chance depeg_chance times the length of the path in years, 0.02 for a one-year path. The depeg starts on a
+# random trading day of the path, holds the USDG close at 1 - depeg_depth (0.88) for depeg_days trading days (5), or
+# until the path ends, and then the close returns to 1.00. A day-one depeg precedes a fund's first purchase at the
+# close. The depeg draws its own random numbers, so that it never changes the rest of the market.
 #
 # On each path, the engine runs the fund one trading day at a time, as in the backtest. The four benchmarks and the
 # comparison fund run on the same path. The five deployment gates then test the fund across the paths:

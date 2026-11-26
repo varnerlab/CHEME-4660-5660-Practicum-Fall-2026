@@ -2,7 +2,6 @@
 # Each session takes the expiration nearest 30 calendar days out (27 to 33 days) and its calls and puts with a strike within 5% of the close and a bid above zero.
 # The model price is option_value (src/Pricing.jl) with the archive close, T = days/365, the trailing 63-day realized volatility of the stored closes (at least 0.10), and the 3-month T-bill rate.
 # median_gap_pct is the median of 100 (model - mid) / mid over the contract quotes (percent of the mid); a negative gap means the model price sits below the market. contracts counts the contract quotes: one quote is the bid and the ask of one contract on one session. first_session and last_session are the first and the last session with a quote.
-# Built by instructor/universe/model_vs_market.jl.
 ticker,kind,median_gap_pct,contracts,first_session,last_session
 AAPL,call,-0.97,949,2026-04-13,2026-11-06
 AAPL,put,-0.56,949,2026-04-13,2026-11-06

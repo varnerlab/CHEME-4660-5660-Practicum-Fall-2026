@@ -13,6 +13,7 @@
 #   5. universe_row     finds the row of a ticker in the universe table
 #   6. fund_settings    reads and checks the settings of one fund
 #   7. load_funds       reads config/funds.toml: the two funds and the fund to deploy
+#   8. deployed_fund    finds the fund that deploy names, the fund of the paper test
 #
 # Names in the NamedTuple of load_config, with their units:
 #   start_capital       starting capital (USD)
@@ -35,7 +36,7 @@
 #   seed                seed of the random numbers (integer)
 #   repick_interval     days between two picks of a sleeve (trading days)
 #   half_life, prior_weight   weights of the update of the estimates (trading days)
-#   β_floor             smallest market sensitivity of a stock in a sleeve (ratio)
+#   β_floor             lowest |β| used in the γ scores and lowest basket β in betting against beta (ratio)
 #
 # Names in the NamedTuple of one fund (fund_settings), with their units. config/funds.toml explains each choice:
 #   name                 the name of the fund's table in config/funds.toml, such as "fund_a"
@@ -145,7 +146,7 @@ function config_setting(settings::Dict, key::String, T::Type)
 end
 
 """
-    check_setting(ok::Bool, message::String)
+    check_setting(ok::Bool, message::String) -> Nothing
 
 Stop with a one-sentence message when a setting fails a check.
 
@@ -153,6 +154,10 @@ Stop with a one-sentence message when a setting fails a check.
 
 - `ok`: `true` when the setting passes the check.
 - `message`: The message to show when the setting fails the check.
+
+### Returns
+
+- `nothing` when the setting passes the check.
 
 ### Errors
 
@@ -166,7 +171,7 @@ Throw the error when `ok` is `false`; otherwise return `nothing`.
 
 None. This function checks the settings file and uses no method from the lectures.
 """
-function check_setting(ok::Bool, message::String)
+function check_setting(ok::Bool, message::String)::Nothing
 
     # Stop with the message when the check fails, and do nothing when it passes -
     if !ok
@@ -728,4 +733,40 @@ function load_funds(path::String, track::String)::NamedTuple
 
     # Return the fund to deploy and the two funds -
     return (deploy = deploy, funds = funds);
+end
+
+"""
+    deployed_fund(funds::NamedTuple) -> NamedTuple
+
+Find the fund that `deploy` names in `config/funds.toml`, the fund you deploy to the paper test.
+
+### Arguments
+
+- `funds`: The two funds and the name of the fund to deploy, from `load_funds`.
+
+### Returns
+
+- The settings of the deployed fund, from `fund_settings`.
+
+### Errors
+
+- An `ArgumentError` when no fund has the name that `deploy` holds.
+
+### Method
+
+Compare the name of each fund with `deploy`, and return the first fund whose name matches.
+
+### Course references
+
+None. This function reads the settings file and uses no method from the lectures.
+"""
+function deployed_fund(funds::NamedTuple)::NamedTuple
+
+    # Look up the fund selected in config/funds.toml -
+    for k ∈ 1:length(funds.funds)
+        if funds.funds[k].name == funds.deploy
+            return funds.funds[k];
+        end
+    end
+    throw(ArgumentError("The fund selected for the paper test is missing."));
 end

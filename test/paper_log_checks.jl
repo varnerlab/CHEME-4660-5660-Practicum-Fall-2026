@@ -1,4 +1,17 @@
-# Paper evidence checks. The checker reads books.csv and fills.csv produced by paper mode.
+# Paper evidence checks. The checker reads the books.csv, fills.csv, and ticket files that run.jl paper writes.
+#
+# Functions in this file:
+#   check_paper_files     finds books.csv and fills.csv in the paper log folder
+#   check_paper_days      counts the distinct trading days in books.csv
+#   check_paper_sleeves   finds a matched fill in each sleeve of the deployed fund
+#   check_paper_value     reads the last fund value in books.csv
+#
+# Names used in this file:
+#   dir     the paper log folder, logs/paper
+#   books   the rows of books.csv, one for each run
+#   fills   the rows of fills.csv, one for each order
+#   tag     the tag of an order, prac-YYYYMMDD-NN, which run.jl paper writes into the ticket
+#
 # Julia notes: Set{Date}() stores each date once. ismissing checks a blank CSV field.
 
 """
@@ -21,6 +34,7 @@ Look for both books.csv and fills.csv.
 None.
 """
 function check_paper_files(dir::String)::Bool
+    # Both log files must exist -
     return isfile(joinpath(dir, "books.csv")) && isfile(joinpath(dir, "fills.csv"));
 end
 
@@ -115,8 +129,8 @@ function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
         normalized = replace(symbol, "USDG/USD" => "USDG", "USDGUSD" => "USDG");
         legs = split(symbol);
         contracts = !isempty(legs);
-        for leg ∈ legs
-            contracts = contracts && occursin(r"^[A-Z][A-Z0-9.]*\d{6}[CP]\d{8}$", leg);
+        for j ∈ 1:length(legs)
+            contracts = contracts && occursin(r"^[A-Z][A-Z0-9.]*\d{6}[CP]\d{8}$", legs[j]);
         end
         if contracts
             option = true;
@@ -151,6 +165,7 @@ Read the last row for the latest date and check that its fund value is finite.
 None.
 """
 function check_paper_value(dir::String)::Bool
+    # The fund value in the last row of the latest date must be a finite number -
     books = read_log(joinpath(dir, "books.csv"));
     if nrow(books) == 0
         return false;

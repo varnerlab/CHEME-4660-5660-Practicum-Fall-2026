@@ -5,16 +5,19 @@
 #   save_run_results   replaces one saved result file after both funds finish
 #   run_backtests      runs both funds and their benchmarks on the stored prices
 #   run_stress_tests   runs both funds on synthetic markets
-#   deployed_fund     looks up the fund named by deploy in config/funds.toml
 #   check_saved_fund   stops when a saved result used other fund settings than config/funds.toml
-#   run_report        builds the HTML report from the available saved results
-#   practicum_main    checks the command and runs the requested step
-#   practicum_run     reads the funds and dispatches a validated command
+#   run_report         builds the HTML report from the available saved results
+#   practicum_main     checks the command and runs the requested step
+#   practicum_run      reads the funds and dispatches a validated command
 #
-# Names: funds holds the two fund settings and the name of the fund to deploy.
-# settings holds the graded settings. results holds one entry per fund name.
-# Julia notes: Cmd arguments in backticks form a subprocess command. A try/finally
-# block cleans up a temporary file even when a write fails.
+# Names used in this file:
+#   funds      the two fund settings and the name of the fund to deploy, from load_funds
+#   settings   the graded settings
+#   results    the saved results, one entry per fund name
+#
+# Julia notes for this file:
+#   Base.invokelatest(f, ...)   calls a function that Include.jl just loaded
+#   try ... finally             cleans up a temporary file even when a write fails
 
 const PRACTICUM_USAGE = "Usage: julia --project=. --startup-file=no run.jl backtest | stress | paper [--send] | report";
 
@@ -115,35 +118,6 @@ function run_stress_tests(funds::NamedTuple, settings::NamedTuple)::String
         results[fund.name] = merge(stress(fund, settings; paths = settings.stress_paths), (fund = fund,));
     end
     return save_run_results(joinpath(_ROOT, "results", "stress.jld2"), results);
-end
-
-"""
-    deployed_fund(funds)
-
-### Arguments
-
-- `funds`: The two funds and their deployment choice from `load_funds`.
-
-### Returns
-
-The fund chosen for the paper test.
-
-### Method
-
-Match the deployment choice to a fund name.
-
-### Course references
-
-None.
-"""
-function deployed_fund(funds::NamedTuple)::NamedTuple
-    # Look up the fund selected in config/funds.toml -
-    for k ∈ 1:length(funds.funds)
-        if funds.funds[k].name == funds.deploy
-            return funds.funds[k];
-        end
-    end
-    throw(ArgumentError("The fund selected for the paper test is missing."));
 end
 
 """
@@ -266,9 +240,9 @@ None.
 function practicum_main(arguments::Vector{String})::Int
     # The paper command alone accepts --send. --solution selects the local instructor reference -
     words = String[];
-    for argument ∈ arguments
-        if argument != "--solution"
-            push!(words, argument);
+    for k ∈ 1:length(arguments)
+        if arguments[k] != "--solution"
+            push!(words, arguments[k]);
         end
     end
     valid_mode = length(words) == 1 && words[1] in ("backtest", "stress", "paper", "report");

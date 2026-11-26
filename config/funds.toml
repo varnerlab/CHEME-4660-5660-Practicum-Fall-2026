@@ -33,7 +33,7 @@ tickers = []
 # The basket picks the 3 stocks with the highest γ scores in each sector.
 basket_per_sector = 3
 
-# The sleeve uses the fixed estimates, fitted on 2016 to 2024.
+# The fund uses the fixed estimates, fitted on 2016 to 2024.
 estimates = "fixed"
 
 # The option sleeve buys shares of each option ticker in lots of 100, and sells 1 call for each 100 shares the fund holds.
@@ -82,7 +82,7 @@ equity_weight = 0.40
 # The 10 stocks of the equity sleeve, one from each of 10 sectors.
 tickers = ["BLK", "MSFT", "AME", "GOOGL", "LIN", "HD", "IQV", "CBRE", "COST", "KMI"]
 
-# The sleeve uses the fixed estimates, fitted on 2016 to 2024.
+# The fund uses the fixed estimates, fitted on 2016 to 2024.
 estimates = "fixed"
 
 # The option sleeve sells cash-secured puts. The cash and the TLT shares secure the puts.

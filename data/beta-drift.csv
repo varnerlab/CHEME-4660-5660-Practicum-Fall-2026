@@ -1,3 +1,4 @@
+# k_beta is the scale of the drift of each stock's market sensitivity β in the stress test (dimensionless).
 ticker,k_beta
 A,4.165780690527775
 AAPL,4.340262683264174

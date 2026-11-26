@@ -2,13 +2,13 @@
 
 > **Does the fund you design hold up from the backtest to the stress test to a live market?**
 
-This track is open to both courses. You will write one strategy, run two variants of that strategy, and compare the variants. Change at least one setting so you can see what the change does to both tests.
+This track is open to both courses. You will design one strategy and compare two funds that use the strategy. Change at least one setting so you can see what the change does to both tests.
 
 ## Logistics
 
 - The practicum opens **Tuesday, December 1, 2026**. Upload your ZIP to Canvas by **Saturday, December 19, 2026 at 11:59 PM ET**.
 - You may submit early and revise with **New Attempt** on Canvas until the deadline. The teaching team posts feedback after the evening grading run.
-- The checks and your interpretation determine the grade. The practicum has no Magic Points. [Grading rubric](../RUBRIC.md)
+- The checks and your answers determine the grade. The practicum has no Magic Points. [Grading rubric](../RUBRIC.md)
 
 ## Getting started
 
@@ -20,7 +20,7 @@ This track is open to both courses. You will write one strategy, run two variant
 
 ## Design your strategy
 
-The engine calls `decide` each trading day with the market view, the fund's books, the selected variant's settings, and a state table that can keep values between trading days. Return a list of orders for that day. Set the variant through the settings table, so both variants run the same function. [Order, book, and market view types](../src/Types.jl)
+Every test calls `decide` on each trading day with the market view, the fund's books, the fund's `expert_settings` table, and a state table that can keep values between trading days. Return a list of orders for that day. Set each fund's values in its `expert_settings` table, so both funds run the same function. [Order, book, and market view types](../src/Types.jl)
 
 | Sleeve | What your strategy can trade |
 |:--|:--|
@@ -28,7 +28,7 @@ The engine calls `decide` each trading day with the market view, the fund's book
 | Options | Up to four legs in a structure on a ticker in the universe, with a listed expiration. Cover each short call and secure each short put. A long leg can cover a short leg of a spread, subject to the collateral check. |
 | Fixed income | TLT, SGOV, or USDG. |
 
-Use today's view and the history through today. Choose position sizes that fit the fund's cash, collateral, and `leverage` setting, which ranges from `1.0` to `2.0`. The report records dropped orders and the reason for each drop. The supplied example holds SPY, which tracks the S&P 500, and TLT, which holds long-term US Treasury bonds. Design the variant you will deploy to open a position in each sleeve. [Available tickers](../data/universe.csv) · [Order checks](../src/Menu.jl)
+Use today's view and the history through today. Size positions to fit the fund's cash and collateral, with gross stock value at most `2.0` times the fund's equity. The report records dropped orders and the reason for each drop. A dropped order fails the checker's backtest and quick stress test checks, so `decide` must return only orders that pass the order checks. The supplied example holds SPY, which tracks the S&P 500, and TLT, which holds long-term US Treasury bonds. Design the fund you will deploy to open a position in each sleeve. [Available tickers](../data/universe.csv) · [Order checks](../src/Menu.jl)
 
 ## Step 1. Backtest both funds
 
@@ -40,14 +40,14 @@ julia --project=. --startup-file=no run.jl backtest
 
 ## Step 2. Stress test both funds
 
-Run both funds on the same synthetic markets. Each path is one year of trading days. The synthetic market model links the stocks through the market and through correlated sector factors.
+Run both funds on the same synthetic price paths. Each path is one year of trading days. The synthetic market model links the stocks through the market factor and correlated sector factors.
 
 ```text
 julia --project=. --startup-file=no run.jl stress
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html`. The report compares the funds with SPY, cash earning the 3-month Treasury bill rate, the fund's equity tickers in equal weights, and a fund that rebalances to 60% SPY and 40% TLT each month. For the Expert examples, the equal-weight benchmark holds every stock in the universe.
+Open `results/FundReport.html`. The report compares the funds with SPY, cash earning the 3-month Treasury bill rate, each fund's equity tickers in equal weights, and a fund that rebalances to 60% SPY and 40% TLT each month. For the Expert examples, the equal-weight benchmark holds every stock in the universe.
 
 Use the five **deployment gates** when you choose a fund for the paper test.
 
@@ -59,19 +59,19 @@ Use the five **deployment gates** when you choose a fund for the paper test.
 | Median terminal wealth, the median value at the end of the paths | At least the median for the 60% SPY and 40% TLT benchmark |
 | Median net present value, the value of terminal wealth discounted at the Treasury bill rate less the starting capital | At least USD 0 |
 
-Explain what the gates tell you about the fund you choose. You can deploy a fund whose gates show a weakness and explain that decision in your answers.
+You can deploy a fund that fails a gate and explain that choice in Question 3.
 
 ## Step 3. Paper test one fund
 
 Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. [Paper-trading guide](../PAPER-TRADING.md)
 
-For each run, choose one way to place the ticket. With an AI assistant, write the ticket and ask Claude Code or Codex in the practicum folder to place the orders in the printed ticket path.
+Each run writes a ticket, the day's orders. With an AI assistant, write the ticket and ask Claude Code or Codex in the practicum folder to place the orders in the printed ticket path.
 
 ```text
 julia --project=. --startup-file=no run.jl paper
 ```
 
-To review and send each order from Julia, use the sending command for that run.
+Or review and send each order from Julia with this command instead.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send
@@ -81,7 +81,7 @@ A later paper run reads the fills from Alpaca. Run `report` again after the pape
 
 ## Check and submit your work
 
-1. Finish Questions 2 and 3. In Question 2, compare the backtest and stress test for the two funds. In Question 3, explain which fund you deployed and compare the paper results with the model. Cite numbers from `results/FundReport.html` in both answers. [Response file](../responses/Expert.md)
+1. Finish Questions 2 and 3, and cite numbers from `results/FundReport.html` in both answers. [Response file](../responses/Expert.md)
 2. Run the checker. Open `results/Report.md` to see the checks and any unfinished answer blocks.
 
    ```text

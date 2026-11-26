@@ -2,13 +2,13 @@
 
 > **Does the fund you design hold up from the backtest to the stress test to a live market?**
 
-We'll start each fund with USD 100,000. You will compare two funds on historical prices and synthetic markets, then choose one to trade in an Alpaca paper account. A fund's **sleeves** are the parts that hold equities, options, and fixed income. You will use the same strategy in all three tests and read the results in one fund report.
+We'll start each fund with USD 100,000. You will compare two funds on historical prices and synthetic markets, then choose one to trade in an Alpaca paper account. A fund's **sleeves** are the parts that hold equities, options, and fixed income. You will run the same fund in all three tests and read the results in one fund report.
 
 | Track | What you will design | Handout |
 |:--|:--|:--|
 | Standard (CHEME 4660) | Two funds from the Standard menu | [Standard](4660/README.md) |
 | Advanced (CHEME 5660) | Two funds from a menu that adds betting against beta, updated estimates, and the wheel | [Advanced](5660/README.md) |
-| Expert (either course) | Two variants of a strategy you write | [Expert](Expert/README.md) |
+| Expert (either course) | Two funds from a strategy you design | [Expert](Expert/README.md) |
 
 ## Logistics
 
@@ -31,4 +31,4 @@ We'll start each fund with USD 100,000. You will compare two funds on historical
 
 ## Optional notebooks
 
-The notebooks use the same fund settings as the terminal commands. Follow the commands in your track handout to check and submit your work. The paper notebook writes a ticket. Use the paper-trading guide to place the orders. [Backtest](notebooks/Backtest.ipynb) · [Stress test](notebooks/StressTest.ipynb) · [Paper test](notebooks/PaperTest.ipynb)
+The notebooks use the same fund settings as the terminal commands. Check and submit your work with the commands in your track handout. The paper notebook writes a ticket. Use the paper-trading guide to place the ticket's orders. [Backtest](notebooks/Backtest.ipynb) · [Stress test](notebooks/StressTest.ipynb) · [Paper test](notebooks/PaperTest.ipynb)

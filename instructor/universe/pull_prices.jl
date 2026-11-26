@@ -275,7 +275,7 @@ universe = DataFrame(ticker = tickers_out, kind = kinds, sector = sector_out, fi
     shortable = shortable[order], easy_to_borrow = easy[order], filled_days = kept_filled[order]);
 open(joinpath(_ROOT, "data", "universe.csv"), "w") do io
     println(io, "# The universe: the current S&P 500 with at least $(MIN_DAYS) trading days of prices before 2025-01-01, plus 16 ETFs.");
-    println(io, "# Pull end date: $(last(dates)) (last trading day of the data). Pulled $(today()) by instructor/universe/pull_prices.jl.");
+    println(io, "# Pull end date: $(last(dates)) (last trading day of the data). Pulled $(today()).");
     println(io, "# Prices: Alpaca daily bars, feed sip, adjustment all (total return). META carries the history of FB. BRK.B and BF.B use the Alpaca dotted symbols.");
     for ticker ∈ sort(collect(keys(RESTARTS)))
         if ticker in kept

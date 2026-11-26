@@ -1,4 +1,8 @@
 # Verify the Expert decision on the first market view. Both funds also run the full backtest and a quick stress test.
+#
+# Functions in this file:
+#   check_expert_orders   runs decide for each fund on the first market view and checks the orders
+#
 # Names: book is a fresh paper-sized portfolio, and state holds the decision's saved values.
 # Julia notes: Dict{String,Any}() creates an empty table with text keys.
 
