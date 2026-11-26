@@ -41,14 +41,15 @@
 #  24. wheel_sleeve             the next stage of the wheel on each ticker, and its orders
 #  25. option_orders            the orders of the fund's option sleeve today
 #  26. menu_orders              all the orders of a menu fund today
-#  27. fund_orders              the orders of a fund today: a menu fund, or an Expert fund's decide
-#  28. order_label              one line that says what an order trades
-#  29. call_shortage            the shares the net short calls on a stock need beyond the shares the fund holds
-#  30. collateral               the cash, SGOV, and TLT that secure the short options
-#  31. collateral_shortfall     the part of the short options' requirement that the collateral does not secure
-#  32. short_sale_problem       why a fund may not sell a stock short, or "" when it may
-#  33. order_problem            why an order has the wrong form, or "" when the form is right
-#  34. check_orders             keeps the orders that follow the rules, and drops the others with a note
+#  27. decide_view              a copy of today's market view for decide, with a read-only price history
+#  28. fund_orders              the orders of a fund today: a menu fund, or an Expert fund's decide
+#  29. order_label              one line that says what an order trades
+#  30. call_shortage            the shares the net short calls on a stock need beyond the shares the fund holds
+#  31. collateral               the cash, SGOV, and TLT that secure the short options
+#  32. collateral_shortfall     the part of the short options' requirement that the collateral does not secure
+#  33. short_sale_problem       why a fund may not sell a stock short, or "" when it may
+#  34. order_problem            why an order has the wrong form, or "" when the form is right
+#  35. check_orders             keeps the orders that follow the rules, and drops the others with a note
 # The books supply net_short_calls and net_short_contracts (src/Book.jl): the short calls or puts that no long
 # option of the same kind and expiration covers.
 #
@@ -1697,6 +1698,36 @@ function menu_orders(fund::NamedTuple, view::MarketView, book::Book, state::Dict
 end
 
 """
+    decide_view(view::MarketView) -> MarketView
+
+Copy today's market view for an Expert fund's `decide`.
+
+### Arguments
+
+- `view`: Today's market view.
+
+### Returns
+
+- A new view with copies of the lists of `view` and its price history as a `ReadOnlyPrices`.
+
+### Method
+
+The engine fills the fund's orders at the closes of `view` and values its options with `view.history`. The copy keeps
+a `decide` that changes its view from changing those prices. The price history is wrapped, not copied, because a copy
+of every day's history would slow each run.
+
+### Course references
+
+None. This function protects the engine and uses no method from the lectures.
+"""
+function decide_view(view::MarketView)::MarketView
+
+    # Copy each list of the view, and wrap the price history so that decide can read it but not change it -
+    return MarketView(view.date, copy(view.tickers), copy(view.close), ReadOnlyPrices(view.history), copy(view.sector),
+        view.tbill, copy(view.expirations), copy(view.α), copy(view.β), copy(view.σ_ε), view.g̃_M, view.ξ);
+end
+
+"""
     fund_orders(fund::NamedTuple, view::MarketView, book::Book, state::Dict{String,Any}, settings::NamedTuple;
         notes::Vector{String} = String[]) -> Vector{Order}
 
@@ -1723,7 +1754,8 @@ Build a fund's orders for today: a menu fund's orders, or an Expert fund's order
 ### Method
 
 A menu fund's orders come from `menu_orders`. An Expert fund's orders come from your
-`decide(view, book, fund.expert_settings, state)`.
+`decide(view, book, fund.expert_settings, state)`. `decide` gets a copy of the books and the view from `decide_view`, so
+that it cannot change what the engine fills and values.
 
 ### Course references
 
@@ -1742,7 +1774,7 @@ function fund_orders(fund::NamedTuple, view::MarketView, book::Book, state::Dict
         if !isdefined(@__MODULE__, :decide)
             throw(ErrorException("The fund $(fund.name) is an Expert fund, and no decide function is loaded. Complete decide in src/Expert.jl."));
         end
-        return decide(view, book, fund.expert_settings, state);
+        return decide(decide_view(view), deepcopy(book), fund.expert_settings, state);
     end
     throw(ArgumentError("The design of the fund $(fund.name) must be \"menu\" or \"expert\"."));
 end

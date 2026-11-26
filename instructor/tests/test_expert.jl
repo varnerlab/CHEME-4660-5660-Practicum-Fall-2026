@@ -239,6 +239,49 @@ end
     end
 end
 
+@testset "decide cannot change the engine's books or prices" begin
+    # A decide that changes its books, its closes, and its price history, as in the lint review's proof -
+    path = joinpath(mktempdir(), "Expert.jl");
+    write(path, """
+    function decide(view::MarketView, book::Book, settings::Dict, state::Dict{String,Any})::Vector{Order}
+        book.shares["SPY"] = get(book.shares, "SPY", 0.0) + 1000.0;
+        book.cash = 1.0e9;
+        push!(book.options, OptionPosition("SPY", :put, 1.0, Date(2027, 1, 15), 1));
+        view.close[1] = 0.01;
+        try
+            view.history[1, 1] = -1.0;
+        catch err
+            state["assignment"] = err;
+        end
+        try
+            view.history .= 0.0;
+        catch err
+            state["broadcast"] = err;
+        end
+        state["copy"] = copy(view.history);
+        state["copy"][1, 1] = -1.0;
+        return Order[];
+    end
+    """);
+    sandbox = expert_sandbox(:ExpertMutation, path);
+    fund = expert_load(expert_funds_text(), "expert").funds[1];
+    view = sandbox.test_view(["SPY", "TLT", "SGOV"], [600.0, 90.0, 100.0]);
+    book = sandbox.new_book(100_000.0);
+    history_before = copy(view.history);
+    state = Dict{String,Any}();
+    @test isempty(sandbox.fund_orders(fund, view, book, state, expert_settings_file))
+
+    # The engine's books and view are unchanged -
+    @test book.cash == 100_000.0 && isempty(book.shares) && isempty(book.options)
+    @test view.close == [600.0, 90.0, 100.0]
+    @test view.history == history_before
+
+    # An assignment to the history stops with an ArgumentError, and a copy of the history can change -
+    @test state["assignment"] isa ArgumentError && occursin("view.history", state["assignment"].msg)
+    @test state["broadcast"] isa ArgumentError
+    @test state["copy"] isa Matrix{Float64} && state["copy"][1, 1] == -1.0
+end
+
 @testset "the starter stops with Complete decide (starters score 0)" begin
     st = starter_expert;
 

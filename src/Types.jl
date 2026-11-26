@@ -6,13 +6,15 @@
 # tokens, and the option positions, and the engine writes one DayRecord at each close. src/Book.jl holds the
 # functions that keep the books.
 #
-# The file has no functions. It defines these types from top to bottom:
+# The file defines these types from top to bottom:
 #   1. Leg             one option contract in an option order
 #   2. Order           one trade: a stock or ETF, USDG, or an option structure of one to four legs
 #   3. OptionPosition  the contracts the fund holds of one option
 #   4. Book            the fund's cash, shares, USDG tokens, option positions, and running totals
 #   5. MarketView      what the fund can see on one trading day
-#   6. DayRecord       the fund's books at one close, for the reports
+#   6. ReadOnlyPrices  the price history that an Expert fund's decide sees, which decide can read but not change
+#   7. DayRecord       the fund's books at one close, for the reports
+# ReadOnlyPrices adds three functions to Base (size, getindex, and setindex!), so that it reads like a matrix.
 #
 # Names used in this file, with their units:
 #   ticker       String           the symbol of a stock or ETF, such as "AAPL" or "SGOV"
@@ -163,7 +165,7 @@ the listed expirations, and the single-index estimates. A view holds nothing aft
 - `date::Date`: Today's date.
 - `tickers::Vector{String}`: The tickers of the universe. USDG is the ticker `"USDG"`.
 - `close::Vector{Float64}`: Today's closing price of each ticker, in the order of `tickers` (USD per share). The price is `NaN` for a ticker that has not listed yet.
-- `history::AbstractMatrix{Float64}`: The closing prices up to and including today, one row per trading day (oldest first) and one column per ticker, in the order of `tickers` (USD per share). It is a view of the stored prices, not a copy.
+- `history::AbstractMatrix{Float64}`: The closing prices up to and including today, one row per trading day (oldest first) and one column per ticker, in the order of `tickers` (USD per share). It is a view of the stored prices, not a copy. An Expert fund's `decide` gets it as a `ReadOnlyPrices`, which `decide` can read but not change.
 - `sector::Vector{String}`: The sector of each ticker, or `"ETF"` for an ETF.
 - `tbill::Float64`: The 3-month T-bill rate on `date` (1/yr).
 - `expirations::Vector{Date}`: The listed option expirations from `date` on.
@@ -186,6 +188,48 @@ struct MarketView
     σ_ε::Vector{Float64}
     g̃_M::Float64
     ξ::Float64
+end
+
+"""
+    ReadOnlyPrices
+
+The price history that an Expert fund's `decide` sees. It reads like a matrix: `history[t, k]`, `history[:, k]`,
+and `size(history, 1)` work as they do on the stored prices. An assignment to it, such as `history[t, k] = 0.0`, stops
+with an `ArgumentError`, so that `decide` cannot change the prices the engine fills and values the fund at.
+
+### Fields
+
+- `stored::AbstractMatrix{Float64}`: The closing prices, one row per trading day and one column per ticker (USD per share).
+"""
+struct ReadOnlyPrices{M<:AbstractMatrix{Float64}} <: AbstractMatrix{Float64}
+    stored::M
+end
+
+"""
+    Base.size(history::ReadOnlyPrices) -> Tuple{Int,Int}
+
+Return the number of trading days and the number of tickers of the stored prices.
+"""
+function Base.size(history::ReadOnlyPrices)::Tuple{Int,Int}
+    return size(history.stored);
+end
+
+"""
+    Base.getindex(history::ReadOnlyPrices, t::Int, k::Int) -> Float64
+
+Return the close of ticker `k` on day `t` (USD per share).
+"""
+function Base.getindex(history::ReadOnlyPrices, t::Int, k::Int)::Float64
+    return history.stored[t, k];
+end
+
+"""
+    Base.setindex!(history::ReadOnlyPrices, value, t::Int, k::Int)
+
+Stop with an `ArgumentError`, because `decide` can read the price history but not change it.
+"""
+function Base.setindex!(history::ReadOnlyPrices, value, t::Int, k::Int)
+    throw(ArgumentError("decide can read view.history but not change it. Copy it first, such as prices = copy(view.history)."));
 end
 
 """
