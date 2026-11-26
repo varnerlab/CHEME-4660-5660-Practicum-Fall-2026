@@ -61,26 +61,27 @@
 #  43. append_log          adds rows at the end of one log
 #  44. ticket_orders       the orders of every ticket in a folder, in Alpaca's units
 #  45. alpaca_orders       one row for each order in Alpaca's orders table, with the legs joined
-#  46. fill_status         the status of one order in the fills log, such as "partially_filled"
-#  47. leg_pairs           the legs of an order as symbol and side pairs, in alphabetical order
-#  48. reconcile!          matches Alpaca's orders to the tickets by tag, and cancels the open practicum orders
-#  49. last_run_date       the date of the last run, from books.csv
-#  50. distribution_rows   the ledger rows of the cash dividends on the positions the fund holds
-#  51. interest_dates      the days on which Alpaca charged interest
-#  52. dividend_payments   the dividends Alpaca paid or charged itself, from its DIV activities
-#  53. paid_distributions  the distributions of the ledger that a DIV activity paid
-#  54. distribution_guard  drops or reverses a distribution that Alpaca paid itself
-#  55. interest_reversal_rows reverses the margin interest of the days an INT activity covers
-#  56. daily_rows          the ledger rows of the USDG reward and of margin interest, one for each day
-#  57. update_ledger!      books the income and the interest since the last run into ledger.csv
-#  58. usd_text            writes an amount in USD with commas, such as 98,900.00
-#  59. fresh_account_check checks that the paper account is fresh before the first run
-#  60. weekly_options_check checks that each ticker of a wheel fund lists weekly options
-#  61. state_types         the Julia types the state file can hold, by name
-#  62. load_state          reads the fund's state from the last run, each entry in its own type
-#  63. check_state         checks that the state file can hold each entry of the fund's state
-#  64. save_state          writes the fund's state for the next run
-#  65. paper_run           runs one day of the paper test
+#  46. orders_with_legs    puts the legs of each multi-leg order under the order, when the list left them out
+#  47. fill_status         the status of one order in the fills log, such as "partially_filled"
+#  48. leg_pairs           the legs of an order as symbol and side pairs, in alphabetical order
+#  49. reconcile!          matches Alpaca's orders to the tickets by tag, and cancels the open practicum orders
+#  50. last_run_date       the date of the last run, from books.csv
+#  51. distribution_rows   the ledger rows of the cash dividends on the positions the fund holds
+#  52. interest_dates      the days on which Alpaca charged interest
+#  53. dividend_payments   the dividends Alpaca paid or charged itself, from its DIV activities
+#  54. paid_distributions  the distributions of the ledger that a DIV activity paid
+#  55. distribution_guard  drops or reverses a distribution that Alpaca paid itself
+#  56. interest_reversal_rows reverses the margin interest of the days an INT activity covers
+#  57. daily_rows          the ledger rows of the USDG reward and of margin interest, one for each day
+#  58. update_ledger!      books the income and the interest since the last run into ledger.csv
+#  59. usd_text            writes an amount in USD with commas, such as 98,900.00
+#  60. fresh_account_check checks that the paper account is fresh before the first run
+#  61. weekly_options_check checks that each ticker of a wheel fund lists weekly options
+#  62. state_types         the Julia types the state file can hold, by name
+#  63. load_state          reads the fund's state from the last run, each entry in its own type
+#  64. check_state         checks that the state file can hold each entry of the fund's state
+#  65. save_state          writes the fund's state for the next run
+#  66. paper_run           runs one day of the paper test
 #
 # Names used in this file, with their units:
 #   PAPER_ENDPOINT  String        the address of Alpaca's paper trading API, the only endpoint the paper test uses
@@ -211,7 +212,7 @@
 using Alpaca: AlpacaClient, AlpacaError, load_client, api, submit, cancel, MyEquityOrderModel, MyCryptoOrderModel,
     MyOptionLegModel, MyStockBarsEndpointModel, MyStockLatestTradesEndpointModel, MyStockLatestQuotesEndpointModel,
     MyOptionContractsEndpointModel, MyOptionSnapshotsEndpointModel, MyAccountEndpointModel, MyPositionsEndpointModel,
-    MyOrdersEndpointModel, MyAccountActivitiesEndpointModel, MyCorporateActionsEndpointModel;
+    MyOrdersEndpointModel, MyOrderEndpointModel, MyAccountActivitiesEndpointModel, MyCorporateActionsEndpointModel;
 using DataFrames, Dates, TOML, Printf, CSV;
 
 # The paper trading API. The paper test refuses every other endpoint, so that no order reaches a live account -
@@ -3371,6 +3372,81 @@ function alpaca_orders(orders::DataFrame)::DataFrame
 end
 
 """
+    orders_with_legs(client::AlpacaClient, orders::DataFrame) -> DataFrame
+
+Put the legs of each multi-leg order under the order, when Alpaca's list of orders gave the order without them.
+
+### Arguments
+
+- `client`: The client of the paper account, from `paper_client`.
+- `orders`: The orders table, from `MyOrdersEndpointModel`.
+
+### Returns
+
+- The orders table, in which each multi-leg order is followed by one row for each of its legs, as `alpaca_orders`
+  reads it.
+
+### Errors
+
+- A `PaperRequestError` when the request for an order fails (see `alpaca_call`).
+
+### Method
+
+1. Read each multi-leg order (`order_class` `"mleg"`, with no symbol) that has no leg rows by its ID with
+   `MyOrderEndpointModel`, which returns the order and its legs. Put those rows in place of the order's row.
+2. Leave out each leg that the list also gave as an order of its own, so that the leg gets no row of its own.
+
+### Course references
+
+None. This function reads the broker's records and uses no method from the lectures.
+"""
+function orders_with_legs(client::AlpacaClient, orders::DataFrame)::DataFrame
+
+    # A table without orders, or without order classes, has no multi-leg order to complete -
+    if nrow(orders) == 0 || !("order_class" in names(orders))
+        return orders;
+    end
+
+    # Keep each row, and put each multi-leg order without legs in its place with its legs -
+    completed = similar(orders, 0);
+    leg_ids = String[];
+    for k ∈ 1:nrow(orders)
+        # Does a row below this order belong to it? -
+        has_legs = false;
+        for i ∈ 1:nrow(orders)
+            if isequal(orders.parent_id[i], orders.id[k])
+                has_legs = true;
+            end
+        end
+
+        # A multi-leg order at the top level without legs: read it by its ID. Only the order itself has no symbol, so a
+        # leg that the list gave as an order of its own is not read -
+        is_order = ismissing(orders.parent_id[k]) && isequal(orders.order_class[k], "mleg");
+        if is_order && coalesce(orders.symbol[k], "") == "" && !has_legs
+            single = alpaca_call(api, "the order $(orders.id[k]) (MyOrderEndpointModel)", client,
+                MyOrderEndpointModel(id = String(orders.id[k])));
+            for i ∈ 1:nrow(single)
+                if !ismissing(single.parent_id[i])
+                    push!(leg_ids, String(single.id[i]));
+                end
+            end
+            append!(completed, single; cols = :union, promote = true);
+            continue;
+        end
+        push!(completed, orders[k, :]; cols = :union, promote = true);
+    end
+
+    # Leave out each leg that the list also gave as an order of its own -
+    kept = Int[];
+    for k ∈ 1:nrow(completed)
+        if !(ismissing(completed.parent_id[k]) && completed.id[k] in leg_ids)
+            push!(kept, k);
+        end
+    end
+    return completed[kept, :];
+end
+
+"""
     fill_status(status::String, qty::Float64, filled::Float64, canceled::Bool) -> String
 
 Decide the status of one order in the fills log.
@@ -3485,7 +3561,8 @@ Match the orders at Alpaca to the tickets by tag, cancel the practicum orders th
 
 1. Read the open orders, and cancel each one whose tag starts with `prac-`. A practicum order that has not filled by
    the next run does not fill later at a stale price.
-2. Read the orders Alpaca received since the day before the first ticket, newest first, with `alpaca_orders`.
+2. Read the orders Alpaca received since the day before the first ticket, newest first, with `orders_with_legs` and
+   `alpaca_orders`.
    An order that still works or has a cancel pending gets its row in a later run, once Alpaca reports its final fill.
 3. Each done order gets one row, with its status from `fill_status`: an order that filled 4 of 10 shares is
    `"partially_filled"`, with `ordered = 10` and `filled = 4`. The average price of an order with no fill is `0.0`.
@@ -3544,8 +3621,9 @@ function reconcile!(client::AlpacaClient, dir::String; today::Date = Dates.today
 
     # The orders Alpaca received since the day before the first ticket, newest first -
     after = Dates.format(minimum(tickets.date) - Day(1), "yyyy-mm-dd") * "T00:00:00Z";
-    orders = alpaca_orders(alpaca_call(api, "the orders (MyOrdersEndpointModel)", client,
-        MyOrdersEndpointModel(status = "all", limit = 500, after = after, direction = "desc")));
+    listed = alpaca_call(api, "the orders (MyOrdersEndpointModel)", client,
+        MyOrdersEndpointModel(status = "all", limit = 500, after = after, direction = "desc"));
+    orders = alpaca_orders(orders_with_legs(client, listed));
 
     # One row for each order that is done. Alpaca can fill more shares while it processes a cancel -
     done = ["filled", "canceled", "expired", "rejected", "replaced"];

@@ -181,6 +181,62 @@ end
     end
 end
 
+# Alpaca's list of orders may give a multi-leg order without its legs, with each leg as its own order or without it.
+# reconcile! reads such an order by its ID, which returns the legs, and matches the spread as before.
+@testset "a spread listed without its legs" begin
+    HTTP = Alpaca.HTTP
+    JSON3 = Alpaca.JSON3
+    open_text = reconcile_text("orders_open.json")
+    records = JSON3.read(reconcile_text("orders_all.json"), Vector{Dict{String,Any}})
+    spread_index = findfirst(r -> r["client_order_id"] == "prac-20261124-04", records)
+    spread = records[spread_index]
+    by_id_text = JSON3.write(spread)
+    legless = copy(spread)
+    legless["legs"] = nothing
+    for separate_legs ∈ (false, true)
+        listed = copy(records)
+        listed[spread_index] = legless
+        if separate_legs
+            for leg ∈ spread["legs"]
+                push!(listed, Dict{String,Any}(leg))
+            end
+        end
+        listed_text = JSON3.write(listed)
+        by_id = String[]
+        (server, client) = reconcile_mock() do request
+            path = reconcile_path(request)
+            if request.method == "DELETE"
+                return HTTP.Response(204, "")
+            elseif path == "/v2/orders" && occursin("status=open", request.target)
+                return HTTP.Response(200, open_text)
+            elseif path == "/v2/orders"
+                return HTTP.Response(200, listed_text)
+            elseif path == "/v2/orders/" * spread["id"]
+                push!(by_id, path)
+                return HTTP.Response(200, by_id_text)
+            end
+            return HTTP.Response(404, """{"code":40410000,"message":"endpoint not found"}""")
+        end
+        try
+            dir = mktempdir()
+            reconcile_ticket(dir)
+            rows = redirect_stdout(devnull) do
+                reconcile!(client, dir; today = Date(2026, 11, 25))
+            end
+            r = rows[findfirst(==("prac-20261124-04"), rows.tag), :]
+            @test r.symbol == "AAPL261218C00355000 AAPL261218C00360000" && r.side == "sell buy"
+            @test r.status == "filled" && r.filled == 1.0 && r.average_price == -2.86 && r.matched == true
+            @test length(by_id) == 1
+
+            # A leg listed as its own order gets no row of its own -
+            @test nrow(rows) == 7
+            @test !("00000000-0000-0000-0000-0000000000d1" in rows.tag) && !("00000000-0000-0000-0000-0000000000d2" in rows.tag)
+        finally
+            reconcile_stop(server)
+        end
+    end
+end
+
 # The legs of a multi-leg order match in any order.
 @testset "leg order" begin
     @test leg_pairs("AAPL261218C00355000 AAPL261218C00360000", "sell buy") ==
