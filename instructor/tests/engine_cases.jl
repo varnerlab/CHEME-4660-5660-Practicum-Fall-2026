@@ -486,13 +486,15 @@ end
     # SPY is bought on the first day and held -
     k_spy = ticker_index(views[1], "SPY");
     @test bench["SPY"][end] ≈ s.start_capital / (1.0 + hs) * views[end].close[k_spy] / views[1].close[k_spy] rtol = 1e-12
-    # Cash grows at the T-bill rate of each day -
+    # Cash grows at the T-bill rate of each day of the run, the first day included, as in the stress test. So cash has
+    # an NPV of zero over the horizon of the run -
     growth = 0.0;
-    for t ∈ 2:length(views)
+    for t ∈ 1:length(views)
         growth = growth + views[t].tbill * s.Δt;
     end
-    @test bench["T-bills"][1] == s.start_capital
+    @test bench["T-bills"][1] ≈ s.start_capital * exp(views[1].tbill * s.Δt) rtol = 1e-12
     @test bench["T-bills"][end] ≈ s.start_capital * exp(growth) rtol = 1e-12
+    @test bench["T-bills"][end] * exp(-growth) - s.start_capital ≈ 0.0 atol = 1e-8
     # The equal weight benchmark holds the fund's 10 tickers, and the other benchmarks rebalance on the first trading
     # day of each month -
     @test equal_weight_tickers(fund_b, views[1]) == fund_b.tickers

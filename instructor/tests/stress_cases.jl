@@ -279,6 +279,9 @@ end
     # Cash at the T-bill rate grows over the same horizon as the NPV discount -
     @test first_run.benchmarks["T-bills"] ≈ fill(s.start_capital * exp(last_rate * s.Δt * days), 2) rtol = 1e-12
     @test net_present_value(first_run.benchmarks["T-bills"][1], fill(last_rate, days), s) ≈ 0.0 atol = 1e-8
+    # The stress test's cash is the backtest's tbill_wealth on the views of the path, with the same day count -
+    path_views = synthetic_views(generator, prices, s; path = 1, days = days, seed = s.seed, estimates_mode = "fixed");
+    @test first_run.benchmarks["T-bills"][1] == tbill_wealth(path_views, s)[days]
     # The comparison fund of a Standard fund is the 60/40 benchmark, on the same paths, and it is never empty -
     @test first_run.comparison == "60/40"
     @test first_run.comparison_terminal == first_run.benchmarks["60/40"]

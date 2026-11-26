@@ -605,7 +605,8 @@ Write the value of a gate in its unit.
 ### Returns
 
 - The Sharpe ratio with 2 decimals, the drawdown and the failure rate as a percent, and the terminal wealth and the
-  NPV in USD. Any other gate gets 2 decimals.
+  NPV in USD. Any other gate gets 2 decimals. A median Sharpe ratio of `-Inf` means that half or more of the paths
+  have no Sharpe ratio, and the text says so in words.
 
 ### Method
 
@@ -617,8 +618,11 @@ None. This function writes a number and uses no method from the lectures.
 """
 function gate_value_text(gate::String, x::Float64)::String
 
-    # The unit of each gate -
+    # The unit of each gate. A path without a Sharpe ratio counts as -Inf, so a median of -Inf has no number -
     if gate == "Median Sharpe"
+        if !isfinite(x)
+            return "no Sharpe ratio on half or more of the paths";
+        end
         return @sprintf("%.2f", x);
     elseif gate == "Median maximum drawdown" || gate == "Failure rate"
         return percent_text(x, 1);

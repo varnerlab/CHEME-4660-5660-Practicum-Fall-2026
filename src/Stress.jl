@@ -552,18 +552,24 @@ function comparison_name(fund::NamedTuple)::String
 end
 
 """
-    path_percentiles(wealth::Matrix{Float64}) -> Matrix{Float64}
+    path_percentiles(wealth::Matrix{Float64}, name::String) -> Matrix{Float64}
 
 Compute the 5th, 25th, 50th, 75th, and 95th percentiles of the fund's wealth across the paths, on each day.
 
 ### Arguments
 
 - `wealth`: The fund's wealth, one row for each day from day 0 and one column for each path (USD).
+- `name`: The name of the fund, for the message of a wealth that is not a number.
 
 ### Returns
 
 - The percentiles, one row for each day and one column for each of the 5th, 25th, 50th, 75th, and 95th percentiles
   (USD).
+
+### Errors
+
+- An `ArgumentError` that names the fund, the path, and the day when a wealth is `NaN`. A percentile of a list with
+  `NaN` has no meaning, and a `NaN` wealth means that the run of the fund broke on that day.
 
 ### Method
 
@@ -573,7 +579,17 @@ For each day, take the wealth of every path on that day and compute each percent
 
 None. This function summarizes the paths and uses no method from the lectures.
 """
-function path_percentiles(wealth::Matrix{Float64})::Matrix{Float64}
+function path_percentiles(wealth::Matrix{Float64}, name::String)::Matrix{Float64}
+
+    # Every wealth must be a number. Day 0 is the first row -
+    for t ∈ 1:size(wealth, 1)
+        for p ∈ 1:size(wealth, 2)
+            if isnan(wealth[t, p])
+                throw(ArgumentError("The wealth of $(name) on path $(p) is not a number on day $(t - 1) of the stress " *
+                    "test, so the stress test cannot summarize the paths. Check the orders of the fund on that day."));
+            end
+        end
+    end
 
     # The five percentile levels -
     levels = [0.05, 0.25, 0.50, 0.75, 0.95];
@@ -632,12 +648,13 @@ Read the generator with `load_generator` and the stored prices with `load_prices
    the wealth of each day, and the notes that start with `"error"`.
 3. Compute the NPV of the path with `net_present_value`.
 4. Compute the four benchmarks on the same views with `view_benchmarks`, and keep the wealth of each at the end of the
-   path. Cash also earns the first day's T-bill rate, so its interest covers the horizon used for NPV.
+   path. Cash earns the T-bill rate of every day of the path, as in the backtest, the horizon used for NPV.
 5. The comparison fund is the 60/40 benchmark, or, for a fund with updated estimates, the same fund with fixed
    estimates, run with `run_fund` on the views of the same path in the fixed mode. Both views hold the same market,
    because the market of a path depends only on its seed.
 
-Last, compute the percentiles of the wealth of each day with `path_percentiles`.
+Last, compute the percentiles of the wealth of each day with `path_percentiles`, which stops with a message when a
+wealth is not a number.
 
 ### Course references
 
@@ -718,7 +735,6 @@ function stress(fund::NamedTuple, settings::NamedTuple; paths::Int)::NamedTuple
         for j ∈ 1:length(benchmark_names)
             benchmarks[benchmark_names[j]][p] = path_benchmarks[benchmark_names[j]][days];
         end
-        benchmarks["T-bills"][p] *= exp(rates[1] * settings.Δt);
 
         # 5. The comparison fund on the same path: the 60/40 benchmark, or the same fund with fixed estimates -
         if comparison == "60/40"
@@ -738,7 +754,7 @@ function stress(fund::NamedTuple, settings::NamedTuple; paths::Int)::NamedTuple
     end
 
     # The percentiles of the fund's wealth on each day -
-    percentiles = path_percentiles(wealth);
+    percentiles = path_percentiles(wealth, fund.name);
 
     return (terminal = terminal, drawdown = drawdown, sharpe = sharpe, npv = npv, margin_calls = margin_calls,
         comparison_terminal = comparison_terminal, benchmarks = benchmarks, percentiles = percentiles,

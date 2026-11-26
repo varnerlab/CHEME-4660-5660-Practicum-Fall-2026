@@ -714,8 +714,10 @@ Compute the wealth of cash that grows at the 3-month T-bill rate.
 
 ### Method
 
-The wealth is `start_capital` at the first close. Each later trading day, it grows by the factor `exp(r Δt)`, where
-`r` is the T-bill rate of that day's view. The cash trades nothing, so it pays no half-spread.
+The cash earns the T-bill rate on every day of the run, the first day included: on each trading day the wealth grows
+by the factor `exp(r Δt)`, where `r` is the T-bill rate of that day's view, starting from `start_capital`. This is the
+horizon of the Sharpe ratio, which subtracts the first day's T-bill rate, and of the NPV of the stress test. The cash
+trades nothing, so it pays no half-spread.
 
 ### Course references
 
@@ -723,15 +725,13 @@ The wealth is `start_capital` at the first close. Each later trading day, it gro
 """
 function tbill_wealth(views::Vector{MarketView}, settings::NamedTuple)::Vector{Float64}
 
-    # The starting capital at the first close, then one day of growth at a time -
+    # One day of growth at a time from the starting capital, the first day included -
     number_of_days = length(views);
     wealth = zeros(number_of_days);
+    previous = settings.start_capital;
     for t ∈ 1:number_of_days
-        if t == 1
-            wealth[t] = settings.start_capital;
-        else
-            wealth[t] = wealth[t - 1] * exp(views[t].tbill * settings.Δt);
-        end
+        wealth[t] = previous * exp(views[t].tbill * settings.Δt);
+        previous = wealth[t];
     end
     return wealth;
 end

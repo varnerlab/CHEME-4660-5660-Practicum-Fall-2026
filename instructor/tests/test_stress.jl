@@ -70,6 +70,30 @@ end
     @test occursin("the same fund with fixed estimates (the comparison fund)", stress_html(updated_entry, _SETTINGS))
 end
 
+@testset "a stress result without a median Sharpe ratio, and a wealth that is not a number" begin
+    # When half or more of the paths have no Sharpe ratio, the median is -Inf, the gate fails, and the report says so
+    # in words -
+    no_sharpe = merge(stress_sandbox.first_run, (sharpe = fill(NaN, 2),));
+    table = stress_sandbox.gates(no_sharpe, stress_sandbox.s);
+    @test table.value[1] == -Inf && !table.passed[1]
+    @test gate_value_text("Median Sharpe", -Inf) == "no Sharpe ratio on half or more of the paths"
+    @test gate_value_text("Median Sharpe", 0.4321) == "0.43"
+    entry = (fund = stress_sandbox.fund_a, backtest = nothing, benchmarks = nothing, stress = no_sharpe, gates = table);
+    html = stress_html(entry, _SETTINGS);
+    @test occursin("no Sharpe ratio on half or more of the paths", html) && !occursin("-Inf", html)
+
+    # A wealth that is not a number stops the percentiles with a message that names the fund, the path, and the day -
+    wealth = [100_000.0 100_000.0; 101_000.0 NaN; 102_000.0 99_000.0];
+    message = "";
+    try
+        stress_sandbox.path_percentiles(wealth, "fund_a");
+    catch err
+        message = sprint(showerror, err);
+    end
+    @test occursin("fund_a", message) && occursin("path 2", message) && occursin("day 1", message)
+    @test stress_sandbox.path_percentiles(wealth[:, 1:1], "fund_a")[:, 3] == wealth[:, 1]
+end
+
 @testset "Include.jl loads the stress test after the backtest and before the charts" begin
     include_text = read(joinpath(_ROOT, "Include.jl"), String);
     backtest_at = findfirst("\"Backtest.jl\"", include_text);
