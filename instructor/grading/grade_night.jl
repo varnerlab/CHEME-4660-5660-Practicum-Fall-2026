@@ -1,7 +1,8 @@
 # Recheck ZIPs downloaded from Canvas using the supplied practicum files.
 # A temporary working copy receives the selected source, funds, answers, and paper logs from each ZIP.
 # Files in results/ are reviewed separately. The script gets check scores from a fresh checker run.
-# Before the checker runs, a lint reads the submitted track file and rejects code that could rewrite the report.
+# Before the checker runs, a lint reads the submitted track file and sends any code outside an allowlist to the
+# instructor, because the track file loads into the process that writes the report.
 # Run the nightly grading under an account that has no Alpaca credentials file, because student code can read any
 # absolute path.
 #
@@ -13,7 +14,16 @@
 #   track_function_names   list the functions of a trusted track file
 #   lint_name_lists        list the function names of the three trusted starters
 #   supplied_names         list the names the trusted checker defines once the Expert starter loads
-#   first_denied_use       find the first denied name in a parsed expression
+#   is_local_name          check whether a name is bound in an enclosing scope
+#   lint_symbol            check one name against the locals and the allowlist
+#   target_names!          collect the names that one assignment target binds
+#   assigned_names!        collect the names that the assignments of one scope bind
+#   lint_target            check a binding target and add its names to a scope
+#   lint_parameters        check the parameters of a function and bind them
+#   lint_function          check a function definition or an anonymous function
+#   lint_scope             check a loop, a let or try block, or a generator, each with its own scope
+#   lint_assignment        check an assignment
+#   lint_expression        check one parsed expression against the allowlist
 #   lint_track_file        check the top-level expressions and the names of a submitted track file
 #   lint_submission        lint the submitted track file and fund settings
 #   run_nightly_checker    run the checker with a time limit and clean up the process group
@@ -23,13 +33,19 @@
 #   grading_main           read the command-line arguments
 #
 # Names:
-#   root         String                  the instructor's checkout
-#   work         String                  one submission's temporary working copy
+#   root         String                    the instructor's checkout
+#   work         String                    one submission's temporary working copy
 #   lint_names   Dict{String,Set{String}}  the function names of each trusted starter, by track, and under
 #                                          "supplied" the names the trusted checker defines on the Expert track
+#   allowed      Set{String}               the global names one track file may use: the allowlist, plus the
+#                                          file's own functions and constants
+#   scopes       Vector{Set{Symbol}}       the names bound in each enclosing scope of a function, innermost last
+#   in_function  Bool                      whether an assignment binds a local; at the top level it would change a
+#                                          global
 #
 # Julia notes: Cmd sets a process's working directory. detach starts a separate process group.
-# Meta.parseall reads a whole file into expressions without running it.
+# Meta.parseall reads a whole file into expressions without running it. In a parsed file, a name is a Symbol, a quoted
+# name such as :buy is a QuoteNode, and an expression is an Expr with a head, such as :call, and its parts in args.
 
 using CSV, DataFrames, Dates, TOML;
 
@@ -37,12 +53,78 @@ const GRADING_ROOT = normpath(joinpath(@__DIR__, "..", ".."));
 const GRADING_TIMEOUT_SECONDS = 600;
 const GRADING_CHECK_COUNTS = Dict("standard" => 13, "advanced" => 16, "expert" => 8);
 
-# Names a submitted track file may not use anywhere. A leading @ is dropped before the comparison, so @eval counts as
-# eval. Base, Core, Main, and Meta reach the checker's own code. The rest run code, change files, or read the process -
-const LINT_DENIED_NAMES = Set([
-    "atexit", "eval", "include", "include_string", "evalfile", "invokelatest", "ccall", "cglobal", "run", "Cmd",
-    "open", "write", "rm", "cp", "mv", "getfield", "setfield!", "getglobal", "setglobal!", "setproperty!",
-    "parentmodule", "__MODULE__", "Symbol", "Meta", "Core", "Main", "Base", "ENV",
+# The lint allowlist. A submitted track file may use only these names, fields, and expression kinds, and anything else
+# goes to the instructor. Nothing on the lists does IO, touches a file, starts a process, a task, a thread, or a timer,
+# reflects, reaches a module, or reads the environment. instructor/tests/test_grading.jl checks each list.
+
+# Pure Base names: arithmetic, math, comparison, collections, iteration, string building, types, and errors. The list
+# holds every Base name that the trusted starters and references use. A file may write each one plain or as Base.name -
+const LINT_BASE_NAMES = Set([
+    # Arithmetic and comparison
+    "+", "-", "*", "/", "\\", "^", "÷", "%", "//", "==", "!=", "≠", "<", "<=", "≤", ">", ">=", "≥", "===", "!==",
+    "≡", "≢", "!", "&", "|", "xor", "⊻", ":", "=>", "in", "∈", "∉", "isa", "isless", "isapprox", "≈", "ifelse",
+    "identity",
+    # Math
+    "abs", "abs2", "sign", "signbit", "copysign", "sqrt", "cbrt", "exp", "exp2", "exp10", "expm1", "log", "log2",
+    "log10", "log1p", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "hypot", "round", "floor",
+    "ceil", "trunc", "min", "max", "minmax", "clamp", "mod", "rem", "div", "fld", "cld", "divrem", "isfinite", "isnan",
+    "isinf", "iszero", "isinteger", "iseven", "isodd", "zero", "one", "typemin", "typemax", "floatmin", "floatmax",
+    "eps", "inv", "float", "factorial", "binomial", "muladd", "π", "pi", "ℯ", "Inf", "NaN",
+    # Collections and iteration
+    "length", "size", "ndims", "axes", "eachindex", "firstindex", "lastindex", "keys", "values", "pairs", "enumerate",
+    "zip", "collect", "first", "last", "isempty", "haskey", "get", "get!", "push!", "append!", "pop!", "popfirst!",
+    "pushfirst!", "insert!", "deleteat!", "delete!", "empty!", "filter", "filter!", "map", "foreach", "reduce", "foldl",
+    "foldr", "mapreduce", "accumulate", "sum", "prod", "cumsum", "cumprod", "diff", "minimum", "maximum", "extrema",
+    "argmin", "argmax", "findmin", "findmax", "findfirst", "findlast", "findall", "findnext", "findprev", "count",
+    "any", "all", "unique", "sort", "sort!", "sortperm", "reverse", "reverse!", "vcat", "hcat", "cat", "vec", "reshape",
+    "permutedims", "transpose", "copy", "deepcopy", "similar", "zeros", "ones", "fill", "fill!", "range", "union",
+    "intersect", "setdiff", "issubset", "merge", "eachrow", "eachcol", "nothing", "isnothing", "something",
+    # Types and constructors. A Symbol is data: no allowed name turns a symbol into code
+    "Any", "Bool", "Int", "Int64", "Float64", "Real", "Integer", "Number", "AbstractFloat", "String", "AbstractString",
+    "Char", "Symbol", "Vector", "Matrix", "Array", "AbstractVector", "AbstractMatrix", "AbstractArray", "Dict",
+    "AbstractDict", "Pair", "Tuple", "NamedTuple", "Set", "Nothing", "Union", "UnitRange", "undef",
+    # String building
+    "string", "join", "split", "strip", "lstrip", "rstrip", "chomp", "chop", "startswith", "endswith", "occursin",
+    "replace", "uppercase", "lowercase", "titlecase", "repeat", "lpad", "rpad", "parse", "tryparse",
+    # Errors
+    "error", "throw", "ArgumentError", "ErrorException", "DomainError",
+]);
+
+# Pure names of the Dates and Statistics standard libraries. The Expert starter uses year and month. A file writes
+# these plain; Dates.name and Statistics.name fail, like every module prefix other than Base -
+const LINT_LIBRARY_NAMES = Set([
+    "Date", "Day", "Week", "Month", "Year", "year", "month", "day", "week", "dayofweek", "dayofmonth", "dayofyear",
+    "firstdayofmonth", "lastdayofmonth", "daysinmonth", "mean", "median", "std", "var", "cov", "cor", "quantile",
+]);
+
+# Names of the supplied code that the trusted starters and references use. Each one only reads its arguments or
+# builds a value: the order, leg, book, and market view types, and the closes and stock values of src/Book.jl. A file
+# may also call its own functions and read its own constants -
+const LINT_SUPPLIED_NAMES = Set([
+    "Order", "Leg", "Book", "MarketView", "ticker_close", "stock_values",
+]);
+
+# Fields a file may read after a dot: the fields the trusted starters and references read, and the documented fields of
+# the market view, the books, an option position, an order, and a leg. No allowed field is a field of a type, a
+# method, a task, a view, or an exception, so no chain of fields reaches a module or a function -
+const LINT_ALLOWED_FIELDS = Set([
+    "long", "short",
+    "date", "tickers", "close", "history", "sector", "tbill", "expirations", "α", "β", "σ_ε", "g̃_M", "ξ",
+    "cash", "shares", "usdg", "options", "income", "interest", "margin_calls",
+    "underlying", "kind", "strike", "expiration", "contracts",
+    "asset", "symbol", "side", "quantity", "legs", "tag", "reason", "ratio",
+]);
+
+# Updating assignments, such as total += x, which bind their target like an assignment -
+const LINT_UPDATE_HEADS = Set([:+=, :-=, :*=, :/=, :^=, :÷=, :%=]);
+
+# Expression kinds a function body or a constant may hold. Macro calls, quote, $, global, const, struct, where, and
+# functions inside functions are not on the list, so they fail -
+const LINT_ALLOWED_HEADS = Set([
+    :block, :call, :(=), :if, :elseif, :&&, :||, :for, :while, :break, :continue, :return, :local, :let, :try,
+    :ref, :., :(::), :curly, :tuple, :parameters, :kw, :vect, :vcat, :hcat, :row, :typed_vcat, :typed_hcat,
+    :string, :comparison, :..., :comprehension, :typed_comprehension, :generator, :flatten, :->, :do, :<:, :>:,
+    Symbol("'"), :+=, :-=, :*=, :/=, :^=, :÷=, :%=, :.=, :.+=, :.-=, :.*=, :./=, :.^=,
 ]);
 
 """Return the Canvas user ID and name slug from a bulk download filename."""
@@ -249,70 +331,772 @@ function supplied_names(root::String)::Set{String}
 end
 
 """
-    first_denied_use(node, line)
+    is_local_name(name, scopes)
 
 ### Arguments
 
-- `node`: A parsed expression, or a part of one.
-- `line`: The line of the most recent line marker before `node`.
+- `name`: A name that a parsed expression reads.
+- `scopes`: The names bound in each enclosing scope of the function, innermost last.
 
 ### Returns
 
-A named tuple `(name, line)`: the first denied name in `node` and its line, or an empty `name` when `node` uses none.
-`line` is the latest line marker seen.
+`true` when one of the enclosing scopes binds `name`.
 
 ### Method
 
-Walk the expression in order. A symbol is denied when its name, without a leading `@`, is in `LINT_DENIED_NAMES`,
-and a quoted symbol, such as `:include`, counts as a use. A backtick command parses as `Core.@cmd` and is denied. The
-docstring macro `Core.@doc` and plain text are allowed.
+Look for the name in each scope.
 
 ### Course references
 
 None.
 """
-function first_denied_use(node, line::Int)::NamedTuple
-    # A symbol is denied when its name, without a leading @, is on the list -
-    if node isa Symbol
-        name = String(node);
-        if startswith(name, "@")
-            name = name[2:end];
+function is_local_name(name::Symbol, scopes::Vector{Set{Symbol}})::Bool
+    # A name bound in any enclosing scope is a local -
+    for k ∈ 1:length(scopes)
+        if name in scopes[k]
+            return true;
         end
-        if name in LINT_DENIED_NAMES
-            return (name = String(node), line = line);
-        end
-        return (name = "", line = line);
+    end
+    return false;
+end
+
+"""
+    lint_symbol(name, scopes, allowed)
+
+### Arguments
+
+- `name`: A name that a parsed expression reads.
+- `scopes`: The names bound in each enclosing scope of the function, innermost last.
+- `allowed`: The global names the file may use: the allowlist, plus the file's own functions and constants.
+
+### Returns
+
+An empty string when the name passes, or a problem that names it.
+
+### Method
+
+A local passes under any spelling, so a local named `run` passes. A global name must be on `allowed`. A dotted
+operator, such as `.+`, passes when its operator is a Base name. `end` and `begin` pass, because inside brackets, as
+in `x[end]`, the parser writes the last and the first index as these names.
+
+### Course references
+
+None.
+"""
+function lint_symbol(name::Symbol, scopes::Vector{Set{Symbol}}, allowed::Set{String})::String
+    # A local passes under any spelling -
+    if is_local_name(name, scopes)
+        return "";
     end
 
-    # A quoted name counts as a use of the name -
-    if node isa QuoteNode
-        return first_denied_use(node.value, line);
+    # A global name passes when it is on the allowlist -
+    text = String(name);
+    if text in allowed || text == "end" || text == "begin"
+        return "";
     end
 
-    # The parser writes backtick commands as Core.@cmd, and docstrings as Core.@doc -
-    if node isa GlobalRef
-        if node.mod === Core && node.name === Symbol("@cmd")
-            return (name = "a backtick command", line = line);
+    # A dotted operator, such as .+, passes when its operator does -
+    if length(text) > 1 && startswith(text, ".") && text[2:end] in LINT_BASE_NAMES
+        return "";
+    end
+    return "uses $(text), which is not on the allowlist";
+end
+
+"""
+    target_names!(names, target)
+
+### Arguments
+
+- `names`: The names bound in one scope. The function adds to it.
+- `target`: The target of an assignment: a name, a typed name such as `x::Float64`, a tuple of targets such as
+  `(a, b)`, or an index such as `x[k]`.
+
+### Returns
+
+`nothing`. The names that `target` binds are added to `names`.
+
+### Method
+
+A name binds itself, a typed name binds its name, and a tuple binds the names of its targets. An index binds nothing.
+A target that reads fields by name, such as `(; a, b)`, also binds nothing here, and `lint_target` rejects it.
+
+### Course references
+
+None.
+"""
+function target_names!(names::Set{Symbol}, target)::Nothing
+    # A name, a typed name, and the targets of a tuple or of a splat -
+    if target isa Symbol
+        push!(names, target);
+    elseif target isa Expr && target.head == :(::) && length(target.args) == 2
+        target_names!(names, target.args[1]);
+    elseif target isa Expr && (target.head == :tuple || target.head == :...)
+        for k ∈ 1:length(target.args)
+            target_names!(names, target.args[k]);
         end
-        return (name = "", line = line);
+    end
+    return nothing;
+end
+
+"""
+    assigned_names!(names, node)
+
+### Arguments
+
+- `names`: The names bound in one scope. The function adds to it.
+- `node`: A statement of the scope, or a part of one.
+
+### Returns
+
+`nothing`. The names that the assignments and `local` declarations of the scope bind are added to `names`.
+
+### Method
+
+Julia makes an assigned name local to the innermost scope that assigns it, wherever the assignment sits in that
+scope. Walk blocks, `if` branches, `&&` and `||`, `local` declarations, and the value of each assignment. Skip the
+loops, `let` and `try` blocks, generators, and functions, which open their own scope. Skip an assignment inside any
+other expression, such as a vector or a named tuple: its name stays global, so it must be on the allowlist.
+
+### Course references
+
+None.
+"""
+function assigned_names!(names::Set{Symbol}, node)::Nothing
+    # Only an expression can assign -
+    if !(node isa Expr)
+        return nothing;
     end
 
-    # Walk the parts of an expression in order, keeping the latest line -
-    if node isa Expr
+    # An assignment or an updating assignment binds the names of its target, and its value can assign too -
+    if node.head == :(=) || node.head in LINT_UPDATE_HEADS
+        target_names!(names, node.args[1]);
+        assigned_names!(names, node.args[2]);
+        return nothing;
+    end
+
+    # A local declaration binds each name it lists -
+    if node.head == :local
         for k ∈ 1:length(node.args)
-            child = node.args[k];
-            if child isa LineNumberNode
-                line = child.line;
-                continue;
+            if node.args[k] isa Expr && node.args[k].head == :(=)
+                assigned_names!(names, node.args[k]);
+            else
+                target_names!(names, node.args[k]);
             end
-            found = first_denied_use(child, line);
-            line = found.line;
-            if found.name != ""
+        end
+        return nothing;
+    end
+
+    # Blocks, branches, and conditions share the scope of their statements -
+    if node.head == :block || node.head == :if || node.head == :elseif || node.head == :&& || node.head == :||
+        for k ∈ 1:length(node.args)
+            assigned_names!(names, node.args[k]);
+        end
+    end
+    return nothing;
+end
+
+"""
+    lint_target(target, line, scopes, allowed, in_function, bound)
+
+### Arguments
+
+- `target`: The target of an assignment, a loop, a generator, or a `let` binding: a name, a typed name such as
+  `x::Float64`, or a tuple of targets such as `(a, b)`.
+- `line`: The line of the most recent line marker.
+- `scopes`: The names bound in each enclosing scope, innermost last.
+- `allowed`: The global names the file may use.
+- `in_function`: Whether the target sits where an assignment binds a local.
+- `bound`: The scope that receives the names of `target`.
+
+### Returns
+
+A named tuple `(problem, line)`: the first problem, or an empty `problem`, and the latest line marker seen.
+
+### Method
+
+Check the type of each typed name with `lint_expression`, and add each name to `bound`. Any other target fails,
+such as `(; a, b) = x`, which reads the fields `a` and `b` by name.
+
+### Course references
+
+None.
+"""
+function lint_target(target, line::Int, scopes::Vector{Set{Symbol}}, allowed::Set{String}, in_function::Bool,
+    bound::Set{Symbol})::NamedTuple
+
+    # A plain name binds itself -
+    if target isa Symbol
+        push!(bound, target);
+        return (problem = "", line = line);
+    end
+
+    # A typed name binds its name, and its type must pass -
+    if target isa Expr && target.head == :(::) && length(target.args) == 2
+        found = lint_expression(target.args[2], line, scopes, allowed, in_function);
+        if found.problem != ""
+            return found;
+        end
+        return lint_target(target.args[1], found.line, scopes, allowed, in_function, bound);
+    end
+
+    # A tuple binds each of its targets, and a splat binds the rest -
+    if target isa Expr && (target.head == :tuple || target.head == :...)
+        for k ∈ 1:length(target.args)
+            found = lint_target(target.args[k], line, scopes, allowed, in_function, bound);
+            if found.problem != ""
                 return found;
             end
+            line = found.line;
+        end
+        return (problem = "", line = line);
+    end
+    return (problem = "binds a target that is not a name, a typed name, or a tuple of names", line = line);
+end
+
+"""
+    lint_parameters(parameters, line, scopes, allowed)
+
+### Arguments
+
+- `parameters`: The parameters of a function, as the parser writes them after the function name.
+- `line`: The line of the most recent line marker.
+- `scopes`: The enclosing scopes, then the type parameters of the `where` clauses, then the parameters bound so far.
+- `allowed`: The global names the file may use.
+
+### Returns
+
+A named tuple `(problem, line)`. Each parameter name is added to the last scope of `scopes`.
+
+### Method
+
+Check the positional parameters first and the keyword parameters after them. Check a parameter's type without the
+parameter names, because Julia reads the type when it defines the method, before any argument exists. Check a default
+value with the parameters before it, then bind the parameter.
+
+### Course references
+
+None.
+"""
+function lint_parameters(parameters::Vector{Any}, line::Int, scopes::Vector{Set{Symbol}},
+    allowed::Set{String})::NamedTuple
+
+    # Positional parameters come first, then the keyword parameters after the semicolon -
+    ordered = Any[];
+    keywords = Any[];
+    for k ∈ 1:length(parameters)
+        if parameters[k] isa Expr && parameters[k].head == :parameters
+            append!(keywords, parameters[k].args);
+        else
+            push!(ordered, parameters[k]);
         end
     end
-    return (name = "", line = line);
+    append!(ordered, keywords);
+
+    # Types see the type parameters only. Default values also see the parameters before them -
+    types = scopes[1:(end - 1)];
+    bound = scopes[end];
+    for k ∈ 1:length(ordered)
+        parameter = ordered[k];
+
+        # A default value, such as y = 0.0 -
+        if parameter isa Expr && parameter.head == :kw
+            found = lint_expression(parameter.args[2], line, scopes, allowed, true);
+            if found.problem != ""
+                return found;
+            end
+            line = found.line;
+            parameter = parameter.args[1];
+        end
+
+        # A splat, such as values... -
+        if parameter isa Expr && parameter.head == :...
+            parameter = parameter.args[1];
+        end
+
+        # A type, such as view::MarketView, or a type without a name, such as ::Float64 -
+        if parameter isa Expr && parameter.head == :(::)
+            found = lint_expression(parameter.args[end], line, types, allowed, true);
+            if found.problem != ""
+                return found;
+            end
+            line = found.line;
+            if length(parameter.args) == 1
+                continue;
+            end
+            parameter = parameter.args[1];
+        end
+
+        # The parameter binds its name, or the names of a tuple -
+        found = lint_target(parameter, line, types, allowed, true, bound);
+        if found.problem != ""
+            return found;
+        end
+        line = found.line;
+    end
+    return (problem = "", line = line);
+end
+
+"""
+    lint_function(signature, body, line, scopes, allowed)
+
+### Arguments
+
+- `signature`: The signature of a function definition, such as
+  `decide(view::MarketView, book::Book, settings::Dict, state::Dict{String,Any})::Vector{Order}`, or the name alone in
+  a definition without methods, such as `function decide end`.
+- `body`: The body of the function, or `nothing` for a definition without methods.
+- `line`: The line of the most recent line marker.
+- `scopes`: The names bound in each enclosing scope, innermost last; empty at the top level.
+- `allowed`: The global names the file may use.
+
+### Returns
+
+A named tuple `(problem, line)`: the first problem, or an empty `problem`, and the latest line marker seen.
+
+### Method
+
+Open a scope for the type parameters of the `where` clauses and check their bounds. Check the return type with the
+type parameters only. Open a scope for the parameters (`lint_parameters`), add the names the body assigns
+(`assigned_names!`), and check the body there. The name of the function is not checked here; `lint_track_file` checks
+it.
+
+### Course references
+
+None.
+"""
+function lint_function(signature, body, line::Int, scopes::Vector{Set{Symbol}}, allowed::Set{String})::NamedTuple
+    # Bind the type parameters of each where clause, such as T in where {T<:Real}, and check their bounds -
+    typevars = Set{Symbol}();
+    inner = copy(scopes);
+    push!(inner, typevars);
+    while signature isa Expr && signature.head == :where
+        variables = signature.args[2:end];
+        for k ∈ 1:length(variables)
+            variable = variables[k];
+            if variable isa Expr && (variable.head == :<: || variable.head == :>:) && length(variable.args) == 2
+                found = lint_expression(variable.args[2], line, inner, allowed, true);
+                if found.problem != ""
+                    return found;
+                end
+                variable = variable.args[1];
+            end
+            if !(variable isa Symbol)
+                return (problem = "has a where clause that is not a plain type parameter", line = line);
+            end
+            push!(typevars, variable);
+        end
+        signature = signature.args[1];
+    end
+
+    # The return type sees the type parameters only -
+    if signature isa Expr && signature.head == :(::) && length(signature.args) == 2
+        found = lint_expression(signature.args[2], line, inner, allowed, true);
+        if found.problem != ""
+            return found;
+        end
+        line = found.line;
+        signature = signature.args[1];
+    end
+
+    # A definition without methods, such as function decide end, has no parameters and no body -
+    if signature isa Symbol && isnothing(body)
+        return (problem = "", line = line);
+    end
+    if !(signature isa Expr && signature.head == :call)
+        return (problem = "defines a function without a plain signature", line = line);
+    end
+
+    # Bind the parameters, then the names the body assigns, in one scope -
+    bound = Set{Symbol}();
+    push!(inner, bound);
+    found = lint_parameters(signature.args[2:end], line, inner, allowed);
+    if found.problem != ""
+        return found;
+    end
+    assigned_names!(bound, body);
+    return lint_expression(body, found.line, inner, allowed, true);
+end
+
+"""
+    lint_scope(node, line, scopes, allowed, in_function)
+
+### Arguments
+
+- `node`: A `for` or `while` loop, a `let` or `try` block, or a generator, such as `x^2 for x ∈ values` inside a
+  comprehension.
+- `line`: The line of the most recent line marker.
+- `scopes`: The names bound in each enclosing scope, innermost last.
+- `allowed`: The global names the file may use.
+- `in_function`: Whether `node` sits where an assignment binds a local.
+
+### Returns
+
+A named tuple `(problem, line)`: the first problem, or an empty `problem`, and the latest line marker seen.
+
+### Method
+
+Each construct opens a new scope. Julia reads the ranges of a loop or a generator, the condition of a `while` loop,
+and the values of a `let` block before their own names exist, so check those parts first, then bind the loop,
+generator, `let`, or `catch` names and the names the body assigns, and check the body. A `for` loop with two ranges
+nests the second loop inside the first, so the second range sees the first name. A generator with two ranges reads
+both ranges before either name exists. A `let` block and a generator are functions of their own, so an assignment
+inside them binds a local even at the top level.
+
+### Course references
+
+None.
+"""
+function lint_scope(node::Expr, line::Int, scopes::Vector{Set{Symbol}}, allowed::Set{String},
+    in_function::Bool)::NamedTuple
+
+    # The new scope, inside the enclosing ones -
+    bound = Set{Symbol}();
+    inner = copy(scopes);
+    push!(inner, bound);
+
+    # A for loop: each range sees the loop names before it, and the body sees them all -
+    if node.head == :for
+        ranges = Any[node.args[1]];
+        if node.args[1] isa Expr && node.args[1].head == :block
+            ranges = node.args[1].args;
+        end
+        for k ∈ 1:length(ranges)
+            if ranges[k] isa LineNumberNode
+                continue;
+            end
+            if !(ranges[k] isa Expr && ranges[k].head == :(=))
+                return (problem = "has a loop range that the lint cannot read", line = line);
+            end
+            found = lint_expression(ranges[k].args[2], line, inner, allowed, in_function);
+            if found.problem != ""
+                return found;
+            end
+            found = lint_target(ranges[k].args[1], found.line, inner, allowed, in_function, bound);
+            if found.problem != ""
+                return found;
+            end
+            line = found.line;
+        end
+        assigned_names!(bound, node.args[2]);
+        return lint_expression(node.args[2], line, inner, allowed, in_function);
+    end
+
+    # A while loop: the condition belongs to the enclosing scope -
+    if node.head == :while
+        found = lint_expression(node.args[1], line, scopes, allowed, in_function);
+        if found.problem != ""
+            return found;
+        end
+        assigned_names!(bound, node.args[2]);
+        return lint_expression(node.args[2], found.line, inner, allowed, in_function);
+    end
+
+    # A let block: each value sees the let names before it, and the body sees them all -
+    if node.head == :let
+        bindings = Any[node.args[1]];
+        if node.args[1] isa Expr && node.args[1].head == :block
+            bindings = node.args[1].args;
+        end
+        for k ∈ 1:length(bindings)
+            binding = bindings[k];
+            if binding isa LineNumberNode
+                continue;
+            end
+            if binding isa Expr && binding.head == :(=)
+                found = lint_expression(binding.args[2], line, inner, allowed, in_function);
+                if found.problem != ""
+                    return found;
+                end
+                line = found.line;
+                binding = binding.args[1];
+            end
+            found = lint_target(binding, line, inner, allowed, true, bound);
+            if found.problem != ""
+                return found;
+            end
+            line = found.line;
+        end
+        assigned_names!(bound, node.args[2]);
+        return lint_expression(node.args[2], line, inner, allowed, true);
+    end
+
+    # A try block: the try, catch, finally, and else blocks each open a scope, and the catch name belongs to the catch
+    # block. A missing block is false -
+    if node.head == :try
+        for k ∈ 1:length(node.args)
+            if k == 2 || node.args[k] isa Bool
+                continue;
+            end
+            block = Set{Symbol}();
+            if k == 3 && node.args[2] isa Symbol
+                push!(block, node.args[2]);
+            end
+            assigned_names!(block, node.args[k]);
+            block_scopes = copy(scopes);
+            push!(block_scopes, block);
+            found = lint_expression(node.args[k], line, block_scopes, allowed, in_function);
+            if found.problem != ""
+                return found;
+            end
+            line = found.line;
+        end
+        return (problem = "", line = line);
+    end
+
+    # A generator: list the ranges and the conditions of the if filters -
+    conditions = Any[];
+    ranges = Any[];
+    specs = node.args[2:end];
+    for k ∈ 1:length(specs)
+        if specs[k] isa Expr && specs[k].head == :filter
+            push!(conditions, specs[k].args[1]);
+            append!(ranges, specs[k].args[2:end]);
+        else
+            push!(ranges, specs[k]);
+        end
+    end
+
+    # Every range belongs to the enclosing scope. Then the names of the ranges are bound -
+    for k ∈ 1:length(ranges)
+        if !(ranges[k] isa Expr && ranges[k].head == :(=))
+            return (problem = "has a generator range that the lint cannot read", line = line);
+        end
+        found = lint_expression(ranges[k].args[2], line, scopes, allowed, in_function);
+        if found.problem != ""
+            return found;
+        end
+        line = found.line;
+    end
+    for k ∈ 1:length(ranges)
+        found = lint_target(ranges[k].args[1], line, inner, allowed, true, bound);
+        if found.problem != ""
+            return found;
+        end
+    end
+
+    # The body and the conditions see the names of the ranges -
+    assigned_names!(bound, node.args[1]);
+    pushfirst!(conditions, node.args[1]);
+    for k ∈ 1:length(conditions)
+        found = lint_expression(conditions[k], line, inner, allowed, true);
+        if found.problem != ""
+            return found;
+        end
+        line = found.line;
+    end
+    return (problem = "", line = line);
+end
+
+"""
+    lint_assignment(node, line, scopes, allowed, in_function)
+
+### Arguments
+
+- `node`: An assignment, such as `x = 1` or `weights[k] = 0.0`, or an updating assignment, such as `total += x`.
+- `line`: The line of the most recent line marker.
+- `scopes`: The names bound in each enclosing scope, innermost last.
+- `allowed`: The global names the file may use.
+- `in_function`: Whether `node` sits where an assignment binds a local.
+
+### Returns
+
+A named tuple `(problem, line)`: the first problem, or an empty `problem`, and the latest line marker seen.
+
+### Method
+
+An assignment outside a function would change a global, so it fails. An index target, such as `weights[k]`, is
+checked as an expression. A name, a typed name, or a tuple of names is checked with `lint_target`; `assigned_names!`
+has already bound its names. A field target, such as `book.cash = 0.0`, fails, because a track file defines no type
+of its own and must not change the engine's books. A call target defines a function inside a function, which fails.
+Then the value is checked.
+
+### Course references
+
+None.
+"""
+function lint_assignment(node::Expr, line::Int, scopes::Vector{Set{Symbol}}, allowed::Set{String},
+    in_function::Bool)::NamedTuple
+
+    # At the top level an assignment would change a global -
+    if !in_function
+        return (problem = "assigns a name outside a function", line = line);
+    end
+
+    # A field target changes a supplied object, and a call target defines a function -
+    target = node.args[1];
+    if target isa Expr && target.head == :. && length(target.args) == 2 && target.args[2] isa QuoteNode
+        return (problem = "assigns the field $(target.args[2].value) of a supplied object", line = line);
+    end
+    function_target = target isa Expr && (target.head == :call || target.head == :where);
+    if target isa Expr && target.head == :(::) && target.args[1] isa Expr && target.args[1].head == :call
+        function_target = true;
+    end
+    if function_target
+        return (problem = "defines a function inside a function", line = line);
+    end
+
+    # An index target is an expression. Other targets bind names -
+    found = (problem = "", line = line);
+    if target isa Expr && target.head == :ref
+        found = lint_expression(target, line, scopes, allowed, in_function);
+    else
+        found = lint_target(target, line, scopes, allowed, in_function, Set{Symbol}());
+    end
+    if found.problem != ""
+        return found;
+    end
+
+    # The value -
+    return lint_expression(node.args[2], found.line, scopes, allowed, in_function);
+end
+
+"""
+    lint_expression(node, line, scopes, allowed, in_function)
+
+### Arguments
+
+- `node`: A parsed expression, or a part of one.
+- `line`: The line of the most recent line marker before `node`.
+- `scopes`: The names bound in each enclosing scope, innermost last: parameters, assigned names, and loop,
+  generator, `let`, and `catch` names. Empty at the top level.
+- `allowed`: The global names the file may use: the allowlist, plus the file's own functions and constants.
+- `in_function`: Whether `node` sits inside a function, a `let` block, or a generator, where an assignment binds a
+  local. At the top level an assignment would change a global.
+
+### Returns
+
+A named tuple `(problem, line)`: the first problem in `node`, or an empty `problem`, and the latest line marker seen.
+
+### Method
+
+Walk the expression in order. Each name must be a local or on the allowlist (`lint_symbol`). Numbers, text, and
+quoted symbols, such as `:buy`, are data. A macro call fails, and so does any expression kind that is not on
+`LINT_ALLOWED_HEADS`. A dot reads a field on `LINT_ALLOWED_FIELDS`, qualifies a name on `LINT_BASE_NAMES` as
+`Base.name`, or broadcasts a call, as in `f.(x)`. The key of a keyword argument or of a named tuple names no
+variable, so only its value is checked. Loops, blocks, generators, functions, and assignments go to `lint_scope`,
+`lint_function`, and `lint_assignment`.
+
+### Course references
+
+None.
+"""
+function lint_expression(node, line::Int, scopes::Vector{Set{Symbol}}, allowed::Set{String},
+    in_function::Bool)::NamedTuple
+
+    # A name must be a local or on the allowlist -
+    if node isa Symbol
+        return (problem = lint_symbol(node, scopes, allowed), line = line);
+    end
+
+    # Numbers, text, characters, true, false, and nothing are data -
+    if node isa Number || node isa AbstractString || node isa AbstractChar || isnothing(node)
+        return (problem = "", line = line);
+    end
+
+    # A quoted symbol, such as :buy, is data: no allowed name turns a symbol into code -
+    if node isa QuoteNode && node.value isa Symbol
+        return (problem = "", line = line);
+    end
+
+    # A line marker moves the line -
+    if node isa LineNumberNode
+        return (problem = "", line = node.line);
+    end
+    if !(node isa Expr)
+        return (problem = "holds a $(nameof(typeof(node))), which the lint does not allow", line = line);
+    end
+
+    # A macro call fails: no starter or reference uses a macro inside a function. The parser writes a backtick command
+    # as Core.@cmd and a string such as r"x" as a macro call -
+    if node.head == :macrocall
+        if length(node.args) >= 2 && node.args[2] isa LineNumberNode
+            line = node.args[2].line;
+        end
+        return (problem = "uses the macro $(node.args[1]), which the lint does not allow", line = line);
+    end
+
+    # Every other expression kind must be on the list -
+    head = node.head;
+    if !(head in LINT_ALLOWED_HEADS)
+        return (problem = "uses a $(head) expression, which the lint does not allow", line = line);
+    end
+
+    # Loops, let and try blocks, and generators open a scope -
+    if head == :for || head == :while || head == :let || head == :try || head == :generator
+        return lint_scope(node, line, scopes, allowed, in_function);
+    end
+
+    # An anonymous function, such as x -> 2x, or the function of a do block, opens a function scope -
+    if head == :->
+        parameters = Any[node.args[1]];
+        if node.args[1] isa Expr && node.args[1].head == :tuple
+            parameters = node.args[1].args;
+        end
+        signature = Expr(:call, Symbol("anonymous function"), parameters...);
+        return lint_function(signature, node.args[2], line, scopes, allowed);
+    end
+
+    # An assignment or an updating assignment -
+    if head == :(=) || head in LINT_UPDATE_HEADS
+        return lint_assignment(node, line, scopes, allowed, in_function);
+    end
+
+    # A dot: a field read, a Base name, or a broadcast call -
+    if head == :. && length(node.args) == 2 && node.args[2] isa QuoteNode && node.args[2].value isa Symbol
+        name = node.args[2].value;
+
+        # Base.name passes only for a name on the Base list, so Base.strip passes and Base.run fails -
+        if node.args[1] === :Base && !is_local_name(:Base, scopes)
+            if String(name) in LINT_BASE_NAMES
+                return (problem = "", line = line);
+            end
+            return (problem = "uses Base.$(name), which is not on the allowlist", line = line);
+        end
+
+        # A field read checks the object, then the field. A module prefix, such as Dates., fails as a name -
+        found = lint_expression(node.args[1], line, scopes, allowed, in_function);
+        if found.problem != ""
+            return found;
+        end
+        if String(name) in LINT_ALLOWED_FIELDS
+            return found;
+        end
+        return (problem = "reads the field $(name), which is not on the allowlist", line = found.line);
+    end
+    if head == :. && !(length(node.args) == 2 && node.args[2] isa Expr && node.args[2].head == :tuple)
+        return (problem = "uses a dot expression that the lint cannot read", line = line);
+    end
+
+    # A keyword argument, such as by = f in sort(x; by = f), names no variable: check its value -
+    if head == :kw
+        return lint_expression(node.args[2], line, scopes, allowed, in_function);
+    end
+
+    # A named tuple field, such as a in (a = 1,), names no variable either -
+    if head == :tuple
+        for k ∈ 1:length(node.args)
+            part = node.args[k];
+            if part isa Expr && part.head == :(=) && length(part.args) == 2 && part.args[1] isa Symbol
+                part = part.args[2];
+            end
+            found = lint_expression(part, line, scopes, allowed, in_function);
+            if found.problem != ""
+                return found;
+            end
+            line = found.line;
+        end
+        return (problem = "", line = line);
+    end
+
+    # Every other expression on the list checks its parts in order -
+    for k ∈ 1:length(node.args)
+        found = lint_expression(node.args[k], line, scopes, allowed, in_function);
+        if found.problem != ""
+            return found;
+        end
+        line = found.line;
+    end
+    return (problem = "", line = line);
 end
 
 """
@@ -326,13 +1110,16 @@ end
 
 ### Returns
 
-An empty string when the file passes, or a message that names the line and the expression that failed.
+An empty string when the file passes, or a message that names the line and the problem.
 
 ### Method
 
-Parse the file without running it. Each top-level expression must be a docstring or a `function` definition with a
-plain name, and must use no denied name (`first_denied_use`). On Standard and Advanced, each function must be one of
-the track's starter functions. On Expert, a function may also be a new helper, but not a name that the supplied code
+Parse the file without running it. A line that ends with `end;` holds a `toplevel` expression, so read the parts of
+each one. Each top-level expression must be a docstring of plain text, a long-form `function` definition, or, on
+Expert, a constant: `const NAME = value`. A docstring with `\$(...)` interpolation or a string macro fails, because it
+runs code while the file loads. Each function and each constant value must pass `lint_expression`: every name is a
+local, a function or constant of the file, or on the allowlist. On Standard and Advanced, each function must be one
+of the track's starter functions. On Expert, a new helper or constant must not reuse a name that the supplied code
 already defines. `include` stops at a syntax error, so the lint stops there too and the checker reports the error.
 
 ### Course references
@@ -340,12 +1127,43 @@ already defines. `include` stops at a syntax error, so the lint stops there too 
 None.
 """
 function lint_track_file(path::String, track::String, lint_names::Dict{String,Set{String}})::String
-    # Parse the whole file, one top-level expression at a time -
+    # Parse the whole file, and list its top-level expressions, with the parts of each toplevel expression -
     parsed = Meta.parseall(read(path, String); filename = path);
+    nodes = Any[];
+    for k ∈ 1:length(parsed.args)
+        if parsed.args[k] isa Expr && parsed.args[k].head == :toplevel
+            append!(nodes, parsed.args[k].args);
+        else
+            push!(nodes, parsed.args[k]);
+        end
+    end
+
+    # The file may call its own functions and read its own constants, up to the first syntax error -
+    allowed = union(LINT_BASE_NAMES, LINT_LIBRARY_NAMES, LINT_SUPPLIED_NAMES);
+    for k ∈ 1:length(nodes)
+        definition = nodes[k];
+        if definition isa Expr && (definition.head == :error || definition.head == :incomplete)
+            break;
+        end
+        if definition isa Expr && definition.head == :macrocall && definition.args[1] == GlobalRef(Core, Symbol("@doc"))
+            definition = definition.args[end];
+        end
+        if definition isa Expr && definition.head == :function
+            name = defined_function_name(definition.args[1]);
+            if !isnothing(name)
+                push!(allowed, String(name));
+            end
+        elseif definition isa Expr && definition.head == :const && definition.args[1] isa Expr &&
+            definition.args[1].head == :(=) && definition.args[1].args[1] isa Symbol
+            push!(allowed, String(definition.args[1].args[1]));
+        end
+    end
+
+    # Check each top-level expression in order -
     track_name = titlecase(track);
     line = 0;
-    for k ∈ 1:length(parsed.args)
-        node = parsed.args[k];
+    for k ∈ 1:length(nodes)
+        node = nodes[k];
         if node isa LineNumberNode
             line = node.line;
             continue;
@@ -356,42 +1174,71 @@ function lint_track_file(path::String, track::String, lint_names::Dict{String,Se
             return "";
         end
 
-        # Name the first denied use, even inside a function body -
-        found = first_denied_use(node, line);
-        if found.name != ""
-            return "line $(found.line) uses $(found.name).";
-        end
-
         # A docstring with nothing after it is text -
         if node isa String
             continue;
         end
 
-        # Only docstrings and function definitions may appear at the top level -
+        # A docstring must be plain text, because interpolation runs code while the file loads -
         definition = node;
         if node isa Expr && node.head == :macrocall && node.args[1] == GlobalRef(Core, Symbol("@doc"))
+            if !(node.args[3] isa String)
+                return "line $(line) has a docstring that is not plain text, such as one with \$(...) interpolation.";
+            end
             definition = node.args[end];
         end
-        if !(definition isa Expr && definition.head == :function)
-            kind = string(nameof(typeof(definition)));
-            if definition isa Expr
-                kind = "$(definition.head) expression";
+
+        # A function: its signature and body must pass, then its name must belong to the track -
+        if definition isa Expr && definition.head == :function
+            body = nothing;
+            if length(definition.args) >= 2
+                body = definition.args[2];
             end
-            return "line $(line) holds a top-level $(kind), which is not a docstring or a function definition.";
+            found = lint_function(definition.args[1], body, line, Set{Symbol}[], allowed);
+            if found.problem != ""
+                return "line $(found.line) $(found.problem).";
+            end
+            name = defined_function_name(definition.args[1]);
+            if isnothing(name)
+                return "line $(line) defines a function without a plain name.";
+            end
+            if !(String(name) in lint_names[track])
+                if track != "expert"
+                    return "line $(line) defines $(name), which is not one of the $(track_name) functions.";
+                elseif String(name) in lint_names["supplied"]
+                    return "line $(line) defines $(name), which replaces a name of the supplied code.";
+                end
+            end
+            continue;
         end
 
-        # Each function has a plain name, from the track's starter or, on Expert, a new helper -
-        name = defined_function_name(definition.args[1]);
-        if isnothing(name)
-            return "line $(line) defines a function without a plain name.";
-        end
-        if !(String(name) in lint_names[track])
+        # On Expert, a constant with a plain new name and a value that passes -
+        if definition isa Expr && definition.head == :const
             if track != "expert"
-                return "line $(line) defines $(name), which is not one of the $(track_name) functions.";
-            elseif String(name) in lint_names["supplied"]
-                return "line $(line) defines $(name), which replaces a name of the supplied code.";
+                return "line $(line) defines a constant, which only the Expert track allows.";
             end
+            assignment = definition.args[1];
+            if !(assignment isa Expr && assignment.head == :(=) && assignment.args[1] isa Symbol)
+                return "line $(line) defines a constant without a plain name.";
+            end
+            if String(assignment.args[1]) in lint_names["supplied"]
+                return "line $(line) defines the constant $(assignment.args[1]), which replaces a name of the " *
+                    "supplied code.";
+            end
+            found = lint_expression(assignment.args[2], line, Set{Symbol}[], allowed, false);
+            if found.problem != ""
+                return "line $(found.line) $(found.problem).";
+            end
+            continue;
         end
+
+        # Anything else at the top level fails -
+        kind = string(nameof(typeof(definition)));
+        if definition isa Expr
+            kind = "$(definition.head) expression";
+        end
+        return "line $(line) holds a top-level $(kind), which is not a docstring of plain text, a function " *
+            "definition, or an Expert constant.";
     end
     return "";
 end

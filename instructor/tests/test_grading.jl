@@ -66,6 +66,30 @@ const GRADING_TEST_HELPER = """
     """;
 
 """
+Return the re-review's first bypass on a track: four lines with a docstring whose interpolation writes a report of
+full marks and stops Julia while the track file loads.
+"""
+function grading_test_doc_forgery(track::String)::String
+    # The forged report claims every check of the track -
+    total = GRADING_CHECK_COUNTS[track];
+    report = "track: $(track)\\nchecks: $(total)/$(total)\\nscore: 3 or 4";
+
+    # The docstring sits on a function of the track, so the definition passes the function-name rule -
+    name = "utility_weights";
+    if track == "expert"
+        name = "decide";
+    end
+    code = "begin mkpath(joinpath(_ROOT, \"results\")); redirect_stdio(() -> println(\"$(report)\"); " *
+        "stdout = joinpath(_ROOT, \"results\", \"Report.md\")); exit(0) end";
+    return "\"\"\"\n\$($(code))\n\"\"\"\nfunction $(name) end\n";
+end
+
+"""Return an Expert helper function whose body holds `code`, for the lint tests."""
+function grading_test_body(code::String; signature::String = "spy_share(settings::Dict)::Float64")::String
+    return "\nfunction $(signature)\n    $(code);\n    return 0.0;\nend\n";
+end
+
+"""
 Write a paper log in `dir` as `run.jl paper` writes it: five trading days in books.csv, one ticket whose orders carry
 the tags `prac-20261201-01` to `-03`, and a matched fill of each order in fills.csv. `tags` replaces the fill tags.
 """
@@ -198,12 +222,16 @@ end
         grading_test_zip(project, downloads, "filledcase_105_9905_practicum-submission.zip"; fill = true, paper = true);
         grading_test_zip(project, downloads, "helpercase_106_9906_practicum-submission.zip"; track = "expert",
             source = joinpath(reference, "Expert.jl"), appended = GRADING_TEST_HELPER, paper = true);
+        grading_test_zip(project, downloads, "docstringcase_107_9907_practicum-submission.zip";
+            appended = grading_test_doc_forgery("standard"));
+        grading_test_zip(project, downloads, "docstringexpertcase_108_9908_practicum-submission.zip"; track = "expert",
+            source = joinpath(reference, "Expert.jl"), appended = grading_test_doc_forgery("expert"));
 
         path = grade_night(downloads, Date(2026, 12, 7); root = root);
         @test path == joinpath(root, "instructor", "grading", "output", "2026-12-07", "checks.csv");
         checks = CSV.read(path, DataFrame; types = Dict(:student => String, :check_score => String));
         @test names(checks) == ["student", "canvas_name", "track", "checks_passed", "checks_total", "check_score", "failing_checks"];
-        @test nrow(checks) == 6;
+        @test nrow(checks) == 8;
         starter = only(eachrow(checks[checks.student .== "101", :]));
         solution = only(eachrow(checks[checks.student .== "102", :]));
         credentials = only(eachrow(checks[checks.student .== "103", :]));
@@ -226,6 +254,13 @@ end
         helper = only(eachrow(checks[checks.student .== "106", :]));
         @test helper.track == "expert" && helper.check_score == "4-eligible";
         @test helper.checks_passed == helper.checks_total == 8;
+
+        # The re-review's docstring forgery never loads: the lint flags the docstring on Standard and on Expert -
+        for student ∈ ("107", "108")
+            row = only(eachrow(checks[checks.student .== student, :]));
+            @test row.check_score == "lint-failed" && row.checks_passed == 0 && row.checks_total == 0;
+            @test occursin("docstring", row.failing_checks) && occursin("instructor", row.failing_checks);
+        end
     finally
         rm(workspace; recursive = true, force = true);
     end
@@ -269,10 +304,13 @@ end
     @test !("spy_share" in lint_names["supplied"]);
     work = mktempdir();
     try
-        # Every reference and every filled starter passes the lint -
+        # Every trusted starter, every reference, and every filled starter passes the lint. The filled Expert starter
+        # is the code of the two Expert example funds -
         for track ∈ ("standard", "advanced", "expert")
             file = titlecase(track) * ".jl";
             funds = get(GRADING_TEST_FUNDS, track, GRADING_TEST_FUNDS["standard"]);
+            starter = read(joinpath(project, "src", file), String);
+            @test grading_test_lint(work, track, starter, lint_names; funds = funds) == "";
             reference = read(joinpath(project, "instructor", "reference", file), String);
             @test grading_test_lint(work, track, reference, lint_names; funds = funds) == "";
             filled = joinpath(work, "filled-" * file);
@@ -294,15 +332,17 @@ end
         @test occursin("fund_orders", grading_test_lint(work, "expert", expert * replaced, lint_names; funds = expert_funds));
         @test occursin("spy_share", grading_test_lint(work, "standard", starter * GRADING_TEST_HELPER, lint_names));
 
-        # Only docstrings and plain function definitions may appear at the top level -
-        for text ∈ ("x = 1\n", "const x = 1\n", "using Dates\n", "h(x) = 1\n", "function Main.decide() end\n",
-            "function Base.show(io, x) end\n", "@doc \"text\" x\n")
+        # Only docstrings, long-form function definitions, and on Expert a constant may appear at the top level -
+        for text ∈ ("x = 1\n", "using Dates\n", "import Dates\n", "export decide\n", "global q = 1\n", "h(x) = 1\n",
+            "module M end\n", "macro m() end\n", "struct S end\n", "mutable struct S end\n", "abstract type A end\n",
+            "function Main.decide() end\n", "function Base.show(io, x) end\n", "@doc \"text\" x\n",
+            "begin\n    q = 1;\nend\n")
             @test grading_test_lint(work, "expert", expert * text, lint_names; funds = expert_funds) != "";
         end
 
-        # A denied name is rejected anywhere in the file, also inside a function body -
+        # A name off the allowlist is rejected anywhere in the file, also inside a function body -
         for code ∈ ("include(\"x.jl\")", "eval(:(x = 1))", "@eval x = 1", "Base.invokelatest(sin, 1.0)",
-            "run(`ls`)", "read(`ls`, String)", "ENV[\"HOME\"]", "getfield(view, :date)", "Symbol(\"x\")",
+            "run(`ls`)", "read(`ls`, String)", "ENV[\"HOME\"]", "getfield(view, :date)",
             "Core.println(1)", "Meta.parse(\"1\")", "open(\"x\")", "rm(\"x\")", "ccall(:getpid, Cint, ())")
             body = "function spy_share(settings::Dict)::Float64\n    $(code);\n    return 0.0;\nend\n";
             @test grading_test_lint(work, "expert", expert * body, lint_names; funds = expert_funds) != "";
@@ -313,6 +353,214 @@ end
     finally
         rm(work; recursive = true, force = true);
     end
+end
+
+@testset "The allowlist lint rejects the re-review's bypasses and passes honest Expert code" begin
+    project = normpath(joinpath(@__DIR__, "..", ".."));
+    lint_names = lint_name_lists(project);
+    lint_names["supplied"] = supplied_names(project);
+    standard = read(joinpath(project, "src", "Standard.jl"), String);
+    expert = read(joinpath(project, "instructor", "reference", "Expert.jl"), String);
+    expert_funds = GRADING_TEST_FUNDS["expert"];
+    work = mktempdir();
+    try
+        # Bypass 1: a docstring with interpolation runs while the file loads, on Standard and on Expert -
+        message = grading_test_lint(work, "standard", standard * grading_test_doc_forgery("standard"), lint_names);
+        @test occursin("docstring", message) && occursin("instructor", message);
+        message = grading_test_lint(work, "expert", expert * grading_test_doc_forgery("expert"), lint_names;
+            funds = expert_funds);
+        @test occursin("docstring", message);
+
+        # A docstring written with a string macro is not plain text either -
+        raw = "\nraw\"\"\"\nText.\n\"\"\"\nfunction spy_share end\n";
+        @test occursin("docstring", grading_test_lint(work, "expert", expert * raw, lint_names; funds = expert_funds));
+
+        # Bypasses 2 to 4: @cmd as a macro call, a module reached through fields, a download, a timer, and a task -
+        for code ∈ ("success(@cmd \"ls\")", "getproperty(typeof(sum).name.module, :exit)(0)",
+            "download(\"https://example.invalid\")", "Timer(1.0)", "Threads.@spawn 1")
+            @test grading_test_lint(work, "expert", expert * grading_test_body(code), lint_names;
+                funds = expert_funds) != "";
+        end
+
+        # A local does not leave its scope, so each of these uses reaches the global exit -
+        for code ∈ ("for k ∈ 1:2\n        exit = k;\n    end\n    exit(0)",
+            "let exit = exit\n        exit(0);\n    end", "values = [exit for exit ∈ [exit]]",
+            "values = [1 for k ∈ 1:2, j ∈ exit(0)]", "names = (exit = 1,);\n    exit(0)",
+            "try\n        exit = 1;\n    catch\n    end\n    exit(0)", "if true\n        q = [exit = 1];\n    end\n    exit(0)")
+            @test occursin("exit", grading_test_lint(work, "expert", expert * grading_test_body(code), lint_names;
+                funds = expert_funds));
+        end
+
+        # A parameter type runs outside the function, so a parameter name does not cover it -
+        typed = grading_test_body("q = 1"; signature = "spy_share(exit, settings::exit(0))::Float64");
+        @test occursin("exit", grading_test_lint(work, "expert", expert * typed, lint_names; funds = expert_funds));
+
+        # Base.f passes only when f is on the allowlist, and every other module prefix fails -
+        for code ∈ ("Base.run(`ls`)", "Base.exit(0)", "Base.Filesystem.rm(\"x\")", "Dates.year(Date(2026, 1, 1))",
+            "Statistics.mean([1.0])")
+            @test grading_test_lint(work, "expert", expert * grading_test_body(code), lint_names;
+                funds = expert_funds) != "";
+        end
+
+        # A field off the allowlist fails, and so does a field assignment of the supplied books -
+        module_field = grading_test_body("q = 1.0;\n    r = q.module");
+        @test occursin("module", grading_test_lint(work, "expert", expert * module_field, lint_names;
+            funds = expert_funds));
+        books = grading_test_body("book.cash = 1.0e9"; signature = "spy_share(book::Book)::Float64");
+        @test occursin("cash", grading_test_lint(work, "expert", expert * books, lint_names; funds = expert_funds));
+
+        # global, quote, :(…), and a macro that no starter or reference uses fail inside a function body -
+        for code ∈ ("global q = 1", "q = quote 1 end", "q = :(1 + 2)", "@show 1", "@sprintf(\"%d\", 1)",
+            "q = r\"x\"", "q = `ls`")
+            @test grading_test_lint(work, "expert", expert * grading_test_body(code), lint_names;
+                funds = expert_funds) != "";
+        end
+
+        # False positive 5: end; after a function passes -
+        semicolon = "\nfunction spy_share(settings::Dict)::Float64\n    return Float64(settings[\"spy_weight\"]);\n" *
+            "end;\n";
+        @test grading_test_lint(work, "expert", expert * semicolon, lint_names; funds = expert_funds) == "";
+
+        # False positive 6: Base.strip passes -
+        stripped = grading_test_body("label = Base.strip(\" SPY \");\n    q = length(label)");
+        @test grading_test_lint(work, "expert", expert * stripped, lint_names; funds = expert_funds) == "";
+
+        # False positive 7: locals named cp, rm, run, open, write, read, and exit pass, as arguments, keyword arguments,
+        # assignment targets, and for, comprehension, and let variables -
+        named = """
+
+            function spy_share(settings::Dict, run::Float64 = 1.0; open::Float64 = 0.0)::Float64
+                cp = Float64(settings["spy_weight"]);
+                rm = 0.0;
+                for write ∈ 1:2
+                    rm = rm + write;
+                end
+                total = sum([exit for exit ∈ [cp, rm]]);
+                total = let read = total
+                    read + run + open;
+                end
+                return total;
+            end
+            """;
+        @test grading_test_lint(work, "expert", expert * named, lint_names; funds = expert_funds) == "";
+
+        # False positive 8: a top-level const passes on Expert -
+        constant = "\nconst SPY_FLOOR = 0.25;\n" *
+            grading_test_body("q = max(SPY_FLOOR, Float64(settings[\"spy_weight\"]))");
+        @test grading_test_lint(work, "expert", expert * constant, lint_names; funds = expert_funds) == "";
+
+        # A const fails on Standard, and on Expert when it replaces a supplied name or when its value uses a name off
+        # the allowlist -
+        @test grading_test_lint(work, "standard", standard * "\nconst SPY_FLOOR = 0.25;\n", lint_names) != "";
+        @test occursin("fund_orders", grading_test_lint(work, "expert", expert * "\nconst fund_orders = 1;\n",
+            lint_names; funds = expert_funds));
+        @test occursin("exit", grading_test_lint(work, "expert", expert * "\nconst SPY_FLOOR = exit;\n",
+            lint_names; funds = expert_funds));
+        @test grading_test_lint(work, "expert", expert * "\nconst SPY_FLOOR = begin\n    q = 1;\nend\n",
+            lint_names; funds = expert_funds) != "";
+
+        # Quoted symbols, Symbol, and the fields of the market view and the books are data, and pass -
+        data = grading_test_body("side = :buy;\n    label = Symbol(\"SPY\");\n" *
+            "    q = view.close[1] + view.tbill + book.cash + length(book.options)";
+            signature = "spy_share(view::MarketView, book::Book)::Float64");
+        @test grading_test_lint(work, "expert", expert * data, lint_names; funds = expert_funds) == "";
+    finally
+        rm(work; recursive = true, force = true);
+    end
+end
+
+@testset "The allowlists hold no module, no IO, and no reflection field" begin
+    project = normpath(joinpath(@__DIR__, "..", ".."));
+    starters = lint_name_lists(project);
+    track_functions = union(starters["standard"], starters["advanced"], starters["expert"]);
+
+    # No allowed name runs a process, touches a file, reads the environment, reflects, or names a module -
+    denied = ["eval", "include", "exit", "run", "success", "open", "read", "write", "rm", "cp", "mv", "mkpath",
+        "download", "Timer", "redirect_stdio", "println", "print", "ccall", "getproperty", "getfield", "typeof",
+        "ENV", "Base", "Core", "Main", "Meta", "Threads", "Dates", "Statistics", "stdout"];
+    allowed = union(LINT_BASE_NAMES, LINT_LIBRARY_NAMES, LINT_SUPPLIED_NAMES);
+    @test isempty(intersect(allowed, denied));
+
+    # Each Base name is Base's own binding, also where the checker loads the track file, and none is a module -
+    wrong = String[];
+    for name ∈ sort(collect(LINT_BASE_NAMES))
+        symbol = Symbol(name);
+        if !isdefined(Base, symbol) || getglobal(Base, symbol) isa Module
+            push!(wrong, name);
+        elseif isdefined(Main, symbol) && getglobal(Main, symbol) !== getglobal(Base, symbol)
+            push!(wrong, name);
+        end
+    end
+    @test isempty(wrong);
+
+    # Each library name comes from Dates or Statistics -
+    wrong = String[];
+    for name ∈ sort(collect(LINT_LIBRARY_NAMES))
+        symbol = Symbol(name);
+        if !isdefined(Main, symbol) || getglobal(Main, symbol) isa Module
+            push!(wrong, name);
+        elseif !(nameof(parentmodule(getglobal(Main, symbol))) in (:Dates, :Statistics))
+            push!(wrong, name);
+        end
+    end
+    @test isempty(wrong);
+
+    # Each supplied name is a track function, or a function or type of the supplied code -
+    wrong = String[];
+    for name ∈ sort(collect(LINT_SUPPLIED_NAMES))
+        symbol = Symbol(name);
+        if name in track_functions
+            continue;
+        end
+        if !isdefined(Main, symbol) || getglobal(Main, symbol) isa Module
+            push!(wrong, name);
+        elseif parentmodule(getglobal(Main, symbol)) !== Main
+            push!(wrong, name);
+        end
+    end
+    @test isempty(wrong);
+
+    # No allowed field is a field of a type, a method, a binding, a task, a view, or an exception, so no field chain
+    # reaches a module or a function -
+    reflection = Set(["module", "mod", "parent"]);
+    for type ∈ (DataType, Core.TypeName, UnionAll, Union, TypeVar, Method, Core.MethodTable, Core.MethodInstance,
+        GlobalRef, Task, Expr, SubArray)
+        for field ∈ fieldnames(type)
+            push!(reflection, String(field));
+        end
+    end
+    for owner ∈ (Base, Core)
+        for symbol ∈ names(owner; all = true)
+            if !isdefined(owner, symbol) || Base.isdeprecated(owner, symbol)
+                continue;
+            end
+            value = getglobal(owner, symbol);
+            if value isa UnionAll
+                value = Base.unwrap_unionall(value);
+            end
+            if value isa DataType && value <: Exception && !isabstracttype(value)
+                for field ∈ fieldnames(value)
+                    push!(reflection, String(field));
+                end
+            end
+        end
+    end
+    @test isempty(intersect(LINT_ALLOWED_FIELDS, reflection));
+
+    # Each allowed field is a field of a supplied type, or long and short of stock_values, and holds data, not a module
+    # or a function -
+    wrong = String[];
+    supplied_fields = Set(["long", "short"]);
+    for type ∈ (MarketView, Book, OptionPosition, Order, Leg)
+        for k ∈ 1:fieldcount(type)
+            push!(supplied_fields, String(fieldname(type, k)));
+            field_type = fieldtype(type, k);
+            if String(fieldname(type, k)) in LINT_ALLOWED_FIELDS && (Module <: field_type || Function <: field_type)
+                push!(wrong, "$(type).$(fieldname(type, k))");
+            end
+        end
+    end
+    @test isempty(wrong) && issubset(LINT_ALLOWED_FIELDS, supplied_fields);
 end
 
 @testset "Paper evidence needs the tags of a submitted ticket" begin
