@@ -132,7 +132,7 @@ end
 ### Returns
 
 `nothing`. Stops with an `ArgumentError` that names the fund and the command to rerun when the saved result used
-other settings than `config/funds.toml`.
+settings other than `config/funds.toml`.
 
 ### Method
 
@@ -151,7 +151,7 @@ function check_saved_fund(entry, fund::NamedTuple, step::String)::Nothing
 
     # The saved settings must equal the fund's current settings -
     if !hasproperty(entry, :fund) || !isequal(entry.fund, fund)
-        throw(ArgumentError("The saved $(step) results of $(fund.name) come from other settings than config/funds.toml. " *
+        throw(ArgumentError("The saved $(step) results of $(fund.name) come from settings other than config/funds.toml. " *
             "Run julia --project=. --startup-file=no run.jl $(step), then run.jl report again."));
     end
     return nothing;
@@ -172,7 +172,7 @@ The path to `results/FundReport.html`.
 ### Method
 
 Read the saved runs and paper logs. Leave a step empty if its results have yet to be saved. Stop with
-`check_saved_fund` when a saved result used other settings than `config/funds.toml`.
+`check_saved_fund` when a saved result used settings other than `config/funds.toml`.
 
 ### Course references
 
