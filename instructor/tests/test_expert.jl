@@ -1,6 +1,6 @@
 # Tests of the Expert track: the example decide of instructor/reference/Expert.jl, the starter src/Expert.jl, the
 # Expert rules of load_funds, and the checks of the orders that a decide returns. Each decide runs inside its own
-# sandbox module with the supplied code, so Main keeps the track file that Include.jl loaded (ruling R42).
+# sandbox module with the supplied code, so Main keeps the track file that Include.jl loaded.
 
 # The supplied files the engine uses, in the order of Include.jl -
 const EXPERT_ENGINE_FILES = ["Config.jl", "Pricing.jl", "Data.jl", "Types.jl", "Book.jl", "Estimates.jl",

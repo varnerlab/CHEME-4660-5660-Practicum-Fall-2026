@@ -1,5 +1,5 @@
-# End-to-end tests of the paper mode (Task 12b): paper_run with the fund engine (src/Menu.jl) and the updated
-# estimates (src/Estimates.jl, rulings R37 and R50), and three small fixes of src/Paper.jl.
+# End-to-end tests of the paper mode: paper_run with the fund engine (src/Menu.jl) and the updated
+# estimates (src/Estimates.jl), and three small fixes of src/Paper.jl.
 #
 # paper_run runs against a local mock of Alpaca that answers every request of a paper day: the orders, the account, the
 # positions, the activities, the corporate actions, the latest trades and quotes, the daily bars, the option contracts,
@@ -8,7 +8,7 @@
 # The tests need no network and no credentials, and every client holds the keys "TEST".
 #
 # The composer calls the student functions, so paper_run runs inside a sandbox module with the supplied code and the
-# Advanced references (ruling R42). A second sandbox holds the Advanced starter, to show that an "updated" paper run
+# Advanced references. A second sandbox holds the Advanced starter, to show that an "updated" paper run
 # stops with the starter's "Complete ewls_update" message, as the backtest does. Main keeps its track file.
 import Alpaca
 using DataFrames, TOML, Logging, CSV
@@ -375,7 +375,7 @@ try
 
     # Fund A's empty tickers list becomes every stock of the universe, a pool the basket picks from. A stock of the pool
     # without data leaves the pool, so only SPY, the option tickers, the fixed income ticker, and the held stocks are
-    # required. Fund B's minimum variance sleeve holds each of its ten tickers, so each is required (ruling R44) -
+    # required. Fund B's minimum variance sleeve holds each of its ten tickers, so each is required -
     empty_positions = Alpaca._default_handler(Alpaca.MyPositionsEndpointModel, "[]")
     @test pr.required_tickers(pr_fund_a, empty_positions) == ["SPY", "APH", "FTV", "SGOV"]
     @test pr.required_tickers(pr_fund_b, empty_positions) == vcat(["SPY"], pr_fund_b.tickers, ["TLT"])
@@ -590,7 +590,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Rulings R37 and R50: the updated estimates in the paper view. Fund C (fund B with updated estimates and the wheel on
+# The updated estimates in the paper view. Fund C (fund B with updated estimates and the wheel on
 # KO), two paper days. The six sums continue the backtest's path, and each run adds each trading day since the last run.
 # ---------------------------------------------------------------------------------------------------------
 

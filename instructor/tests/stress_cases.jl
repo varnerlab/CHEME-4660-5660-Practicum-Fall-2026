@@ -1,6 +1,6 @@
 # The cases of test_stress.jl: the synthetic views, the stress test, and the gates (src/Stress.jl). test_stress.jl runs
 # this file inside a sandbox module that holds the supplied code and the Advanced references, so every name here is a
-# name of the sandbox, and Main keeps its track file (ruling R42). The file name does not start with test_, so
+# name of the sandbox, and Main keeps its track file. The file name does not start with test_, so
 # runtests.jl does not run it on its own.
 
 s = load_config(joinpath(_ROOT, "config", "defaults.toml"));
@@ -41,7 +41,7 @@ function view_column(view::MarketView, ticker::String)::Int
     return 0;
 end
 
-# A hand-built stress result: three paths, with the brief's terminals, drawdowns, and Sharpe ratios -
+# A hand-built stress result: three paths, with hand-picked terminals, drawdowns, and Sharpe ratios -
 hand = (terminal = [110_000.0, 95_000.0, 120_000.0], drawdown = [0.1, 0.3, 0.2], sharpe = [0.5, 0.1, 0.4],
     npv = [5_000.0, -10_000.0, 15_000.0], margin_calls = [0, 0, 0], comparison_terminal = [105_000.0, 100_000.0, 108_000.0],
     benchmarks = Dict{String,Vector{Float64}}(), percentiles = zeros(0, 5), comparison = "60/40", notes = String[]);
@@ -53,7 +53,7 @@ gate_names = ["Median Sharpe", "Median maximum drawdown", "Failure rate", "Media
 # The gates.
 # ---------------------------------------------------------------------------------------------------------
 
-@testset "gates on a hand-built result (the brief's case)" begin
+@testset "gates on a hand-built result" begin
     table = gates(hand, s);
     @test names(table) == ["gate", "value", "limit", "passed"]
     @test table.gate == gate_names
@@ -299,7 +299,7 @@ end
     @test_throws ArgumentError stress(fund_a, s; paths = 0)
 end
 
-# The brief asks for this test with SPY. A leverage-2.0 SPY fund gets no margin call on 200 synthetic paths: its sleeve
+# A leverage-2.0 SPY fund gets no margin call on 200 synthetic paths: its sleeve
 # trades back to 2.0 times its equity on each pick day, and a market turn starts a pick, so a margin call needs a fall of
 # about 28.6% between two pick days, and the largest 21-day fall of SPY on 200 paths is 25.6%. A volatile stock falls
 # that far between pick days on many paths, so the margin calls are tested with MRNA, and the SPY pair tests what

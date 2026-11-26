@@ -52,7 +52,7 @@ path = joinpath(folder, "broken.toml");
 write(path, "seed 5660\n");
 @test_throws ArgumentError load_config(path)
 
-# fund_setting returns the type it reads, or the default (ruling R49) -
+# fund_setting returns the type it reads, or the default -
 @testset "fund_setting" begin
     table = Dict{String,Any}("days" => 30, "weight" => 1, "name" => "spy", "tickers" => ["KO", "PEP"]);
     @test fund_setting(table, "fund_a", "days", Int, 7) === 30

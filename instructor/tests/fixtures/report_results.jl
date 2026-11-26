@@ -1,8 +1,7 @@
 # Hand-built results for the fund report tests and the preview render. The file name does not start with test_, so
 # runtests.jl does not run it as a test file; test_report.jl includes it.
 #
-# The shapes follow the plan (Tasks 8, 9, and 12), so that write_report is built against what the engine and the stress
-# test will return:
+# The shapes follow what the engine, the stress test, and the paper mode return:
 #   backtest(fund, settings)        → (records::Vector{DayRecord}, trades::DataFrame, notes::Vector{String}, metrics)
 #   benchmarks_real(fund, settings) → Dict("SPY", "T-bills", "Equal weight", "60/40" => wealth on each backtest day)
 #   stress(fund, settings; paths)   → (terminal, drawdown, sharpe, npv, margin_calls, comparison_terminal, benchmarks,

@@ -1,9 +1,9 @@
 # Tests of the fund report (src/Svg.jl and src/Report.jl): the charts are well-formed SVG, and the report is one
 # self-contained HTML file with the five gates and one chart per backtest, stress test, and paper test.
 #
-# The engine (Task 8) and the stress test (Task 9) are built later, so the results come from the hand-built fixture in
-# fixtures/report_results.jl, in the shapes the plan pins for backtest, benchmarks_real, stress, and gates. The paper log
-# is written in the format of src/Paper.jl. The XML checks use the strict parser of Python's standard library.
+# The results come from the hand-built fixture in fixtures/report_results.jl, in the shapes that backtest,
+# benchmarks_real, stress, and gates return. The paper log is written in the format of src/Paper.jl. The XML checks
+# use the strict parser of Python's standard library.
 using DataFrames, Dates
 
 include(joinpath(@__DIR__, "fixtures", "report_results.jl"))
@@ -17,7 +17,7 @@ function report_parses_as_xml(text::String)::Bool
     return success(pipeline(`python3 -I -c $code $path`; stderr = devnull))
 end
 
-# The five gate names of the plan, with the comparison of the Standard track -
+# The five gate names, with the comparison of the Standard track -
 report_gate_names = ["Median Sharpe", "Median maximum drawdown", "Failure rate", "Median terminal wealth versus 60/40",
     "Median NPV"]
 

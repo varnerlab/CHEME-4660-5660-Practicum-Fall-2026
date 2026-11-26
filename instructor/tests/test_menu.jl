@@ -1,4 +1,4 @@
-# Tests of the fund settings (src/Config.jl) and the menu composer (src/Menu.jl), ruling R42.
+# Tests of the fund settings (src/Config.jl) and the menu composer (src/Menu.jl).
 # The composer calls the student functions, so the cases in menu_cases.jl run inside a sandbox module that holds the
 # supplied code and the Advanced references (all nine functions). Main keeps the track file that Include.jl loaded,
 # so the test files after this one see the same functions as before it.

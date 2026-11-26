@@ -7,7 +7,7 @@
 # request. It checks every tool for a unique name, a valid input schema, an error
 # for an unknown argument, and the right start of the description of each tool
 # that writes to the account, and it checks the position_intent arguments of
-# submit_order and submit_option_order (Task 12).
+# submit_order and submit_option_order.
 #
 #   julia --startup-file=no instructor/alpaca-mcp-checks/check_offline.jl
 #
@@ -280,7 +280,7 @@ append!(failures, _check_argument_error(server, "submit_option_order", Dict{Stri
 append!(failures, _check_argument_error(server, "submit_crypto_order", Dict{String,Any}("symbol" => "BTC/USD",
     "side" => "buy", "qty" => 0.1, "time_in_force" => "day"), "time_in_force"));
 
-# the position_intent arguments of the option orders (Task 12) are checked before any request -
+# the position_intent arguments of the option orders are checked before any request -
 append!(failures, _check_argument_error(server, "submit_order", Dict{String,Any}("symbol" => "SPY", "side" => "buy",
     "qty" => 1, "type" => "limit", "limit_price" => 1.0, "position_intent" => "buy_to_close"), "option contract symbol"));
 append!(failures, _check_argument_error(server, "submit_order", Dict{String,Any}("symbol" => "SPY261218P00575000",
@@ -354,7 +354,7 @@ append!(failures, _check_image_redaction());
 append!(failures, _check_next_page_token());
 append!(failures, _check_text_budget_refusal());
 
-# the number of tools. Raise this number when a task adds tools -
+# the number of tools. Raise this number when the server gains tools -
 expected_tools = 74;
 if (length(tools) != expected_tools)
     push!(failures, "the server lists $(length(tools)) tools, and the check expects $(expected_tools)");

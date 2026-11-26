@@ -2,9 +2,12 @@
 #
 # Run from the practicum folder (about 10 minutes; it can be rerun to extend the pull to a later day):
 #
-#   ALPACA_CREDENTIALS=<path to the Alpaca credentials file> julia --project=. --startup-file=no instructor/universe/pull_prices.jl
+#   COURSE_REPO=<folder of the course repository> ALPACA_CREDENTIALS=<path to the Alpaca credentials file> \
+#       julia --project=. --startup-file=no instructor/universe/pull_prices.jl
 #
-# Without ALPACA_CREDENTIALS the script reads ~/.alpaca/apidata.toml. The script stops when the path points inside the
+# COURSE_REPO names the folder of the CHEME 5660 course repository, which holds the sector list and the stored T-bill
+# series in code/src/data; the script stops when it is unset. Without ALPACA_CREDENTIALS the script reads
+# ~/.alpaca/apidata.toml. The script stops when the path points inside the
 # practicum folder. It reads market data and asset flags only: it places no orders and reads no account data.
 # Set PULL_END=YYYY-MM-DD to end the pull on a given day. Without it, the pull ends on the last trading day whose close
 # has posted (today, when it is a trading day and the time is after 4:30 PM ET).
@@ -22,8 +25,13 @@ using Alpaca, JLD2, CSV, DataFrames, Dates, Downloads;
 
 include(joinpath(@__DIR__, "..", "..", "Include.jl"));
 
-const SECTOR_FILE = "/Users/jdv27/Desktop/julia_work/CHEME-5660-CourseRepository-Fall-2026/code/src/data/sp500-sectors.csv";
-const DTB3_FILE = "/Users/jdv27/Desktop/julia_work/CHEME-5660-CourseRepository-Fall-2026/code/src/data/DTB3.csv";
+# The course repository folder, from COURSE_REPO, holds the sector list and the stored T-bill series -
+if !haskey(ENV, "COURSE_REPO")
+    error("Set COURSE_REPO to the folder of the CHEME 5660 course repository, which holds code/src/data/sp500-sectors.csv.");
+end
+const COURSE_REPO = ENV["COURSE_REPO"];
+const SECTOR_FILE = joinpath(COURSE_REPO, "code", "src", "data", "sp500-sectors.csv");
+const DTB3_FILE = joinpath(COURSE_REPO, "code", "src", "data", "DTB3.csv");
 const FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTB3";
 const ETFS = ["SPY", "QQQ", "IWM", "XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY", "TLT", "SGOV"];
 const FIRST_DAY = Date(2016, 1, 1);

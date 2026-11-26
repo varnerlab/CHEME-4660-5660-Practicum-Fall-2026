@@ -1,4 +1,4 @@
-# Tests for the prices, the universe table, the T-bill series, and the fixed estimates (Task 2).
+# Tests for the prices, the universe table, the T-bill series, and the fixed estimates.
 # The checks read the committed files in data/. They need no network and no credentials.
 using Statistics, DataFrames, CSV;
 

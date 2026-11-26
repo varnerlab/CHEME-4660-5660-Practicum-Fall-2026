@@ -1,6 +1,6 @@
 # Tests of the daily engine (src/Engine.jl), the backtest and the benchmarks (src/Backtest.jl), and the updated
 # estimates (src/Estimates.jl). The engine calls the student functions through the menu composer, so the cases in
-# engine_cases.jl run inside a sandbox module that holds the supplied code and the Advanced references (ruling R42).
+# engine_cases.jl run inside a sandbox module that holds the supplied code and the Advanced references.
 # A second sandbox holds the Advanced starter, to show that a starter run stops with its "Complete <name>" message.
 
 # The supplied files the engine uses, in the order of Include.jl -

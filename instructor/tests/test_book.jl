@@ -3,7 +3,7 @@
 s = load_config(joinpath(_ROOT, "config", "defaults.toml"));
 
 # ---------------------------------------------------------------------------------------------------------
-# The brief's tests: the spec's margin worked example and Alpaca's interest example.
+# The main tests: the margin example in PAPER-TRADING.md and Alpaca's interest example.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "margin worked example" begin
@@ -40,7 +40,7 @@ end
 end
 
 @testset "covered call protected during a margin call" begin
-    # covered call protected during a margin call (Review Focus 5)
+    # covered call protected during a margin call
     b5 = new_book(0.0); b5.shares["AAA"] = 300.0; b5.cash = -20_000.0
     push!(b5.options, OptionPosition("AAA", :call, 120.0, Date(2026, 12, 18), -3))
     s0 = merge(s, (stock_half_spread = 0.0, option_half_spread = 0.0, option_min_half_spread = 0.0))   # cost-free fills isolate the sizing rule
@@ -59,7 +59,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Focused tests of the rulings that the brief's tests do not pin.
+# Focused tests of the rules that the main tests do not pin.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "new book and test view" begin
@@ -264,7 +264,7 @@ end
     @test isempty(margin_call_orders(new_book(1_000.0), v, s0))          # no shortfall, no orders
 end
 
-@testset "margin call with short puts and short calls (Review Focus 5)" begin
+@testset "margin call with short puts and short calls" begin
     s0 = merge(s, (stock_half_spread = 0.0, option_half_spread = 0.0, option_min_half_spread = 0.0))
     v = test_view(["AAA", "BBB"], [70.0, 50.0])
     b = new_book(0.0); b.shares["AAA"] = 500.0; b.cash = -29_750.0
@@ -292,7 +292,7 @@ end
     @test margin_shortfall(b, v, s0) ≈ 0.0 atol = 1e-6
 end
 
-@testset "margin call counts only net short calls (ruling R40)" begin
+@testset "margin call counts only net short calls" begin
     s0 = merge(s, (stock_half_spread = 0.0, option_half_spread = 0.0, option_min_half_spread = 0.0))
     v = test_view(["AAA"], [70.0])
     e1 = Date(2026, 12, 18)

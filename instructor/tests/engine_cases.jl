@@ -1,7 +1,7 @@
 # The cases of test_engine.jl: the daily engine (src/Engine.jl), the backtest and the benchmarks (src/Backtest.jl), and
 # the updated estimates (src/Estimates.jl). test_engine.jl runs this file inside a sandbox module that holds the supplied
-# code and the Advanced references, so every name here is a name of the sandbox, and Main keeps its track file (ruling
-# R42). The file name does not start with test_, so runtests.jl does not run it on its own.
+# code and the Advanced references, so every name here is a name of the sandbox, and Main keeps its track file.
+# The file name does not start with test_, so runtests.jl does not run it on its own.
 
 s = load_config(joinpath(_ROOT, "config", "defaults.toml"));
 data = load_market_data();
@@ -49,7 +49,7 @@ function views_between(start::Date, stop::Date, mode::String)::Vector{MarketView
         estimates_mode = mode);
 end
 
-# A book of two stocks on a margin loan, below the maintenance rule at closes of 65 (the spec's worked example) -
+# A book of two stocks on a margin loan, below the maintenance rule at closes of 65 (the margin example in PAPER-TRADING.md) -
 function margin_book()::Book
     b = new_book(0.0);
     b.shares["AAA"] = 1000.0;
@@ -59,7 +59,7 @@ function margin_book()::Book
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# The brief's tests.
+# The main engine tests.
 # ---------------------------------------------------------------------------------------------------------
 
 spy_fund = engine_fund(equity = "minimum_variance", equity_weight = 1.0, tickers = ["SPY"]);
@@ -116,7 +116,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# The shapes the fund report reads (Task 13).
+# The shapes the fund report reads.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "the shapes of run_fund, backtest, and benchmarks_real" begin
@@ -145,7 +145,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Decision 1: the margin call guards, once per day, before the fund's orders.
+# The margin call guards, once per day, before the fund's orders.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "margin_call_orders places no orders for a cut of one cent or less" begin
@@ -191,7 +191,7 @@ end
     @test margin_shortfall(b, v2, s) < 100.0
 end
 
-@testset "a margin call runs before the fund's own orders (Review Focus 5)" begin
+@testset "a margin call runs before the fund's own orders" begin
     # A pick day: the fund holds only cash, so its own orders sell every stock after the margin call -
     b = margin_book();
     state = Dict{String,Any}("margin_shortfall" => 500.0);
@@ -218,7 +218,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Decision 2: an option settles on its expiration day, at that day's close.
+# An option settles on its expiration day, at that day's close.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "an option settles on its expiration day, before the fund's orders" begin
@@ -239,7 +239,7 @@ end
     @test record.options == 0.0 && record.equity ≈ 5_000.0 + 100.0 * 45.0
 end
 
-@testset "interest is charged on the overnight debit, before a settlement changes the cash (ruling R54)" begin
+@testset "interest is charged on the overnight debit, before a settlement changes the cash" begin
     fund = engine_fund();
     monday = Date(2026, 12, 7);
     weekend = 3 * 0.065 / 360;
@@ -275,7 +275,7 @@ end
     @test b.interest ≈ 10.8333 atol = 1e-4
 end
 
-@testset "fund B pays interest on each overnight debit, also on the days of an assignment (ruling R54)" begin
+@testset "fund B pays interest on each overnight debit, also on the days of an assignment" begin
     r = b_first.records;
     @test count(k -> occursin("was assigned", k), b_first.notes) > 0 && count(x -> x.loan > 0.0, r) > 0
     expected = 0.0;
@@ -287,7 +287,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Decision 3: the fixed estimates, and the estimates updated every trading day from fit_stop on.
+# The fixed estimates, and the estimates updated every trading day from fit_stop on.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "real views: the fixed estimates, USDG, the history, and the expirations" begin
@@ -347,7 +347,7 @@ end
     @test late[1].date == Date(2025, 1, 15) && late[end].α[k] == updated[end].α[k]
 end
 
-@testset "update_estimates matches the course package (ruling R50)" begin
+@testset "update_estimates matches the course package" begin
     table = DataFrame(ticker = ["AAA", "_market"], α = [0.05, 0.1], β = [1.1, 0.04], σ_ε = [0.2, 19.0]);
     tickers = ["AAA", "USDG"];
     sums = seed_estimates(tickers, table, s);
@@ -377,7 +377,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Decision 4: a utility basket that picks nothing holds cash, and the run goes on (Review Focus 4).
+# A utility basket that picks nothing holds cash, and the run goes on.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "a utility basket with every γ ≤ 0 holds cash in an engine run, and the run goes on" begin
@@ -409,7 +409,7 @@ end
     @test nrow(later) > 0
 end
 
-@testset "minimum variance with an empty ticker list holds SGOV and cash in an engine run (Review Focus 4)" begin
+@testset "minimum variance with an empty ticker list holds SGOV and cash in an engine run" begin
     views = views_between(s.backtest_start, Date(2025, 3, 14), "fixed");
     fund = engine_fund(equity = "minimum_variance", equity_weight = 0.6, fixed_income_weight = 0.4, tickers = String[]);
     result = run_fund(fund, views, s);
@@ -446,7 +446,7 @@ end
     @test m.sharpe ≈ package.realized_sharpe && m.max_drawdown ≈ package.max_drawdown
     @test m.turnover ≈ 50_300.0 / (5 * s.Δt) / mean(wealth)
     @test m.margin_calls == 1
-    # A fund whose wealth does not move has no Sharpe ratio, also at a constant T-bill rate that is not 0 (ruling R55) -
+    # A fund whose wealth does not move has no Sharpe ratio, also at a constant T-bill rate that is not 0 -
     @test isnan(sharpe_ratio(fill(100_000.0, 5), 100_000.0, zeros(5), s.Δt))
     for rate ∈ (0.0431, 0.0523, 0.037)
         @test isnan(sharpe_ratio(fill(100_000.0, 252), 100_000.0, fill(rate, 252), s.Δt))
@@ -460,7 +460,7 @@ end
     @test isfinite(sharpe_ratio(wealth, 100_000.0, fill(0.0431, 5), s.Δt))
 end
 
-@testset "a wealth at or below zero: the drawdown stops at 1.0, and the turnover is NaN (ruling R55)" begin
+@testset "a wealth at or below zero: the drawdown stops at 1.0, and the turnover is NaN" begin
     # A wealth that falls below zero has lost the whole peak, so the drawdown is 1.0 -
     @test max_drawdown([110_000.0, -5_000.0, 20_000.0], 100_000.0) == 1.0
     @test max_drawdown([110_000.0, 0.0], 100_000.0) == 1.0

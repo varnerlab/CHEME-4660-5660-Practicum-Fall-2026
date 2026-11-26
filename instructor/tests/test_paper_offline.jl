@@ -30,7 +30,7 @@ paper_account = paper_fixture(Alpaca.MyAccountEndpointModel, "account.json");
 paper_positions = paper_fixture(Alpaca.MyPositionsEndpointModel, "positions.json");
 
 # ---------------------------------------------------------------------------------------------------------
-# The brief's tests.
+# The main paper tests.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "occ symbol" begin
@@ -46,7 +46,7 @@ paper_positions = paper_fixture(Alpaca.MyPositionsEndpointModel, "positions.json
 end
 
 @testset "snap leg" begin
-    # The brief's case: the leg asks for 252.5, and the chain lists 250 and 255 (a hand-written chain) -
+    # The leg asks for 252.5, and the chain lists 250 and 255 (a hand-written chain) -
     body = """{"option_contracts":[""" * join(["""{"id":"00000000-0000-0000-0000-000000000000","symbol":"AAPL261218C00$(k)000","status":"active","tradable":true,"expiration_date":"2026-12-18","underlying_symbol":"AAPL","type":"call","strike_price":"$(k)"}""" for k ∈ (245, 250, 255, 260)], ",") * "]}"
     chain = Alpaca._default_handler(Alpaca.MyOptionContractsEndpointModel, body)
     leg = Leg("AAPL", :call, 252.5, Date(2026, 12, 18), :sell, 1)
@@ -128,7 +128,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Ruling 1: a second ticket on the same date continues the day's tags.
+# A second ticket on the same date continues the day's tags.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "ticket numbering" begin
@@ -156,7 +156,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Ruling 2: whole shares. A buy is floored, a sale of the whole position sells all of it, and a 0 is dropped.
+# Whole shares. A buy is floored, a sale of the whole position sells all of it, and a 0 is dropped.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "whole shares" begin
@@ -184,7 +184,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Ruling 5: limit prices and time in force.
+# Limit prices and time in force.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "limit prices" begin
@@ -236,8 +236,8 @@ end
     @test occursin("\"time_in_force\": \"gtc\"", md) && occursin("\"type\": \"limit\"", md)
     @test occursin("positive", md) && occursin("debit", md) && occursin("negative", md) && occursin("credit", md)
 
-    # The books are short the AAPL 360 call, so a spread that buys it closes one leg and opens the other. Ruling 29:
-    # the ticket splits the spread into a closing order and an opening order, each with its own tag, and notes the split -
+    # The books are short the AAPL 360 call, so a spread that buys it closes one leg and opens the other.
+    # The ticket splits the spread into a closing order and an opening order, each with its own tag, and notes the split -
     short_book = alpaca_book(paper_account, paper_positions, DataFrame(), paper_universe.ticker)
     @test leg_intent(long_call, short_book) == "close" && leg_intent(short_call, short_book) == "open"
     @test leg_intent(Leg("SPY", :put, 575.0, Date(2026, 12, 18), :sell, 1), short_book) == "open"   # adds to the short
@@ -249,7 +249,7 @@ end
     split_entries = TOML.parsefile(toml_path)["orders"]
     @test [e["tag"] for e ∈ split_entries] == ["prac-20261125-01", "prac-20261125-02"]
     @test [e["intent"] for e ∈ split_entries] == ["close", "open"]
-    @test [e["tool"] for e ∈ split_entries] == ["submit_option_order", "submit_option_order"]   # Task 12: leg intents
+    @test [e["tool"] for e ∈ split_entries] == ["submit_option_order", "submit_option_order"]   # the leg intents
     @test [e["legs"][1]["symbol"] for e ∈ split_entries] == ["AAPL261218C00360000", "AAPL261218C00355000"]
     @test [e["legs"][1]["side"] for e ∈ split_entries] == ["buy", "sell"]
     @test [e["limit_price"] for e ∈ split_entries] == [7.0, 9.8]       # one AAPL leg at or above 3.00: steps of 0.10
@@ -257,7 +257,7 @@ end
     @test occursin("splits", split_md) && occursin("bear call spread", split_md)
     @test !occursin("opens all of its legs or closes all of them", split_md)
 
-    # Ruling 31: one option leg rounds to 0.05 below 3.00 and to 0.10 at or above 3.00. SPY, QQQ, and IWM round to
+    # One option leg rounds to 0.05 below 3.00 and to 0.10 at or above 3.00. SPY, QQQ, and IWM round to
     # 0.01, and a net limit of two to four legs rounds to 0.01 -
     ticks = DataFrame(symbol = ["AAPL261218C00400000", "AAPL261218C00401000", "AAPL261218C00402000",
             "AAPL261218C00403000", "AAPL261218C00404000", "AAPL261218C00405000", "AAPL261218C00406000",
@@ -325,7 +325,7 @@ end
     @test v.history[row(Date(2026, 10, 1)), 1] ≈ fetched("AAPL", Date(2026, 10, 1)) rtol = 1e-4
     @test v.history[cut + 3, 1] == fetched("AAPL", Date(2026, 11, 20))                 # 11-18, 11-19, then 11-20
     @test v.history[cut + 5, 2] == fetched("SPY", Date(2026, 11, 24))
-    # Ruling 30: the last listed SPY expiration of each week, as in listed_expirations. A holiday week keeps its
+    # The last listed SPY expiration of each week, as in listed_expirations. A holiday week keeps its
     # Thursday (2026-12-24, 2026-12-31, and 2027-06-17) -
     @test v.expirations == Date.(["2026-11-27", "2026-12-04", "2026-12-11", "2026-12-18", "2026-12-24", "2026-12-31",
         "2027-01-08", "2027-01-15", "2027-01-29", "2027-02-19", "2027-02-26", "2027-03-19", "2027-03-31", "2027-04-16",
@@ -462,7 +462,7 @@ end
         end
         @test all(skipped.status .== "skipped") && length(bodies) == 10
 
-        # A spread that closes both legs: the MCP tool closes it with the position_intent of each leg (Task 12), and the
+        # A spread that closes both legs: the MCP tool closes it with the position_intent of each leg, and the
         # sender closes it with one mleg order at the net mid -
         spread_book = new_book(100_000.0)
         push!(spread_book.options, OptionPosition("AAPL", :call, 355.0, Date(2026, 12, 18), -2))
@@ -490,7 +490,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Ruling 28: an Alpaca call that fails never shows the keys, and the client never shows them.
+# An Alpaca call that fails never shows the keys, and the client never shows them.
 # ---------------------------------------------------------------------------------------------------------
 
 # Planted fake keys. No real key is in this file -

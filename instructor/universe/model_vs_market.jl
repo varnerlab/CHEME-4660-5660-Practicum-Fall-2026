@@ -15,7 +15,7 @@
 #   1. The expiration is the one nearest 30 calendar days after the session, and it must be 27 to 33 days out.
 #   2. The contracts are the calls and puts of that expiration with a strike within 5% of the session's close and a
 #      bid above zero, so that the mid is a real two-sided quote.
-#   3. The model price is the plan's rule, option_value in src/Pricing.jl: Black-Scholes for a call and the
+#   3. The model price is option_value in src/Pricing.jl: Black-Scholes for a call and the
 #      Leisen-Reimer tree for an American put. S is the archive's close of the session (the real share price, because
 #      the strikes are real strikes; the stored total-return closes sit up to 2% below it before a dividend). T is the
 #      calendar days to expiration divided by 365. σ is path_volatility of the stored closes up to and including the

@@ -1,7 +1,7 @@
 # Tests of the stress test and the gates (src/Stress.jl). The stress test runs the funds through the menu composer, which
 # calls the student functions, so the cases in stress_cases.jl run inside a sandbox module that holds the supplied code
-# and the Advanced references (ruling R42). A second sandbox holds the Advanced starter, to show that a stress test with
-# a starter stops with its "Complete <name>" message.
+# and the Advanced references. A second sandbox holds the Advanced starter, to show that a stress test with a starter
+# stops with its "Complete <name>" message.
 
 # The supplied files the stress test uses, in the order of Include.jl -
 stress_files = ("Config.jl", "Pricing.jl", "Data.jl", "Types.jl", "Book.jl", "Estimates.jl", "Generator.jl", "Menu.jl",

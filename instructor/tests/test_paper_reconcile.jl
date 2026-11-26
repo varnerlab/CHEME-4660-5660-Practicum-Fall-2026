@@ -5,7 +5,7 @@
 # The tests need no network and no credentials. The order, account, position, activity, and corporate-action fixtures
 # in fixtures/ are hand-written in Alpaca's format, with zeros for every identifier and account number. Each fixture
 # becomes the same DataFrame that api returns, through Alpaca.jl's own response handler, or a local mock server
-# answers with it. The end-to-end run of paper_run through fund_orders and check_orders waits for the Task 7 merge.
+# answers with it. The end-to-end run of paper_run through fund_orders and check_orders is in test_paper_run.jl.
 import Alpaca
 using DataFrames, TOML, Logging, CSV
 
@@ -86,7 +86,7 @@ function reconcile_ticket(dir::String)
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# reconcile! (Review Focus 2): cancel the open practicum orders, record partial fills, and mark untagged fills.
+# reconcile!: cancel the open practicum orders, record partial fills, and mark untagged fills.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "reconcile" begin
@@ -127,7 +127,7 @@ end
         @test nrow(rows) == 7
         row(tag) = rows[findfirst(==(tag), rows.tag), :]
 
-        # The brief's case: 4 of 10 shares filled. The rest is canceled, and the row records the partial fill -
+        # 4 of 10 shares filled. The rest is canceled, and the row records the partial fill -
         r = row("prac-20261124-01")
         @test r.status == "partially_filled" && r.ordered == 10.0 && r.filled == 4.0 && r.average_price == 716.85
         @test r.matched == true && r.symbol == "SPY" && r.side == "buy" && r.date == Date(2026, 11, 24)
@@ -181,7 +181,7 @@ end
     end
 end
 
-# Ruling R47 (b): the legs of a multi-leg order match in any order.
+# The legs of a multi-leg order match in any order.
 @testset "leg order" begin
     @test leg_pairs("AAPL261218C00355000 AAPL261218C00360000", "sell buy") ==
         leg_pairs("AAPL261218C00360000 AAPL261218C00355000", "buy sell")
@@ -271,7 +271,7 @@ end
         end
         @test names(rows) == ["date", "kind", "symbol", "amount"]
 
-        # The brief's case: 500 SGOV shares and a distribution of USD 0.35 per share on its ex-date -
+        # 500 SGOV shares and a distribution of USD 0.35 per share on its ex-date -
         sgov = rows[rows.kind .== "distribution", :]
         @test nrow(sgov) == 1 && sgov.symbol[1] == "SGOV" && sgov.date[1] == Date(2026, 12, 2)
         @test isapprox(sgov.amount[1], 175.00; atol = 1e-9)
@@ -311,7 +311,7 @@ end
     end
 end
 
-# Ruling R46: the ledger counts each day of interest and each distribution once, when Alpaca books some of them itself.
+# The ledger counts each day of interest and each distribution once, when Alpaca books some of them itself.
 # Each case runs update_ledger! day after day, as paper_run does, while the mock's INT and DIV activities change.
 # ---------------------------------------------------------------------------------------------------------
 
@@ -482,7 +482,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# The first run needs a fresh account (Review Focus 1), and a wheel ticker needs weekly options (spec call 12).
+# The first run needs a fresh account, and a wheel ticker needs weekly options.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "fresh account" begin
@@ -502,7 +502,7 @@ end
     @test occursin("98,900.00", reconcile_message(() -> fresh_account_check(far, reconcile_empty_positions,
         reconcile_no_orders, _SETTINGS)))
 
-    # Ruling R47 (a): open orders. An otherwise fresh account with one open MSFT order is refused, and the message says
+    # Open orders. An otherwise fresh account with one open MSFT order is refused, and the message says
     # to cancel it. Four open orders (one of them a put, one USDG) are counted and named, and with the KO shares the
     # message gives both steps -
     open_orders = reconcile_fixture(Alpaca.MyOrdersEndpointModel, "orders_open.json")
@@ -663,7 +663,7 @@ end
     end
 end
 
-# Ruling R44: the paper view leaves out a ticker for which Alpaca returns no data, unless the fund needs that ticker.
+# The paper view leaves out a ticker for which Alpaca returns no data, unless the fund needs that ticker.
 @testset "paper view drops" begin
     HTTP = Alpaca.HTTP
     JSON3 = Alpaca.JSON3
@@ -763,7 +763,7 @@ end
     dir = mktempdir()
     @test load_state(dir) == Dict{String,Any}()
 
-    # The keys of Task 7's composer, the running estimates of Task 8 (six sums for each ticker), and other values. Each
+    # The keys of the menu composer, the running estimates (six sums for each ticker), and other values. Each
     # entry comes back with the same value and the same Julia type -
     state = Dict{String,Any}("ξ_history" => [0.12, -0.05, 0.31], "wheel_stage" => Dict{String,String}("KO" => "sell put",
             "SPY" => "hold call"), "ewls" => Dict{String,Vector{Float64}}("AAPL" => [1.0, 0.1, 0.2, 0.3, 0.4, 0.5]),
@@ -798,7 +798,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Controller decision 1: every option order of the ticket names the position_intent of each leg, and the bundled MCP
+# Every option order of the ticket names the position_intent of each leg, and the bundled MCP
 # server sends the same Alpaca request bodies as julia run.jl paper --send.
 # ---------------------------------------------------------------------------------------------------------
 
@@ -991,7 +991,7 @@ end
     @test !isfile(joinpath(_ROOT, "alpaca-mcp", "conf", "apidata.toml"))
     @test isfile(joinpath(_ROOT, "alpaca-mcp", "conf", "apidata-template.toml"))
 
-    # Ruling R43: the practicum folder has its own host configurations, so that an assistant opened there starts the
+    # The practicum folder has its own host configurations, so that an assistant opened there starts the
     # same server, with the same environment and the same ALPACA_CREDENTIALS -
     root_json = Alpaca.JSON3.read(read(joinpath(_ROOT, ".mcp.json"), String), Dict{String,Any})
     root_args = String.(root_json["mcpServers"]["alpaca"]["args"])

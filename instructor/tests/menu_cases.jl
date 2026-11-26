@@ -1,6 +1,6 @@
 # The cases of test_menu.jl: the fund settings (load_funds and fund_settings in src/Config.jl) and the menu composer
 # (src/Menu.jl). test_menu.jl runs this file inside a sandbox module that holds the supplied code and the Advanced
-# references, so every name here is a name of the sandbox, and Main keeps its track file (ruling R42). The file name
+# references, so every name here is a name of the sandbox, and Main keeps its track file. The file name
 # does not start with test_, so runtests.jl does not run it on its own.
 
 s = load_config(joinpath(_ROOT, "config", "defaults.toml"));
@@ -112,7 +112,7 @@ closes4 = [100.0, 100.0, 100.0, 600.0];
 σ4 = [0.2, 0.2, 0.01, 0.01];
 
 # ---------------------------------------------------------------------------------------------------------
-# The brief's tests.
+# The main menu tests.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "wheel on the Standard track is rejected" begin
@@ -130,7 +130,7 @@ end
     @test occursin("list at least two tickers", menu_load_error(text, "standard"))
 end
 
-@testset "utility sleeve with every γ ≤ 0 holds cash (Review Focus 4)" begin
+@testset "utility sleeve with every γ ≤ 0 holds cash" begin
     fund = menu_fund("standard"; equity = "utility_basket", equity_weight = 0.6, fixed_income_weight = 0.4);
     # α = β = 0 gives γ = tanh(0) = 0 for every stock -
     v = menu_view(["AAPL", "MSFT", "JPM", "SGOV", "SPY"], [100.0, 100.0, 100.0, 100.0, 600.0];
@@ -159,7 +159,7 @@ end
     @test !haskey(book.shares, "AAPL") && !haskey(book.shares, "MSFT") && !haskey(book.shares, "JPM")
 end
 
-@testset "minimum variance with an empty ticker list holds cash (Review Focus 4)" begin
+@testset "minimum variance with an empty ticker list holds cash" begin
     fund = menu_fund("standard"; equity = "minimum_variance", equity_weight = 0.6, tickers = ["AAPL", "MSFT"],
         fixed_income_weight = 0.4);
     empty_fund = merge(fund, (tickers = String[],));
@@ -229,7 +229,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# The sizing rules (ruling R34).
+# The sizing rules.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "equity and fixed income targets" begin
@@ -435,7 +435,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Covered calls bought as a buy-write (ruling R39).
+# Covered calls bought as a buy-write.
 # ---------------------------------------------------------------------------------------------------------
 
 buy_write_tickers = ["AAPL", "MSFT", "SGOV", "SPY", "KO", "PEP"];
@@ -528,10 +528,10 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Spreads cover their short legs (ruling R40).
+# Spreads cover their short legs.
 # ---------------------------------------------------------------------------------------------------------
 
-@testset "credit spreads with the real costs (ruling R48)" begin
+@testset "credit spreads with the real costs" begin
     # The half-spreads of the fill lower the credit. Each credit spread ties up its collateral, so every spread the
     # sleeve builds keeps its collateral, with no SGOV or TLT to help -
     v = menu_view(["KO", "PEP", "MSFT", "SGOV", "SPY"], [50.0, 50.0, 50.0, 100.0, 600.0]);
@@ -607,7 +607,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# The other rules of check_orders (ruling R35).
+# The other rules of check_orders.
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "check_orders rules" begin
@@ -647,8 +647,7 @@ end
     spread = Order(:option, "AAPL", :sell, 1.0, [Leg("AAPL", :put, 90.0, expiration, :buy, 1), put_leg], "", "test");
     @test length(check_orders([spread], v, new_book(1_000.0), fund, s)) == 1
 
-    # A margin loan lowers the collateral, so a purchase that grows the loan is dropped when a short put is open
-    # (ruling R49) -
+    # A margin loan lowers the collateral, so a purchase that grows the loan is dropped when a short put is open -
     vk = menu_view(["AAPL", "KO", "SGOV", "SPY"], [100.0, 50.0, 100.0, 600.0]);
     loan = new_book(-1_000.0);
     loan.shares["KO"] = 400.0;
@@ -808,7 +807,7 @@ end
     end
     @test occursin("MSFT", message) && occursin("easy to borrow", message)
 
-    # Betting against beta ranks at least two tickers, as minimum variance does (ruling R49) -
+    # Betting against beta ranks at least two tickers, as minimum variance does -
     table["tickers"] = ["MSFT"];
     message = "";
     try
