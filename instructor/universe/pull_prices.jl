@@ -1,4 +1,5 @@
-# Pull the daily total-return closes, the universe table, and the T-bill series. Instructor only.
+# Pull the daily total-return bars (open, high, low, close, and volume), the universe table, and the T-bill series.
+# Instructor only.
 #
 # Run from the practicum folder (about 10 minutes; it can be rerun to extend the pull to a later day):
 #
@@ -17,11 +18,15 @@
 #   2. find the end day
 #   3. pull the bars in batches with feed = "sip" and adjustment = "all"; Alpaca returns META with the history of FB,
 #      and uses BRK.B and BF.B for the two share classes, so no asof or renaming is needed
-#   4. put every ticker on the days SPY traded; forward-fill a halt; drop a ticker with more than 5 filled days
-#      or fewer than 504 days of prices before 2025-01-01
+#   4. put every ticker on the days SPY traded; forward-fill a halt (the day repeats the previous close as its open,
+#      high, low, and close, with zero volume); drop a ticker with more than 5 filled days or fewer than 504 days of
+#      prices before 2025-01-01
 #   5. read shortable and easy_to_borrow for each kept ticker
-#   6. write data/prices.jld2, data/universe.csv, data/universe-dropped.csv, and data/tbill.csv
-using Alpaca, JLD2, CSV, DataFrames, Dates, Downloads;
+#   6. write data/prices.jld2, data/universe.csv, data/universe-dropped.csv, and data/tbill.csv. prices.jld2 holds
+#      dates, tickers, and close as before, and open, high, low (USD/share), and volume (shares/day), each days ×
+#      tickers and NaN where close is NaN. The four added arrays are compressed, so a reader of them loads CodecZlib
+#      first; load_prices reads only dates, tickers, and close
+using Alpaca, JLD2, CodecZlib, CSV, DataFrames, Dates, Downloads;
 
 include(joinpath(@__DIR__, "..", "..", "Include.jl"));
 
@@ -107,7 +112,8 @@ end
 println("The pull ends on $(end_day).");
 
 # Step 3: pull the bars in batches, following every page (api does that) -
-bars_by_ticker = Dict{String,Vector{Tuple{Date,Float64}}}();
+# Each bar is (date, open, high, low, close, volume) -
+bars_by_ticker = Dict{String,Vector{Tuple{Date,Float64,Float64,Float64,Float64,Float64}}}();
 number_of_batches = ceil(Int, length(all_tickers) / BATCH_SIZE);
 for b ∈ 1:number_of_batches
     first_index = (b - 1) * BATCH_SIZE + 1;
@@ -135,9 +141,10 @@ for b ∈ 1:number_of_batches
     for k ∈ 1:nrow(table)
         symbol = String(table.symbol[k]);
         if !haskey(bars_by_ticker, symbol)
-            bars_by_ticker[symbol] = Tuple{Date,Float64}[];
+            bars_by_ticker[symbol] = Tuple{Date,Float64,Float64,Float64,Float64,Float64}[];
         end
-        push!(bars_by_ticker[symbol], (Date(table.timestamp[k]), Float64(table.close[k])));
+        push!(bars_by_ticker[symbol], (Date(table.timestamp[k]), Float64(table.open[k]), Float64(table.high[k]),
+            Float64(table.low[k]), Float64(table.close[k]), Float64(table.volume[k])));
     end
     println("Batch $(b) of $(number_of_batches): $(nrow(table)) bars");
     sleep(PAUSE);
@@ -151,9 +158,10 @@ for ticker ∈ all_tickers
         table = api(client, model);
         println("Single request for $(ticker): $(nrow(table)) bars");
         if nrow(table) > 0
-            bars_by_ticker[ticker] = Tuple{Date,Float64}[];
+            bars_by_ticker[ticker] = Tuple{Date,Float64,Float64,Float64,Float64,Float64}[];
             for k ∈ 1:nrow(table)
-                push!(bars_by_ticker[ticker], (Date(table.timestamp[k]), Float64(table.close[k])));
+                push!(bars_by_ticker[ticker], (Date(table.timestamp[k]), Float64(table.open[k]), Float64(table.high[k]),
+                    Float64(table.low[k]), Float64(table.close[k]), Float64(table.volume[k])));
             end
         end
         sleep(PAUSE);
@@ -173,6 +181,10 @@ cutoff_2025 = findlast(<(Date(2025, 1, 1)), dates);
 
 kept = String[];
 kept_close = Vector{Vector{Float64}}();
+kept_open = Vector{Vector{Float64}}();
+kept_high = Vector{Vector{Float64}}();
+kept_low = Vector{Vector{Float64}}();
+kept_volume = Vector{Vector{Float64}}();
 kept_first = Date[];
 kept_filled = Int[];
 dropped = DataFrame(ticker = String[], reason = String[]);
@@ -185,17 +197,30 @@ for ticker ∈ all_tickers
         continue;
     end
 
-    # Put the closes on the SPY days. A bar on a day SPY has no bar is ignored -
+    # Put the bars on the SPY days. A bar on a day SPY has no bar is ignored. series holds the closes -
     series = fill(NaN, number_of_days);
+    open_series = fill(NaN, number_of_days);
+    high_series = fill(NaN, number_of_days);
+    low_series = fill(NaN, number_of_days);
+    volume_series = fill(NaN, number_of_days);
     for bar ∈ bars_by_ticker[ticker]
         if haskey(day_index, bar[1])
-            series[day_index[bar[1]]] = bar[2];
+            t = day_index[bar[1]];
+            open_series[t] = bar[2];
+            high_series[t] = bar[3];
+            low_series[t] = bar[4];
+            series[t] = bar[5];
+            volume_series[t] = bar[6];
         end
     end
     if haskey(RESTARTS, ticker)
         for t ∈ 1:number_of_days
             if dates[t] < RESTARTS[ticker][1]
                 series[t] = NaN;
+                open_series[t] = NaN;
+                high_series[t] = NaN;
+                low_series[t] = NaN;
+                volume_series[t] = NaN;
             end
         end
     end
@@ -212,10 +237,15 @@ for ticker ∈ all_tickers
         continue;
     end
 
-    # Forward-fill each gap after the first bar, and count the filled days -
+    # Forward-fill each gap after the first bar, and count the filled days. A filled day repeats the previous close as
+    # its open, high, low, and close, with zero volume -
     filled = 0;
     for t ∈ (first_t + 1):number_of_days
         if !isfinite(series[t])
+            open_series[t] = series[t - 1];
+            high_series[t] = series[t - 1];
+            low_series[t] = series[t - 1];
+            volume_series[t] = 0.0;
             series[t] = series[t - 1];
             filled = filled + 1;
         end
@@ -233,6 +263,10 @@ for ticker ∈ all_tickers
     end
     push!(kept, ticker);
     push!(kept_close, series);
+    push!(kept_open, open_series);
+    push!(kept_high, high_series);
+    push!(kept_low, low_series);
+    push!(kept_volume, volume_series);
     push!(kept_first, dates[first_t]);
     push!(kept_filled, filled);
 end
@@ -264,10 +298,29 @@ end
 order = vcat([findfirst(==(e), kept) for e in ETFS if e in kept], [k for k ∈ 1:length(kept) if !(kept[k] in ETFS)]);
 tickers_out = kept[order];
 close_out = zeros(number_of_days, length(order));
+open_out = zeros(number_of_days, length(order));
+high_out = zeros(number_of_days, length(order));
+low_out = zeros(number_of_days, length(order));
+volume_out = zeros(number_of_days, length(order));
 for j ∈ 1:length(order)
     close_out[:, j] = kept_close[order[j]];
+    open_out[:, j] = kept_open[order[j]];
+    high_out[:, j] = kept_high[order[j]];
+    low_out[:, j] = kept_low[order[j]];
+    volume_out[:, j] = kept_volume[order[j]];
 end
-jldsave(joinpath(_ROOT, "data", "prices.jld2"); dates = dates, tickers = tickers_out, close = close_out);
+
+# The dates, the tickers, and the closes stay uncompressed, so that load_prices needs no codec. The other four
+# arrays are compressed -
+prices_file = jldopen(joinpath(_ROOT, "data", "prices.jld2"), "w");
+write(prices_file, "dates", dates);
+write(prices_file, "tickers", tickers_out);
+write(prices_file, "close", close_out);
+write(prices_file, "open", open_out; compress = ZlibCompressor());
+write(prices_file, "high", high_out; compress = ZlibCompressor());
+write(prices_file, "low", low_out; compress = ZlibCompressor());
+write(prices_file, "volume", volume_out; compress = ZlibCompressor());
+close(prices_file);
 
 kinds = [t in ETFS ? "etf" : "stock" for t in tickers_out];
 sector_out = [t in ETFS ? "ETF" : stock_sector[t] for t in tickers_out];

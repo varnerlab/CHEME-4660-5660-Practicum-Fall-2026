@@ -19,6 +19,32 @@ u = load_universe(joinpath(_ROOT, "data", "universe.csv"));
     @test isempty(unexplained_jumps(p))
 end
 
+# The open, high, low, and volume arrays are compressed, so CodecZlib loads before they are read -
+using JLD2, CodecZlib;
+@testset "open, high, low, and volume" begin
+    bars = JLD2.load(joinpath(_ROOT, "data", "prices.jld2"));
+    @test sort(collect(keys(bars))) == ["close", "dates", "high", "low", "open", "tickers", "volume"]
+    @test bars["dates"] == p.dates && bars["tickers"] == p.tickers && isequal(bars["close"], p.close)
+    for name ∈ ("open", "high", "low", "volume")
+        @test size(bars[name]) == size(p.close) && eltype(bars[name]) == Float64
+        @test isnan.(bars[name]) == isnan.(p.close)
+    end
+
+    # On every day with a close, the low is at most the open and the close, the high is at least both, and the volume is
+    # not negative -
+    in_range = true;
+    for i ∈ eachindex(p.close)
+        if isfinite(p.close[i])
+            top = bars["high"][i] * (1 + 1e-9);
+            bottom = bars["low"][i] * (1 - 1e-9);
+            if !(bottom <= p.close[i] <= top && bottom <= bars["open"][i] <= top && bars["volume"][i] >= 0.0)
+                in_range = false;
+            end
+        end
+    end
+    @test in_range
+end
+
 @testset "calendar" begin
     # the days with an SPY bar are the days of the hand-written holiday file -
     @test trading_days(first(p.dates), last(p.dates)) == p.dates
