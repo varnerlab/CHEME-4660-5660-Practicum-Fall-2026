@@ -19,11 +19,14 @@
 #   target_names!          collect the names that one assignment target binds
 #   assigned_names!        collect the names that the assignments of one scope bind
 #   lint_target            check a binding target and add its names to a scope
+#   lint_type              check a type, such as Vector{Float64}, that Julia reads when it defines a method
 #   lint_parameters        check the parameters of a function and bind them
 #   lint_function          check a function definition or an anonymous function
 #   lint_scope             check a loop, a let or try block, or a generator, each with its own scope
 #   lint_assignment        check an assignment
 #   lint_expression        check one parsed expression against the allowlist
+#   is_literal             check whether a constant's value is a plain value, such as 0.25 or ["SPY", "QQQ"]
+#   syntax_depth           measure how deeply the expressions of a file nest
 #   lint_track_file        check the top-level expressions and the names of a submitted track file
 #   lint_submission        lint the submitted track file and fund settings
 #   run_nightly_checker    run the checker with a time limit and clean up the process group
@@ -54,16 +57,17 @@ const GRADING_TIMEOUT_SECONDS = 600;
 const GRADING_CHECK_COUNTS = Dict("standard" => 13, "advanced" => 16, "expert" => 8);
 
 # The lint allowlist. A submitted track file may use only these names, fields, and expression kinds, and anything else
-# goes to the instructor. Nothing on the lists does IO, touches a file, starts a process, a task, a thread, or a timer,
-# reflects, reaches a module, or reads the environment. instructor/tests/test_grading.jl checks each list.
+# goes to the instructor. Nothing on the lists touches a file, starts a process, a task, a thread, or a timer,
+# reflects, reaches a module, or reads the environment. The only output is print and println to the checker's console,
+# which the grader discards. instructor/tests/test_grading.jl checks each list.
 
 # Pure Base names: arithmetic, math, comparison, collections, iteration, string building, types, and errors. The list
 # holds every Base name that the trusted starters and references use. A file may write each one plain or as Base.name -
 const LINT_BASE_NAMES = Set([
     # Arithmetic and comparison
     "+", "-", "*", "/", "\\", "^", "÷", "%", "//", "==", "!=", "≠", "<", "<=", "≤", ">", ">=", "≥", "===", "!==",
-    "≡", "≢", "!", "&", "|", "xor", "⊻", ":", "=>", "in", "∈", "∉", "isa", "isless", "isapprox", "≈", "ifelse",
-    "identity",
+    "≡", "≢", "!", "&", "|", "xor", "⊻", ":", "=>", "in", "∈", "∉", "isa", "isless", "isequal", "isapprox", "≈",
+    "ifelse", "identity",
     # Math
     "abs", "abs2", "sign", "signbit", "copysign", "sqrt", "cbrt", "exp", "exp2", "exp10", "expm1", "log", "log2",
     "log10", "log1p", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "hypot", "round", "floor",
@@ -76,7 +80,7 @@ const LINT_BASE_NAMES = Set([
     "pushfirst!", "insert!", "deleteat!", "delete!", "empty!", "filter", "filter!", "map", "foreach", "reduce", "foldl",
     "foldr", "mapreduce", "accumulate", "sum", "prod", "cumsum", "cumprod", "diff", "minimum", "maximum", "extrema",
     "argmin", "argmax", "findmin", "findmax", "findfirst", "findlast", "findall", "findnext", "findprev", "count",
-    "any", "all", "unique", "sort", "sort!", "sortperm", "reverse", "reverse!", "vcat", "hcat", "cat", "vec", "reshape",
+    "any", "all", "unique", "sort", "sort!", "sortperm", "searchsortedfirst", "searchsortedlast", "reverse", "reverse!", "vcat", "hcat", "cat", "vec", "reshape",
     "permutedims", "transpose", "copy", "deepcopy", "similar", "zeros", "ones", "fill", "fill!", "range", "union",
     "intersect", "setdiff", "issubset", "merge", "eachrow", "eachcol", "nothing", "isnothing", "something",
     # Types and constructors. A Symbol is data: no allowed name turns a symbol into code
@@ -88,6 +92,8 @@ const LINT_BASE_NAMES = Set([
     "replace", "uppercase", "lowercase", "titlecase", "repeat", "lpad", "rpad", "parse", "tryparse",
     # Errors
     "error", "throw", "ArgumentError", "ErrorException", "DomainError",
+    # Console output. No allowed name is a stream or a file, so print and println write only to the checker's console
+    "print", "println",
 ]);
 
 # Pure names of the Dates and Statistics standard libraries. The Expert starter uses year and month. A file writes
@@ -126,6 +132,11 @@ const LINT_ALLOWED_HEADS = Set([
     :string, :comparison, :..., :comprehension, :typed_comprehension, :generator, :flatten, :->, :do, :<:, :>:,
     Symbol("'"), :+=, :-=, :*=, :/=, :^=, :÷=, :%=, :.=, :.+=, :.-=, :.*=, :./=, :.^=,
 ]);
+
+# The deepest nesting of the parse tree that a track file may have. The trusted track files nest 8 to 15 levels deep.
+# Julia's parser runs out of stack near 465 levels and then parses with its older parser, which reads some text
+# differently. The bound keeps the lint and the checker on the same parser -
+const LINT_MAX_DEPTH = 64;
 
 """Return the Canvas user ID and name slug from a bulk download filename."""
 function canvas_identity(filename::String)::Union{Nothing,NamedTuple}
@@ -554,6 +565,66 @@ function lint_target(target, line::Int, scopes::Vector{Set{Symbol}}, allowed::Se
 end
 
 """
+    lint_type(node, line, scopes, allowed)
+
+### Arguments
+
+- `node`: A type in a function signature, such as `Float64`, `Vector{Float64}`, `Dict{String,Any}`, or the bound of a
+  type parameter, such as `Real` in `where {T<:Real}`.
+- `line`: The line of the most recent line marker.
+- `scopes`: The enclosing scopes and the type parameters of the `where` clauses.
+- `allowed`: The global names the file may use.
+
+### Returns
+
+A named tuple `(problem, line)`: the first problem, or an empty `problem`, and `line`.
+
+### Method
+
+Julia reads the types of the parameters and the bounds of the type parameters when it defines a method, that is, when
+the file loads. A type must therefore run no code: it is a name, a qualified name, or a name with type parameters in
+braces, such as `Vector{<:Real}` or `Union{Nothing,Float64}`, where each parameter is a type or a whole number. A name
+must pass `lint_symbol`. Anything else, such as a call or an `if`, fails.
+
+### Course references
+
+None.
+"""
+function lint_type(node, line::Int, scopes::Vector{Set{Symbol}}, allowed::Set{String})::NamedTuple
+    # A name, such as Float64 or a type parameter T -
+    if node isa Symbol
+        return (problem = lint_symbol(node, scopes, allowed), line = line);
+    end
+
+    # A whole number, such as the 1 of Array{Float64,1} -
+    if node isa Integer
+        return (problem = "", line = line);
+    end
+
+    # A qualified name, such as Base.Vector, is checked as an expression -
+    if node isa Expr && node.head == :. && length(node.args) == 2 && node.args[2] isa QuoteNode
+        return lint_expression(node, line, scopes, allowed, true);
+    end
+
+    # A bound inside braces, such as <:Real in Vector{<:Real} -
+    if node isa Expr && (node.head == :<: || node.head == :>:) && length(node.args) == 1
+        return lint_type(node.args[1], line, scopes, allowed);
+    end
+
+    # A name with type parameters, such as Dict{String,Any}: the name and each parameter must be types -
+    if node isa Expr && node.head == :curly
+        for k ∈ 1:length(node.args)
+            found = lint_type(node.args[k], line, scopes, allowed);
+            if found.problem != ""
+                return found;
+            end
+        end
+        return (problem = "", line = line);
+    end
+    return (problem = "has a type that is not a plain type, such as Float64 or Vector{Float64}", line = line);
+end
+
+"""
     lint_parameters(parameters, line, scopes, allowed)
 
 ### Arguments
@@ -569,8 +640,9 @@ A named tuple `(problem, line)`. Each parameter name is added to the last scope 
 
 ### Method
 
-Check the positional parameters first and the keyword parameters after them. Check a parameter's type without the
-parameter names, because Julia reads the type when it defines the method, before any argument exists. Check a default
+Check the positional parameters first and the keyword parameters after them. Check a parameter's type with
+`lint_type` and without the parameter names, because Julia reads the type when it defines the method, before any
+argument exists. Check a default
 value with the parameters before it, then bind the parameter.
 
 ### Course references
@@ -615,7 +687,7 @@ function lint_parameters(parameters::Vector{Any}, line::Int, scopes::Vector{Set{
 
         # A type, such as view::MarketView, or a type without a name, such as ::Float64 -
         if parameter isa Expr && parameter.head == :(::)
-            found = lint_expression(parameter.args[end], line, types, allowed, true);
+            found = lint_type(parameter.args[end], line, types, allowed);
             if found.problem != ""
                 return found;
             end
@@ -655,7 +727,7 @@ A named tuple `(problem, line)`: the first problem, or an empty `problem`, and t
 
 ### Method
 
-Open a scope for the type parameters of the `where` clauses and check their bounds. Check the return type with the
+Open a scope for the type parameters of the `where` clauses and check their bounds with `lint_type`. Check the return type with the
 type parameters only. Open a scope for the parameters (`lint_parameters`), add the names the body assigns
 (`assigned_names!`), and check the body there. The name of the function is not checked here; `lint_track_file` checks
 it.
@@ -674,7 +746,7 @@ function lint_function(signature, body, line::Int, scopes::Vector{Set{Symbol}}, 
         for k ∈ 1:length(variables)
             variable = variables[k];
             if variable isa Expr && (variable.head == :<: || variable.head == :>:) && length(variable.args) == 2
-                found = lint_expression(variable.args[2], line, inner, allowed, true);
+                found = lint_type(variable.args[2], line, inner, allowed);
                 if found.problem != ""
                     return found;
                 end
@@ -1100,6 +1172,90 @@ function lint_expression(node, line::Int, scopes::Vector{Set{Symbol}}, allowed::
 end
 
 """
+    is_literal(node) -> Bool
+
+### Arguments
+
+- `node`: The value of a constant, as parsed.
+
+### Returns
+
+`true` when `node` is a plain value: a number, a string, a character, a quoted symbol such as `:call`, or a list or a
+tuple of plain values, such as `["SPY", "QQQ"]`.
+
+### Method
+
+Julia computes a constant's value when the file loads. A plain value runs no code, so a constant cannot run code at
+load. A negative number, such as `-0.25`, is parsed as one number.
+
+### Course references
+
+None.
+"""
+function is_literal(node)::Bool
+    # A number, a string, a character, or a quoted symbol -
+    if node isa Number || node isa String || node isa Char || (node isa QuoteNode && node.value isa Symbol)
+        return true;
+    end
+
+    # A list or a tuple, when each entry is a plain value -
+    if node isa Expr && (node.head == :vect || node.head == :tuple)
+        for k ∈ 1:length(node.args)
+            if !is_literal(node.args[k])
+                return false;
+            end
+        end
+        return true;
+    end
+    return false;
+end
+
+"""
+    syntax_depth(text) -> Int
+
+### Arguments
+
+- `text`: The text of a Julia file.
+
+### Returns
+
+The number of levels of the deepest branch of the file's parse tree, from the file itself down to one token.
+
+### Method
+
+Parse `text` with Julia's parser, `Base.JuliaSyntax`, called directly so that it never falls back to the older
+parser. Visit the parse tree with a list of the nodes still to visit, not with recursion, so that a deep tree cannot
+run out of stack here. Parentheses are nodes of this tree, so `((x))` is two levels deeper than `x`. Very deep text
+makes the parser itself run out of stack; the error reaches `lint_submission`, which sends the file to the
+instructor.
+
+### Course references
+
+None.
+"""
+function syntax_depth(text::String)::Int
+    # Parse the whole file into a tree of syntax nodes -
+    tree = Base.JuliaSyntax.parseall(Base.JuliaSyntax.GreenNode, text; ignore_errors = true);
+
+    # Visit each node with its depth, and keep the deepest -
+    to_visit = Any[(tree, 1)];
+    deepest = 0;
+    while !isempty(to_visit)
+        visit = pop!(to_visit);
+        node = visit[1];
+        depth = visit[2];
+        deepest = max(deepest, depth);
+        children = Base.JuliaSyntax.children(node);
+        if !isnothing(children)
+            for k ∈ 1:length(children)
+                push!(to_visit, (children[k], depth + 1));
+            end
+        end
+    end
+    return deepest;
+end
+
+"""
     lint_track_file(path, track, lint_names)
 
 ### Arguments
@@ -1114,21 +1270,28 @@ An empty string when the file passes, or a message that names the line and the p
 
 ### Method
 
-Parse the file without running it. A line that ends with `end;` holds a `toplevel` expression, so read the parts of
-each one. Each top-level expression must be a docstring of plain text, a long-form `function` definition, or, on
-Expert, a constant: `const NAME = value`. A docstring with `\$(...)` interpolation or a string macro fails, because it
-runs code while the file loads. Each function and each constant value must pass `lint_expression`: every name is a
-local, a function or constant of the file, or on the allowlist. On Standard and Advanced, each function must be one
-of the track's starter functions. On Expert, a new helper or constant must not reuse a name that the supplied code
-already defines. `include` stops at a syntax error, so the lint stops there too and the checker reports the error.
+A file whose parse tree nests more than `LINT_MAX_DEPTH` levels deep fails (`syntax_depth`). Then parse the file
+without running it. A line that ends with `end;` holds a `toplevel` expression, so read the parts of each one. A
+syntax error fails. Each top-level expression must be a docstring of plain text, a long-form `function` definition,
+or, on Expert, a constant: `const NAME = value`, where the value is plain (`is_literal`). A docstring with `\$(...)`
+interpolation or a string macro fails, because it runs code while the file loads. Each function must pass
+`lint_function`: every name is a local, a function or constant of the file, or on the allowlist. On Standard and
+Advanced, each function must be one of the track's starter functions. On Expert, a new helper or constant must not
+reuse a name that the supplied code already defines.
 
 ### Course references
 
 None.
 """
 function lint_track_file(path::String, track::String, lint_names::Dict{String,Set{String}})::String
+    # A file that nests too deeply could be parsed differently by the checker, so it fails before the parse -
+    text = read(path, String);
+    if syntax_depth(text) > LINT_MAX_DEPTH
+        return "nests its expressions more than $(LINT_MAX_DEPTH) levels deep.";
+    end
+
     # Parse the whole file, and list its top-level expressions, with the parts of each toplevel expression -
-    parsed = Meta.parseall(read(path, String); filename = path);
+    parsed = Meta.parseall(text; filename = path);
     nodes = Any[];
     for k ∈ 1:length(parsed.args)
         if parsed.args[k] isa Expr && parsed.args[k].head == :toplevel
@@ -1169,9 +1332,9 @@ function lint_track_file(path::String, track::String, lint_names::Dict{String,Se
             continue;
         end
 
-        # Code after a syntax error never runs, and the checker reports the error -
+        # A syntax error fails, because the lint cannot tell how the checker would read the text -
         if node isa Expr && (node.head == :error || node.head == :incomplete)
-            return "";
+            return "line $(line) has a syntax error.";
         end
 
         # A docstring with nothing after it is text -
@@ -1212,7 +1375,7 @@ function lint_track_file(path::String, track::String, lint_names::Dict{String,Se
             continue;
         end
 
-        # On Expert, a constant with a plain new name and a value that passes -
+        # On Expert, a constant with a plain new name and a plain value -
         if definition isa Expr && definition.head == :const
             if track != "expert"
                 return "line $(line) defines a constant, which only the Expert track allows.";
@@ -1225,9 +1388,9 @@ function lint_track_file(path::String, track::String, lint_names::Dict{String,Se
                 return "line $(line) defines the constant $(assignment.args[1]), which replaces a name of the " *
                     "supplied code.";
             end
-            found = lint_expression(assignment.args[2], line, Set{Symbol}[], allowed, false);
-            if found.problem != ""
-                return "line $(found.line) $(found.problem).";
+            if !is_literal(assignment.args[2])
+                return "line $(line) defines the constant $(assignment.args[1]) with a value that is not a plain " *
+                    "value, such as 0.25 or [\"SPY\", \"QQQ\"].";
             end
             continue;
         end
@@ -1258,7 +1421,8 @@ An empty string when both files pass, or a message for the grading CSV that name
 
 ### Method
 
-Lint the track file with `lint_track_file`, and check that `config/funds.toml` parses as TOML. The fund settings hold
+Lint the track file with `lint_track_file`, and check that `config/funds.toml` parses as TOML. When the lint stops
+with an error, the file fails the lint, so that the instructor reviews it. The fund settings hold
 no code, so parsing is the whole check.
 
 ### Course references
@@ -1266,9 +1430,18 @@ no code, so parsing is the whole check.
 None.
 """
 function lint_submission(work::String, track::String, lint_names::Dict{String,Set{String}})::String
-    # The track file holds only docstrings and the allowed functions -
+    # The track file holds only docstrings and the allowed functions. A file that makes the lint stop, such as one
+    # nested so deeply that the parser runs out of stack, goes to the instructor too -
     file = "src/$(titlecase(track)).jl";
-    problem = lint_track_file(joinpath(work, file), track, lint_names);
+    problem = "";
+    try
+        problem = lint_track_file(joinpath(work, file), track, lint_names);
+    catch err
+        if err isa InterruptException
+            rethrow();
+        end
+        problem = "could not be linted ($(nameof(typeof(err)))).";
+    end
     if problem != ""
         return "Lint failed: $(file) $(problem) Send this submission to the instructor.";
     end

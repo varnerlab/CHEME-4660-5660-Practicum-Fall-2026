@@ -391,9 +391,11 @@ end
                 funds = expert_funds));
         end
 
-        # A parameter type runs outside the function, so a parameter name does not cover it -
-        typed = grading_test_body("q = 1"; signature = "spy_share(exit, settings::exit(0))::Float64");
+        # A parameter type runs outside the function, so a parameter name does not cover it, and a call there fails -
+        typed = grading_test_body("q = 1"; signature = "spy_share(exit, settings::exit)::Float64");
         @test occursin("exit", grading_test_lint(work, "expert", expert * typed, lint_names; funds = expert_funds));
+        typed = grading_test_body("q = 1"; signature = "spy_share(exit, settings::exit(0))::Float64");
+        @test occursin("plain type", grading_test_lint(work, "expert", expert * typed, lint_names; funds = expert_funds));
 
         # Base.f passes only when f is on the allowlist, and every other module prefix fails -
         for code ∈ ("Base.run(`ls`)", "Base.exit(0)", "Base.Filesystem.rm(\"x\")", "Dates.year(Date(2026, 1, 1))",
@@ -449,12 +451,12 @@ end
             grading_test_body("q = max(SPY_FLOOR, Float64(settings[\"spy_weight\"]))");
         @test grading_test_lint(work, "expert", expert * constant, lint_names; funds = expert_funds) == "";
 
-        # A const fails on Standard, and on Expert when it replaces a supplied name or when its value uses a name off
-        # the allowlist -
+        # A const fails on Standard, and on Expert when it replaces a supplied name or when its value is not a plain
+        # value, because Julia computes the value when the file loads -
         @test grading_test_lint(work, "standard", standard * "\nconst SPY_FLOOR = 0.25;\n", lint_names) != "";
         @test occursin("fund_orders", grading_test_lint(work, "expert", expert * "\nconst fund_orders = 1;\n",
             lint_names; funds = expert_funds));
-        @test occursin("exit", grading_test_lint(work, "expert", expert * "\nconst SPY_FLOOR = exit;\n",
+        @test occursin("plain value", grading_test_lint(work, "expert", expert * "\nconst SPY_FLOOR = exit;\n",
             lint_names; funds = expert_funds));
         @test grading_test_lint(work, "expert", expert * "\nconst SPY_FLOOR = begin\n    q = 1;\nend\n",
             lint_names; funds = expert_funds) != "";
@@ -469,15 +471,75 @@ end
     end
 end
 
+@testset "The lint rejects the C1 review's findings and passes plain types, constants, and printing" begin
+    project = normpath(joinpath(@__DIR__, "..", ".."));
+    lint_names = lint_name_lists(project);
+    lint_names["supplied"] = supplied_names(project);
+    expert = read(joinpath(project, "instructor", "reference", "Expert.jl"), String);
+    expert_funds = GRADING_TEST_FUNDS["expert"];
+    work = mktempdir();
+    try
+        # A syntax error fails, because the lint cannot tell how the checker would read the text after it -
+        for code ∈ ("q = .5.", "q = 1.0 +* 2.0")
+            message = grading_test_lint(work, "expert", expert * grading_test_body(code), lint_names;
+                funds = expert_funds);
+            @test occursin("syntax error", message) && occursin("instructor", message)
+        end
+        message = grading_test_lint(work, "expert", expert * "\nfunction spy_share(x\n", lint_names; funds = expert_funds);
+        @test occursin("syntax error", message)
+
+        # A file that nests deeper than the bound fails before the parse, and one level less passes -
+        deep = grading_test_body("q = " * "("^LINT_MAX_DEPTH * "1" * ")"^LINT_MAX_DEPTH);
+        @test occursin("levels deep", grading_test_lint(work, "expert", expert * deep, lint_names; funds = expert_funds))
+        @test syntax_depth("("^10 * "1" * ")"^10) == syntax_depth("1") + 10
+
+        # A lint that stops with an error sends the file to the instructor, not a score of 0 -
+        missing_file = mktempdir();
+        message = lint_submission(missing_file, "expert", lint_names);
+        @test occursin("could not be linted", message) && occursin("instructor", message)
+        rm(missing_file; recursive = true, force = true);
+
+        # A type that runs code when the file loads fails, in a parameter and in the bound of a type parameter -
+        loads = grading_test_body("q = 1.0";
+            signature = "spy_share(x::(error(\"ran at load\") isa Int ? Any : Float64))::Float64");
+        @test occursin("plain type", grading_test_lint(work, "expert", expert * loads, lint_names; funds = expert_funds))
+        bound = grading_test_body("q = 1.0";
+            signature = "spy_share(x::T)::Float64 where {T<:(error(\"ran at load\") isa Int ? Any : Real)}");
+        @test occursin("plain type", grading_test_lint(work, "expert", expert * bound, lint_names; funds = expert_funds))
+
+        # Plain types pass -
+        types = grading_test_body("q = 1.0";
+            signature = "spy_share(a::Vector{<:Real}, b::Union{Nothing,Float64}, c::Dict{String,Any}, " *
+                "d::Array{Float64,2}, e::T)::Float64 where {T<:Real}");
+        @test grading_test_lint(work, "expert", expert * types, lint_names; funds = expert_funds) == ""
+
+        # A constant that calls the file's own function fails, and plain constants pass -
+        probe = "\nconst SPY_FLOOR = load_probe();\n" * grading_test_body("q = 1.0"; signature = "load_probe()::Float64");
+        @test occursin("plain value", grading_test_lint(work, "expert", expert * probe, lint_names; funds = expert_funds))
+        plain = "\nconst SPY_FLOOR = -0.25;\nconst EXTRA = [\"SPY\", \"QQQ\"];\nconst SIDES = (:buy, :sell);\n" *
+            grading_test_body("q = SPY_FLOOR + length(EXTRA) + length(SIDES)");
+        @test grading_test_lint(work, "expert", expert * plain, lint_names; funds = expert_funds) == ""
+
+        # print, println, isequal, and searchsortedfirst pass -
+        printing = grading_test_body("println(\"weights: \", 1.0);\n    print(\"done\");\n" *
+            "    q = findfirst(isequal(\"SPY\"), [\"SPY\"]) + searchsortedfirst([1, 2], 2) + searchsortedlast([1, 2], 2)");
+        @test grading_test_lint(work, "expert", expert * printing, lint_names; funds = expert_funds) == ""
+    finally
+        rm(work; recursive = true, force = true);
+    end
+end
+
 @testset "The allowlists hold no module, no IO, and no reflection field" begin
     project = normpath(joinpath(@__DIR__, "..", ".."));
     starters = lint_name_lists(project);
     track_functions = union(starters["standard"], starters["advanced"], starters["expert"]);
 
-    # No allowed name runs a process, touches a file, reads the environment, reflects, or names a module -
+    # No allowed name runs a process, touches a file, names a stream, reads the environment, reflects, or names a
+    # module -
     denied = ["eval", "include", "exit", "run", "success", "open", "read", "write", "rm", "cp", "mv", "mkpath",
-        "download", "Timer", "redirect_stdio", "println", "print", "ccall", "getproperty", "getfield", "typeof",
-        "ENV", "Base", "Core", "Main", "Meta", "Threads", "Dates", "Statistics", "stdout"];
+        "download", "Timer", "redirect_stdio", "show", "display", "printstyled", "flush", "IOBuffer", "devnull",
+        "stderr", "ccall", "getproperty", "getfield", "typeof", "ENV", "Base", "Core", "Main", "Meta", "Threads",
+        "Dates", "Statistics", "stdout"];
     allowed = union(LINT_BASE_NAMES, LINT_LIBRARY_NAMES, LINT_SUPPLIED_NAMES);
     @test isempty(intersect(allowed, denied));
 
