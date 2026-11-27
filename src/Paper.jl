@@ -4293,7 +4293,7 @@ Check that the paper account is fresh before the first run of the paper test.
 
 ### Returns
 
-- `nothing` when the account holds no position, has no open order, and its equity is within 1% of the starting
+- `nothing` when the account holds no position, has no open order, and its equity is at least 99% of the starting
   capital.
 
 ### Errors
@@ -4303,10 +4303,12 @@ Check that the paper account is fresh before the first run of the paper test.
 
 ### Method
 
-The paper log must hold only the fund's trades, so the fund starts in a fresh account of USD 100,000. An account that
-still holds shares from an earlier exercise, or whose equity has moved, is reset on Alpaca's paper dashboard first. An
-open order from before the paper test could fill during the test, so it is canceled first. The open orders are read
-with `alpaca_orders`, so a multi-leg order counts once.
+The paper log must hold only the fund's trades, so an account that still holds shares from an earlier exercise is reset
+on Alpaca's paper dashboard first. An open order from before the paper test could fill during the test, so it is
+canceled first. The fund trades the cash that the account holds, and an account with much less than the starting
+capital could not pay for the fund's orders, so the equity must be at least 99% of the starting capital. An account
+with more passes, and the fund trades the larger amount. The open orders are read with `alpaca_orders`, so a
+multi-leg order counts once.
 
 ### Course references
 
@@ -4330,9 +4332,10 @@ function fresh_account_check(account::DataFrame, positions::DataFrame, open_orde
         push!(waiting, orders.symbol[k]);
     end
 
-    # A fresh account holds no position, has no open order, and its equity is within 1% of the starting capital -
-    near_start = abs(equity - settings.start_capital) <= 0.01 * settings.start_capital;
-    if near_start && isempty(held) && isempty(waiting)
+    # A fresh account holds no position, has no open order, and its equity is at least 99% of the starting capital -
+    minimum_equity = 0.99 * settings.start_capital;
+    enough_equity = equity >= minimum_equity;
+    if enough_equity && isempty(held) && isempty(waiting)
         return nothing;
     end
 
@@ -4356,10 +4359,10 @@ function fresh_account_check(account::DataFrame, positions::DataFrame, open_orde
         problem_text = join(problems[1:(end - 1)], ", ") * ", and " * problems[end];
     end
     message = "The paper account is not fresh: " * problem_text * ". The first paper run needs an account with no " *
-        "positions, no open orders, and equity within 1% of USD " * usd_text(settings.start_capital) * ". ";
+        "positions, no open orders, and equity of at least USD " * usd_text(minimum_equity) * ". ";
 
-    # The steps: cancel the open orders, and reset an account that holds positions or whose equity has moved -
-    if near_start && isempty(held)
+    # The steps: cancel the open orders, and reset an account that holds positions or whose equity is too low -
+    if enough_equity && isempty(held)
         message = message * "Cancel the open orders on Alpaca's paper dashboard, and run " *
             "julia --project=. --startup-file=no run.jl paper again.";
     elseif !isempty(waiting)
@@ -4681,7 +4684,7 @@ day's ticket.
 1. Match the orders of the earlier tickets with `reconcile!`, which cancels the practicum orders that still work.
 2. Book the income and the interest since the last run with `update_ledger!`.
 3. Read the account and the positions. A first run, with no row in `books.csv`, needs a fresh account: no
-   positions, no open orders, and equity near the starting capital.
+   positions, no open orders, and equity of at least 99% of the starting capital.
 4. A wheel fund needs weekly options on each option ticker.
 5. Read the fund's state and build the books with `alpaca_book` and the ledger. Build today's market view over the
    universe with `paper_view`. The view leaves out a ticker for which Alpaca returned no data, with a note, unless

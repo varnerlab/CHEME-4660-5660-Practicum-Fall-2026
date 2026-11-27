@@ -4,7 +4,7 @@ You will run one of your two funds in your own Alpaca paper account. `run.jl pap
 
 ## Set up your paper account
 
-1. Start with a fresh Alpaca paper account: no positions, no open orders, and equity within 1% of USD 100,000. Reset an account that is not fresh to USD 100,000 in the paper dashboard. Use the API key and secret for the paper account you will trade.
+1. Start with a fresh Alpaca paper account: no positions, no open orders, and equity (the account's total value) of at least USD 99,000. Reset an account that is not fresh to USD 100,000 in the paper dashboard. Use the API key and secret for the paper account you will trade.
 2. Copy the credentials template to `~/.alpaca/apidata.toml`. Keep the paper endpoint as given and replace the key and secret placeholders in your copy. If you use a different file, set `ALPACA_CREDENTIALS` to its absolute path in the terminal where you run Julia and start your AI assistant. Keep the credentials file outside the practicum folder and treat the key and secret like passwords. [Credentials template](alpaca-mcp/conf/apidata-template.toml)
 3. Set `deploy` to the name of the fund you chose after comparing the backtest and stress test. Use the same fund settings throughout the paper test so the report describes one fund. [Fund settings](config/funds.toml)
 

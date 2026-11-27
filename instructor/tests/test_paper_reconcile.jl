@@ -551,9 +551,13 @@ end
     @test occursin("100,000", message) && occursin("julia --project=. --startup-file=no run.jl paper", message)
     @test !occursin("Cancel", message)
 
-    # Equity within 1% of USD 100,000 is fresh, and equity 1.1% below is not -
+    # Equity of at least 99% of USD 100,000 is fresh, equity above USD 100,000 is fresh, and equity 1.1% below is not -
     near = copy(fresh); near.equity .= 99_100.0
     @test fresh_account_check(near, reconcile_empty_positions, reconcile_no_orders, _SETTINGS) === nothing
+    floor_equity = copy(fresh); floor_equity.equity .= 99_000.0
+    @test fresh_account_check(floor_equity, reconcile_empty_positions, reconcile_no_orders, _SETTINGS) === nothing
+    above = copy(fresh); above.equity .= 103_000.0
+    @test fresh_account_check(above, reconcile_empty_positions, reconcile_no_orders, _SETTINGS) === nothing
     far = copy(fresh); far.equity .= 98_900.0
     @test_throws ArgumentError fresh_account_check(far, reconcile_empty_positions, reconcile_no_orders, _SETTINGS)
     @test occursin("98,900.00", reconcile_message(() -> fresh_account_check(far, reconcile_empty_positions,
@@ -585,8 +589,8 @@ end
         end
         return ""
     end
-    needs = "The first paper run needs an account with no positions, no open orders, and equity within 1% of USD " *
-        "100,000.00. "
+    needs = "The first paper run needs an account with no positions, no open orders, and equity of at least USD " *
+        "99,000.00. "
     reset = "Reset the paper account to USD 100,000 on Alpaca's paper dashboard, copy the account's API keys into your " *
         "credentials file, and run julia --project=. --startup-file=no run.jl paper again. " *
         "PAPER-TRADING.md shows each step."
