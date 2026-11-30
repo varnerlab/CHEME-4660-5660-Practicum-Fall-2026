@@ -57,9 +57,9 @@ Use the five **deployment gates** when you choose a fund for the paper test.
 |:--|:--|
 | Median Sharpe ratio | At least 0.30 |
 | Median maximum drawdown, the largest fall from a prior peak on a path | At most 25% |
-| Failure rate, the share of paths ending below USD 100,000 | At most 10% |
+| Failure rate, the share of paths with a negative net present value, the value of terminal wealth discounted at the Treasury bill rate less the starting capital | At most 10% |
 | Median terminal wealth, the median value at the end of the paths | At least the median for the 60% SPY and 40% TLT benchmark |
-| Median net present value, the value of terminal wealth discounted at the Treasury bill rate less the starting capital | At least USD 0 |
+| Conditional value at risk, the average loss on the worst 5% of paths, where a path's loss is minus its net present value | At most 20% of the starting capital |
 
 You can deploy a fund that fails a gate and explain that choice in Question 3.
 

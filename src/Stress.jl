@@ -14,15 +14,18 @@
 # comparison fund run on the same path. The five deployment gates then test the fund across the paths:
 #   Median Sharpe                                at least gate_sharpe (0.3)
 #   Median maximum drawdown                      at most gate_drawdown (0.25)
-#   Failure rate                                 the share of paths that end below the starting capital, at most
-#                                                gate_failure (0.10)
+#   Failure rate                                 the share of paths with a negative NPV, at most gate_failure (0.10)
 #   Median terminal wealth versus <comparison>   at least the median terminal wealth of the comparison fund
-#   Median NPV                                   at least 0
+#   CVaR of the loss                             the CVaR of the loss at the level gate_cvar_level (0.95), at most
+#                                                gate_cvar (0.20) of the starting capital
 # The comparison fund of a menu fund with updated estimates (only the Advanced track allows them) is the same fund with
 # fixed estimates. The comparison fund of every other fund is the 60/40 benchmark. The NPV of a path discounts the
 # terminal wealth at the T-bill rate over the length of the path, and subtracts the starting capital:
 #   NPV = W_T exp(-Σ_t r_t Δt) - W_0
-# A fund with a median NPV of 0 or more does at least as well on the median path as cash at the T-bill rate.
+# The terminal wealth and the starting capital are amounts on different dates, and the NPV puts them on the same date.
+# A path with a negative NPV ends with less than cash at the T-bill rate, so the failure rate counts these paths. The
+# loss on a path is minus its NPV. The value at risk (VaR) is the gate_cvar_level quantile of the losses, and the
+# conditional value at risk (CVaR) is the average loss on the paths whose loss is at least the VaR.
 #
 # The file reads from top to bottom:
 #   1. DEPEG_SEED_OFFSET   the number added to the seed of a path for the draws of its depeg
@@ -769,8 +772,8 @@ Test a fund with the five deployment gates of the stress test.
 
 - `result`: The result of `stress`. The gates read `terminal`, `drawdown`, `sharpe`, `npv`, `comparison_terminal`, and
   `comparison`.
-- `settings`: The graded settings. The gates read `gate_sharpe`, `gate_drawdown`, `gate_failure`, and
-  `start_capital`.
+- `settings`: The graded settings. The gates read `gate_sharpe`, `gate_drawdown`, `gate_failure`, `gate_cvar`,
+  `gate_cvar_level`, and `start_capital`.
 
 ### Returns
 
@@ -778,14 +781,16 @@ Test a fund with the five deployment gates of the stress test.
   gate), and one row for each gate, in this order:
   1. `"Median Sharpe"`: the median Sharpe ratio, at least `gate_sharpe`;
   2. `"Median maximum drawdown"`: the median of the largest drawdowns, at most `gate_drawdown`;
-  3. `"Failure rate"`: the share of paths that end below `start_capital`, at most `gate_failure`;
+  3. `"Failure rate"`: the share of paths with a negative NPV, at most `gate_failure`;
   4. `"Median terminal wealth versus <comparison>"`, such as `"Median terminal wealth versus 60/40"`: the median
      terminal wealth (USD), at least the median terminal wealth of the comparison fund;
-  5. `"Median NPV"`: the median NPV (USD), at least `0`.
+  5. `"CVaR of the loss"`: the CVaR of the loss at the level `gate_cvar_level`, as a fraction of `start_capital`, at
+     most `gate_cvar`.
 
 ### Errors
 
-- An `ArgumentError` when the result has no paths, or when its lists do not hold one value for each path.
+- An `ArgumentError` when the result has no paths, when its lists do not hold one value for each path, or when an NPV
+  is not a number.
 
 ### Method
 
@@ -794,10 +799,15 @@ fails on any path, the comparison gate has no limit and fails. A path whose Shar
 `NaN`, such as a path whose wealth reached zero, counts as the lowest Sharpe ratio, so that the path counts against the
 Sharpe gate.
 
+The failure rate and the CVaR compare each path with cash at the T-bill rate, because the terminal wealth and the
+starting capital are amounts on different dates. A path fails when its NPV is negative. The loss on a path is minus its
+NPV. The VaR is the `gate_cvar_level` quantile of the losses, and the CVaR is the average loss on the paths whose loss
+is at least the VaR.
+
 ### Course references
 
 - Course topic: the validation gates of an autotrader: reward, drawdown, failure, the comparison with a baseline, and
-  net present value.
+  the conditional value at risk of the loss against cash at the T-bill rate.
 """
 function gates(result::NamedTuple, settings::NamedTuple)::DataFrame
 
@@ -809,6 +819,13 @@ function gates(result::NamedTuple, settings::NamedTuple)::DataFrame
     if length(result.drawdown) != n || length(result.sharpe) != n || length(result.npv) != n ||
        length(result.comparison_terminal) != n
         throw(ArgumentError("The stress result must hold one terminal wealth, drawdown, Sharpe ratio, NPV, and comparison terminal wealth for each path."));
+    end
+
+    # Every NPV is a number, because the failure rate and the CVaR read the NPV of each path -
+    for k ∈ 1:n
+        if !isfinite(result.npv[k])
+            throw(ArgumentError("The stress result must hold an NPV that is a number for each path."));
+        end
     end
 
     # Gate 1: the median Sharpe ratio. A NaN Sharpe ratio counts as the lowest one -
@@ -824,10 +841,10 @@ function gates(result::NamedTuple, settings::NamedTuple)::DataFrame
     # Gate 2: the median of the largest drawdowns -
     median_drawdown = median(result.drawdown);
 
-    # Gate 3: the share of paths that end below the starting capital -
+    # Gate 3: the share of paths with a negative NPV, the paths that end with less than cash at the T-bill rate -
     failures = 0;
     for k ∈ 1:n
-        if result.terminal[k] < settings.start_capital
+        if result.npv[k] < 0.0
             failures = failures + 1;
         end
     end
@@ -843,16 +860,32 @@ function gates(result::NamedTuple, settings::NamedTuple)::DataFrame
         end
     end
 
-    # Gate 5: the median NPV -
-    median_npv = median(result.npv);
+    # Gate 5: the CVaR of the loss, as a fraction of the starting capital. The loss on a path is minus its NPV (USD) -
+    losses = zeros(n);
+    for k ∈ 1:n
+        losses[k] = -result.npv[k];
+    end
 
-    # The table of the five gates. The drawdown and the failure rate pass at or below their limit, the others at or
-    # above it -
+    # The VaR is the gate_cvar_level quantile of the losses, and the CVaR is the average loss on the paths whose loss
+    # is at least the VaR. The largest loss is always at least the VaR, so the average has at least one path (USD) -
+    var_loss = quantile(losses, settings.gate_cvar_level);
+    total_loss = 0.0;
+    number_in_tail = 0;
+    for k ∈ 1:n
+        if losses[k] >= var_loss
+            total_loss = total_loss + losses[k];
+            number_in_tail = number_in_tail + 1;
+        end
+    end
+    cvar = (total_loss / number_in_tail) / settings.start_capital;
+
+    # The table of the five gates. The drawdown, the failure rate, and the CVaR pass at or below their limit, the
+    # others at or above it -
     gate = ["Median Sharpe", "Median maximum drawdown", "Failure rate",
-        "Median terminal wealth versus " * result.comparison, "Median NPV"];
-    value = [median_sharpe, median_drawdown, failure_rate, median_terminal, median_npv];
-    limit = [settings.gate_sharpe, settings.gate_drawdown, settings.gate_failure, comparison_median, 0.0];
+        "Median terminal wealth versus " * result.comparison, "CVaR of the loss"];
+    value = [median_sharpe, median_drawdown, failure_rate, median_terminal, cvar];
+    limit = [settings.gate_sharpe, settings.gate_drawdown, settings.gate_failure, comparison_median, settings.gate_cvar];
     passed = [median_sharpe >= limit[1], median_drawdown <= limit[2], failure_rate <= limit[3],
-        median_terminal >= limit[4], median_npv >= limit[5]];
+        median_terminal >= limit[4], cvar <= limit[5]];
     return DataFrame(gate = gate, value = value, limit = limit, passed = passed);
 end

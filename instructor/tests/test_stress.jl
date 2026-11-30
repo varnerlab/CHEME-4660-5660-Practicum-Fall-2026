@@ -61,7 +61,7 @@ end
     @test occursin("<svg", html)
     @test occursin("Median terminal wealth versus 60/40", html)
     @test occursin("60/40 (the comparison fund)", html)
-    @test occursin("Median NPV", html)
+    @test occursin("CVaR of the loss", html)
 
     # The comparison fund of an updated fund keeps its name after "versus " -
     updated_entry = merge(entry, (stress = stress_sandbox.updated_run,

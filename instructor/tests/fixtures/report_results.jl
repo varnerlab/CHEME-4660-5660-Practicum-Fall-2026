@@ -108,14 +108,18 @@ function report_stress(seed::Int, drift::Float64, volatility::Float64, leverage_
     result = (terminal = terminal, drawdown = drawdown, sharpe = sharpe, npv = npv, margin_calls = margin_calls,
         comparison_terminal = comparison_terminal, benchmarks = benchmarks, percentiles = percentiles)
 
-    # The five gates, as gates(result, settings) returns them -
-    values = [median(sharpe), median(drawdown), count(x -> x < 100_000.0, terminal) / paths, median(terminal),
-        median(npv)]
-    limits = [settings.gate_sharpe, settings.gate_drawdown, settings.gate_failure, median(comparison_terminal), 0.0]
+    # The five gates, as gates(result, settings) returns them. The CVaR averages the losses, minus the NPV, at or above
+    # their gate_cvar_level quantile, as a fraction of the starting capital -
+    losses = -npv
+    tail = losses[losses .>= quantile(losses, settings.gate_cvar_level)]
+    values = [median(sharpe), median(drawdown), count(x -> x < 0.0, npv) / paths, median(terminal),
+        sum(tail) / length(tail) / settings.start_capital]
+    limits = [settings.gate_sharpe, settings.gate_drawdown, settings.gate_failure, median(comparison_terminal),
+        settings.gate_cvar]
     passed = [values[1] >= limits[1], values[2] <= limits[2], values[3] <= limits[3], values[4] >= limits[4],
-        values[5] >= limits[5]]
+        values[5] <= limits[5]]
     table = DataFrame(gate = ["Median Sharpe", "Median maximum drawdown", "Failure rate",
-        "Median terminal wealth versus 60/40", "Median NPV"], value = values, limit = limits, passed = passed)
+        "Median terminal wealth versus 60/40", "CVaR of the loss"], value = values, limit = limits, passed = passed)
     return (result, table)
 end
 

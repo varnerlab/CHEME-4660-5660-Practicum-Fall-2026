@@ -64,8 +64,14 @@ gate_sharpe = 0.3
 # Gate: highest median maximum drawdown across the stress paths (fraction of the peak wealth).
 gate_drawdown = 0.25
 
-# Gate: highest failure rate, the share of stress paths that end with wealth below the starting capital (fraction of paths).
+# Gate: highest failure rate, the share of stress paths with a negative net present value, the paths that end with less than cash at the T-bill rate (fraction of paths).
 gate_failure = 0.10
+
+# Gate: highest conditional value at risk (CVaR) of the loss across the stress paths, where a path's loss is minus its net present value (fraction of the starting capital).
+gate_cvar = 0.20
+
+# Level of the CVaR gate: the CVaR averages the loss on the worst 1 - gate_cvar_level of the stress paths (between 0 and 1).
+gate_cvar_level = 0.95
 
 # Length of each stress path (trading days).
 stress_days = 252

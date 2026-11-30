@@ -564,8 +564,8 @@ Give the short name of a gate, for the row of gates on the cover.
 
 ### Returns
 
-- The short name: `"Sharpe"`, `"Drawdown"`, `"Failure rate"`, `"Wealth vs <comparison>"`, or `"NPV"`. Any other gate
-  keeps its name.
+- The short name: `"Sharpe"`, `"Drawdown"`, `"Failure rate"`, `"Wealth vs <comparison>"`, or `"CVaR"`. Any other
+  gate keeps its name.
 
 ### Method
 
@@ -584,8 +584,8 @@ function gate_short_name(gate::String)::String
         return "Drawdown";
     elseif gate == "Failure rate"
         return "Failure rate";
-    elseif gate == "Median NPV"
-        return "NPV";
+    elseif gate == "CVaR of the loss"
+        return "CVaR";
     elseif startswith(gate, "Median terminal wealth versus ")
         return "Wealth vs " * gate[(length("Median terminal wealth versus ") + 1):end];
     end
@@ -604,8 +604,8 @@ Write the value of a gate in its unit.
 
 ### Returns
 
-- The Sharpe ratio with 2 decimals, the drawdown and the failure rate as a percent, and the terminal wealth and the
-  NPV in USD. Any other gate gets 2 decimals. A median Sharpe ratio of `-Inf` means that half or more of the paths
+- The Sharpe ratio with 2 decimals, the drawdown, the failure rate, and the CVaR as a percent, and the terminal wealth
+  in USD. Any other gate gets 2 decimals. A median Sharpe ratio of `-Inf` means that half or more of the paths
   have no Sharpe ratio, and the text says so in words.
 
 ### Method
@@ -624,9 +624,9 @@ function gate_value_text(gate::String, x::Float64)::String
             return "no Sharpe ratio on half or more of the paths";
         end
         return @sprintf("%.2f", x);
-    elseif gate == "Median maximum drawdown" || gate == "Failure rate"
+    elseif gate == "Median maximum drawdown" || gate == "Failure rate" || gate == "CVaR of the loss"
         return percent_text(x, 1);
-    elseif gate == "Median NPV" || startswith(gate, "Median terminal wealth")
+    elseif startswith(gate, "Median terminal wealth")
         return money_text(x, 0);
     end
     return grouped_text(x, 2);
@@ -644,12 +644,12 @@ Write the limit of a gate with its direction.
 
 ### Returns
 
-- The limit, such as `"at least 0.30"` for the Sharpe ratio, `"at most 25.0%"` for the drawdown and the failure rate,
-  and `"at least USD 104,812"` for the terminal wealth versus the comparison fund and for the NPV.
+- The limit, such as `"at least 0.30"` for the Sharpe ratio, `"at most 25.0%"` for the drawdown, the failure rate,
+  and the CVaR, and `"at least USD 104,812"` for the terminal wealth versus the comparison fund.
 
 ### Method
 
-The drawdown and the failure rate pass at or below their limit, and the other gates pass at or above it.
+The drawdown, the failure rate, and the CVaR pass at or below their limit, and the other gates pass at or above it.
 
 ### Course references
 
@@ -657,9 +657,9 @@ The deployment gates of the stress test, from the lectures on synthetic markets.
 """
 function gate_limit_text(gate::String, limit::Float64)::String
 
-    # Two gates pass at or below the limit, the others at or above it -
+    # Three gates pass at or below the limit, the others at or above it -
     direction = "at least ";
-    if gate == "Median maximum drawdown" || gate == "Failure rate"
+    if gate == "Median maximum drawdown" || gate == "Failure rate" || gate == "CVaR of the loss"
         direction = "at most ";
     end
     return direction * gate_value_text(gate, limit);
@@ -1926,7 +1926,10 @@ function settings_html(results::NamedTuple)::String
     push!(rows, ["Gate on the median maximum drawdown", "at most " * percent_text(settings.gate_drawdown, 0) *
         " of the peak wealth"]);
     push!(rows, ["Gate on the failure rate", "at most " * percent_text(settings.gate_failure, 0) * " of the paths " *
-        "end below the starting capital"]);
+        "end with less than cash at the T-bill rate, a negative net present value"]);
+    push!(rows, ["Gate on the CVaR of the loss", "at most " * percent_text(settings.gate_cvar, 0) * " of the " *
+        "starting capital, the average loss against cash on the worst " *
+        percent_text(1.0 - settings.gate_cvar_level, 0) * " of the paths"]);
     push!(parts, """<div class="fund-block">""" * table_html(["Graded setting", "Value"], [false, false], rows) *
         "</div>");
     push!(parts, "</section>");

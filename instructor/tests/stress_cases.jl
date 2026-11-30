@@ -47,7 +47,7 @@ hand = (terminal = [110_000.0, 95_000.0, 120_000.0], drawdown = [0.1, 0.3, 0.2],
     benchmarks = Dict{String,Vector{Float64}}(), percentiles = zeros(0, 5), comparison = "60/40", notes = String[]);
 
 gate_names = ["Median Sharpe", "Median maximum drawdown", "Failure rate", "Median terminal wealth versus 60/40",
-    "Median NPV"];
+    "CVaR of the loss"];
 
 # ---------------------------------------------------------------------------------------------------------
 # The gates.
@@ -57,25 +57,40 @@ gate_names = ["Median Sharpe", "Median maximum drawdown", "Failure rate", "Media
     table = gates(hand, s);
     @test names(table) == ["gate", "value", "limit", "passed"]
     @test table.gate == gate_names
-    # Median Sharpe 0.4 ≥ 0.3, median drawdown 0.2 ≤ 0.25, failure 1/3 > 0.10, median terminal 110,000 ≥ 105,000, and
-    # median NPV 5,000 ≥ 0 -
+    # Median Sharpe 0.4 ≥ 0.3, median drawdown 0.2 ≤ 0.25, failure 1/3 > 0.10 (one negative NPV), median terminal
+    # 110,000 ≥ 105,000, and CVaR 0.10 ≤ 0.20. The losses are 5,000 below 0, 10,000, and 15,000 below 0. Their 0.95
+    # quantile is 8,500, so only the loss of 10,000 is in the tail, and the CVaR is 10,000 / 100,000 = 0.10 -
     @test table.passed == [true, true, false, true, true]
-    @test table.value ≈ [0.4, 0.2, 1 / 3, 110_000.0, 5_000.0]
-    @test table.limit ≈ [0.3, 0.25, 0.10, 105_000.0, 0.0]
+    @test table.value ≈ [0.4, 0.2, 1 / 3, 110_000.0, 0.10]
+    @test table.limit ≈ [0.3, 0.25, 0.10, 105_000.0, 0.20]
     @test eltype(table.passed) == Bool
 
-    # A comparison fund with a higher median, and a negative median NPV, fail the last two gates -
-    worse = merge(hand, (comparison_terminal = [111_000.0, 100_000.0, 130_000.0], npv = [-1.0, -10_000.0, 15_000.0]));
+    # A comparison fund with a higher median, and a loss of 30,000 on the worst path, fail the last two gates -
+    worse = merge(hand, (comparison_terminal = [111_000.0, 100_000.0, 130_000.0], npv = [-1.0, -30_000.0, 15_000.0]));
     @test gates(worse, s).passed == [true, true, false, false, false]
+    @test gates(worse, s).value[5] ≈ 0.30
+
+    # The level of the CVaR comes from the settings. At the level 0.5, the VaR is the median loss, 5,000 below 0, so
+    # the tail holds the losses of 5,000 below 0 and 10,000, and the CVaR is 2,500 / 100,000 = 0.025 -
+    @test gates(hand, merge(s, (gate_cvar_level = 0.5,))).value[5] ≈ 0.025
 end
 
 @testset "a gate passes at its limit" begin
-    # Ten paths: one ends below the starting capital, so the failure rate is 0.10 -
+    # Ten paths: one has a negative NPV, so the failure rate is 0.10. Its loss of 20,000 is the only loss at or above
+    # the 0.95 quantile, so the CVaR is 20,000 / 100,000 = 0.20 -
     at_limit = (terminal = vcat([99_999.0], fill(105_000.0, 9)), drawdown = fill(0.25, 10), sharpe = fill(0.3, 10),
-        npv = fill(0.0, 10), margin_calls = zeros(Int, 10), comparison_terminal = fill(105_000.0, 10),
+        npv = vcat([-20_000.0], fill(0.0, 9)), margin_calls = zeros(Int, 10), comparison_terminal = fill(105_000.0, 10),
         benchmarks = Dict{String,Vector{Float64}}(), percentiles = zeros(0, 5), comparison = "60/40", notes = String[]);
     @test gates(at_limit, s).passed == [true, true, true, true, true]
     @test gates(at_limit, s).value[3] == 0.10
+    @test gates(at_limit, s).value[5] == 0.20
+end
+
+@testset "a path that ends above the starting capital, but below cash at the T-bill rate, is a failure" begin
+    # Path 1 ends at 103,000, above the starting capital of 100,000, with an NPV of 1,000 below 0 -
+    above_start = merge(hand, (terminal = [103_000.0, 110_000.0, 120_000.0], npv = [-1_000.0, 5_000.0, 15_000.0]));
+    @test gates(above_start, s).value[3] ≈ 1 / 3
+    @test !gates(above_start, s).passed[3]
 end
 
 @testset "a NaN Sharpe ratio counts as the lowest Sharpe ratio, so it counts against the gate" begin
@@ -95,6 +110,7 @@ end
     @test_throws ArgumentError gates(merge(hand, (terminal = Float64[], drawdown = Float64[], sharpe = Float64[],
         npv = Float64[], comparison_terminal = Float64[])), s)
     @test_throws ArgumentError gates(merge(hand, (comparison_terminal = [105_000.0],)), s)
+    @test_throws ArgumentError gates(merge(hand, (npv = [5_000.0, NaN, 15_000.0],)), s)
 end
 
 # ---------------------------------------------------------------------------------------------------------

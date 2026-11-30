@@ -19,7 +19,7 @@ end
 
 # The five gate names, with the comparison of the Standard track -
 report_gate_names = ["Median Sharpe", "Median maximum drawdown", "Failure rate", "Median terminal wealth versus 60/40",
-    "Median NPV"]
+    "CVaR of the loss"]
 
 @testset "svg_lines" begin
     series = [[100_000.0, 101_500.0, 99_800.0, 104_250.0], [100_000.0, 100_900.0, 101_200.0, 102_000.0]]

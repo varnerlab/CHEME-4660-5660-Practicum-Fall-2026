@@ -32,6 +32,7 @@
 #   vol_floor           lowest realized volatility (1/sqrt(yr))
 #   lr_steps            steps of the Leisen-Reimer tree (steps)
 #   gate_sharpe, gate_drawdown, gate_failure   the stress-test gates
+#   gate_cvar, gate_cvar_level                 the CVaR gate (fraction of the starting capital) and its level
 #   stress_days, stress_paths, check_paths     size of the stress test and of the quick check
 #   seed                seed of the random numbers (integer)
 #   repick_interval     days between two picks of a sleeve (trading days)
@@ -239,6 +240,8 @@ function load_config(path::String)::NamedTuple
     gate_sharpe = config_setting(settings, "gate_sharpe", Float64);
     gate_drawdown = config_setting(settings, "gate_drawdown", Float64);
     gate_failure = config_setting(settings, "gate_failure", Float64);
+    gate_cvar = config_setting(settings, "gate_cvar", Float64);
+    gate_cvar_level = config_setting(settings, "gate_cvar_level", Float64);
     stress_days = config_setting(settings, "stress_days", Int);
     stress_paths = config_setting(settings, "stress_paths", Int);
     check_paths = config_setting(settings, "check_paths", Int);
@@ -274,6 +277,8 @@ function load_config(path::String)::NamedTuple
     check_setting(isfinite(gate_sharpe), "The gate_sharpe must be a number.");
     check_setting(gate_drawdown > 0 && gate_drawdown <= 1, "The gate_drawdown must be from 0 to 1.");
     check_setting(gate_failure >= 0 && gate_failure <= 1, "The gate_failure must be from 0 to 1.");
+    check_setting(gate_cvar > 0 && gate_cvar <= 1, "The gate_cvar must be from 0 to 1.");
+    check_setting(gate_cvar_level > 0 && gate_cvar_level < 1, "The gate_cvar_level must be between 0 and 1.");
 
     # Check the stress test and sleeve settings -
     check_setting(stress_days >= 1, "The stress_days must be at least 1.");
@@ -292,7 +297,8 @@ function load_config(path::String)::NamedTuple
         option_half_spread = option_half_spread, option_min_half_spread = option_min_half_spread,
         usdg_half_spread = usdg_half_spread, vol_window = vol_window, vol_floor = vol_floor,
         lr_steps = lr_steps, gate_sharpe = gate_sharpe, gate_drawdown = gate_drawdown,
-        gate_failure = gate_failure, stress_days = stress_days, stress_paths = stress_paths,
+        gate_failure = gate_failure, gate_cvar = gate_cvar, gate_cvar_level = gate_cvar_level,
+        stress_days = stress_days, stress_paths = stress_paths,
         check_paths = check_paths, seed = seed, repick_interval = repick_interval,
         half_life = half_life, prior_weight = prior_weight, β_floor = β_floor);
 end
