@@ -103,11 +103,12 @@ const LINT_LIBRARY_NAMES = Set([
     "firstdayofmonth", "lastdayofmonth", "daysinmonth", "mean", "median", "std", "var", "cov", "cor", "quantile",
 ]);
 
-# Names of the supplied code that the trusted starters and references use. Each one only reads its arguments or
-# builds a value: the order, leg, book, and market view types, and the closes and stock values of src/Book.jl. A file
-# may also call its own functions and read its own constants -
+# Names of the supplied code that a track file may call. Each one only reads its arguments or builds a value: the
+# order, leg, book, and market view types, the closes and stock values of src/Book.jl, and the preference weights and
+# the utility basket of src/Menu.jl, so that an Expert strategy can build on them. A file may also call its own
+# functions and read its own constants -
 const LINT_SUPPLIED_NAMES = Set([
-    "Order", "Leg", "Book", "MarketView", "ticker_close", "stock_values",
+    "Order", "Leg", "Book", "MarketView", "ticker_close", "stock_values", "gamma_scores", "gamma_basket",
 ]);
 
 # Fields a file may read after a dot: the fields the trusted starters and references read, and the documented fields of

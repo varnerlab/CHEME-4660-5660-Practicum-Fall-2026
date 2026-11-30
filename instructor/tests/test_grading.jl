@@ -524,6 +524,11 @@ end
         printing = grading_test_body("println(\"weights: \", 1.0);\n    print(\"done\");\n" *
             "    q = findfirst(isequal(\"SPY\"), [\"SPY\"]) + searchsortedfirst([1, 2], 2) + searchsortedlast([1, 2], 2)");
         @test grading_test_lint(work, "expert", expert * printing, lint_names; funds = expert_funds) == ""
+
+        # The preference weights and the basket of the supplied menu code pass, so a strategy can build on them -
+        basket = grading_test_body("γ = gamma_scores([0.1, 0.2], [1.0, 0.5], 0.08, 0.0, 0.1);\n" *
+            "    q = length(gamma_basket(γ, [\"Energy\", \"Energy\"]; N = 1))");
+        @test grading_test_lint(work, "expert", expert * basket, lint_names; funds = expert_funds) == ""
     finally
         rm(work; recursive = true, force = true);
     end
