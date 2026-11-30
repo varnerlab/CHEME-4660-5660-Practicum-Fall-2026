@@ -308,9 +308,12 @@ function pr_expected(fund, dir::String, client, state::Dict{String,Any}, last_ru
     proposed = pr.fund_orders(fund, view, book, state, pr_settings; notes = fund_notes)
     check_notes = String[]
     checked = pr.check_orders(proposed, view, book, fund, pr_settings; notes = check_notes)
-    whole = pr.whole_share_orders(checked, book)[1]
+    held_notes = String[]
+    held = pr.drop_unheld_calls(checked, book; notes = held_notes)
+    whole = pr.whole_share_orders(held, book)[1]
     return (view = view, book = book, margin = margin, proposed = proposed, checked = checked, whole = whole,
-        view_notes = view_notes, fund_notes = fund_notes, check_notes = check_notes, state = state)
+        view_notes = view_notes, fund_notes = fund_notes, check_notes = check_notes, held_notes = held_notes,
+        state = state)
 end
 
 # One line for an order of the ticket, and one for an order of the oracle, so that two lists compare line by line -
@@ -415,15 +418,19 @@ end
         ticket["notes"])
     @test !any(e -> e["symbol"] == "TLT" || e["symbol"] == pool_ticker, entries)
 
-    # (d) The ticket holds the checked orders of the oracle: the basket, the covered call lots, SGOV, and the calls -
+    # (d) The ticket holds the checked orders of the oracle: the basket, the covered call lots, and SGOV. The calls
+    # wait for a later run, because the account does not hold their shares yet -
     expected = pr_expected(pr_fund_a, dir, pr_client, Dict{String,Any}(), nothing)
     @test isempty(expected.margin)
     @test !("TLT" in expected.view.tickers) && !(pool_ticker in expected.view.tickers)
     @test [pr_entry_text(e) for e ∈ entries] == [pr_order_text(o) for o ∈ expected.whole]
     @test any(e -> e["symbol"] == "SGOV" && e["side"] == "buy", entries)
-    @test sort([e["legs"][1]["symbol"][1:3] for e ∈ entries if e["asset"] == "option"]) == ["APH", "FTV"]
-    @test all(e -> e["reason"] != "covered call" || e["legs"][1]["side"] == "sell", entries)
-    @test issubset(vcat(expected.view_notes, expected.fund_notes, expected.check_notes), ticket["notes"])
+    @test sort([o.legs[1].underlying for o ∈ expected.checked if o.asset == :option]) == ["APH", "FTV"]
+    @test !any(e -> e["asset"] == "option", entries)
+    @test length(expected.held_notes) == 2 && occursin("APH", expected.held_notes[1]) &&
+        occursin("FTV", expected.held_notes[2])
+    @test issubset(vcat(expected.view_notes, expected.fund_notes, expected.check_notes, expected.held_notes),
+        ticket["notes"])
 
     # (b) The state the run saved: today's ξ, the targets of the pick, and the covered call lots, each in its own type -
     state = pr.load_state(dir)
@@ -475,14 +482,19 @@ end
     @test rows.tag == working && rows.status == ["partially_filled"] && rows.filled == [2.0] && rows.matched == [true]
     @test rows.ordered == [Float64(entries[findfirst(e -> e["tag"] == working[1], entries)]["qty"])]
 
-    # (d) The second ticket holds the checked orders of the oracle, from the state of the first run -
+    # (d) The second ticket holds the checked orders of the oracle, from the state of the first run. The account now
+    # holds the shares, so the ticket sells the two covered calls -
     second = TOML.parsefile(joinpath(dir, "ticket-$(pr_days[2]).toml"))
     expected = pr_expected(pr_fund_a, dir, pr_client, state_before, pr_days[1])
     @test [pr_entry_text(e) for e ∈ second["orders"]] == [pr_order_text(o) for o ∈ expected.whole]
     @test issubset(vcat(expected.fund_notes, expected.check_notes), second["notes"])
     @test any(n -> occursin("TLT", n), second["notes"])
+    calls = [e for e ∈ second["orders"] if e["asset"] == "option"]
+    @test sort([e["legs"][1]["symbol"][1:3] for e ∈ calls]) == ["APH", "FTV"]
+    @test all(e -> e["reason"] == "covered call" && e["legs"][1]["side"] == "sell", calls)
+    @test isempty(expected.held_notes)
 
-    # (b) The state grows by one day: two values of ξ, and the lots of the open calls stay -
+    # (b) The state grows by one day: two values of ξ, and the covered call lots stay -
     state = pr.load_state(dir)
     @test state["ξ_history"] isa Vector{Float64} && length(state["ξ_history"]) == 2
     @test state["ξ_history"][1] == state_before["ξ_history"][1]

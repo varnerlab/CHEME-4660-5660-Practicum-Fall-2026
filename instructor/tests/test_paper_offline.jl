@@ -184,6 +184,55 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
+# Unheld calls. Alpaca accepts the sale of a call only when the account already holds its shares, so a call on shares
+# the ticket buys is left out with a note, and every other order passes.
+# ---------------------------------------------------------------------------------------------------------
+
+@testset "unheld calls" begin
+    d18 = Date(2026, 12, 18)
+    sell_call(ticker, strike, contracts) = Order(:option, ticker, :sell, Float64(contracts),
+        [Leg(ticker, :call, strike, d18, :sell, 1)], "", "covered call")
+    note_start = "Alpaca accepts the sale of a call only when the account already holds its shares"
+
+    # A first ticket buys the shares and sells the call: the call waits for a later run, with one note -
+    book = new_book(100_000.0)
+    orders = [Order(:stock, "APH", :buy, 100.0, Leg[], "", "covered call shares"), sell_call("APH", 80.0, 1)]
+    notes = String[]
+    kept = drop_unheld_calls(orders, book; notes = notes)
+    @test [o.reason for o ∈ kept] == ["covered call shares"]
+    @test length(notes) == 1 && startswith(notes[1], note_start) && occursin("100 APH shares", notes[1])
+    @test occursin("run.jl paper again once the APH shares fill", notes[1])
+
+    # Once the account holds the shares, the same call passes, and one lot covers one contract only -
+    book.shares["APH"] = 100.0
+    notes = String[]
+    @test length(drop_unheld_calls([sell_call("APH", 80.0, 1)], book; notes = notes)) == 1 && isempty(notes)
+    @test isempty(drop_unheld_calls([sell_call("APH", 80.0, 2)], book))
+    @test length(drop_unheld_calls([sell_call("APH", 80.0, 1), sell_call("APH", 85.0, 1)], book)) == 1
+
+    # A call the account holds short uses its lot, and a long call of the ticker frees it again -
+    push!(book.options, OptionPosition("APH", :call, 80.0, d18, -1))
+    @test isempty(drop_unheld_calls([sell_call("APH", 85.0, 1)], book))
+    push!(book.options, OptionPosition("APH", :call, 90.0, d18, 1))
+    @test length(drop_unheld_calls([sell_call("APH", 85.0, 1)], book)) == 1
+
+    # A sale of the shares on the same ticket leaves the call uncovered -
+    book = new_book(100_000.0); book.shares["APH"] = 100.0
+    orders = [Order(:stock, "APH", :sell, 50.0, Leg[], "", "trim"), sell_call("APH", 80.0, 1)]
+    @test [o.reason for o ∈ drop_unheld_calls(orders, book)] == ["trim"]
+
+    # A call spread, a put sale, a call purchase, and the sale of a long call all pass without shares -
+    book = new_book(100_000.0); push!(book.options, OptionPosition("AAPL", :call, 360.0, d18, 1))
+    spread = Order(:option, "AAPL", :sell, 1.0, [Leg("AAPL", :call, 355.0, d18, :sell, 1),
+        Leg("AAPL", :call, 360.0, d18, :buy, 1)], "", "bear call spread")
+    put_sale = Order(:option, "AAPL", :sell, 1.0, [Leg("AAPL", :put, 340.0, d18, :sell, 1)], "", "cash-secured put")
+    call_buy = Order(:option, "AAPL", :buy, 1.0, [Leg("AAPL", :call, 370.0, d18, :buy, 1)], "", "long call")
+    long_sale = Order(:option, "AAPL", :sell, 1.0, [Leg("AAPL", :call, 360.0, d18, :sell, 1)], "", "close long call")
+    notes = String[]
+    @test length(drop_unheld_calls([spread, put_sale, call_buy, long_sale], book; notes = notes)) == 4 && isempty(notes)
+end
+
+# ---------------------------------------------------------------------------------------------------------
 # Limit prices and time in force.
 # ---------------------------------------------------------------------------------------------------------
 

@@ -77,11 +77,12 @@
 #  59. usd_text            writes an amount in USD with commas, such as 98,900.00
 #  60. fresh_account_check checks that the paper account is fresh before the first run
 #  61. weekly_options_check checks that each ticker of a wheel fund lists weekly options
-#  62. state_types         the Julia types the state file can hold, by name
-#  63. load_state          reads the fund's state from the last run, each entry in its own type
-#  64. check_state         checks that the state file can hold each entry of the fund's state
-#  65. save_state          writes the fund's state for the next run
-#  66. paper_run           runs one day of the paper test
+#  62. drop_unheld_calls   leaves out each call sale that the shares the account holds do not cover yet
+#  63. state_types         the Julia types the state file can hold, by name
+#  64. load_state          reads the fund's state from the last run, each entry in its own type
+#  65. check_state         checks that the state file can hold each entry of the fund's state
+#  66. save_state          writes the fund's state for the next run
+#  67. paper_run           runs one day of the paper test
 #
 # Names used in this file, with their units:
 #   PAPER_ENDPOINT  String        the address of Alpaca's paper trading API, the only endpoint the paper test uses
@@ -4437,6 +4438,94 @@ function weekly_options_check(client::AlpacaClient, fund::NamedTuple, date::Date
 end
 
 """
+    drop_unheld_calls(orders::Vector{Order}, book::Book; notes::Vector{String} = String[]) -> Vector{Order}
+
+Leave out each call sale that the shares the paper account holds do not cover yet.
+
+### Arguments
+
+- `orders`: The ticket's orders, in order.
+- `book`: The books from the paper account before the ticket, from `alpaca_book`.
+- `notes`: The notes of the run (optional). The function adds one note for each call it leaves out, which says why.
+
+### Returns
+
+- The orders without the calls that the held shares do not cover, in their order.
+
+### Method
+
+Alpaca accepts the sale of a call only when the account already holds 100 shares of the underlying for each
+contract. A buy order that has not filled does not count. `check_orders` counts the shares that the ticket buys, so on
+the day a ticket buys the shares of a covered call, Alpaca would refuse the call. The run after the shares fill sells
+the call.
+
+1. The free shares of each ticker are the shares the account holds, less 100 for each net short call that the account
+   holds on the ticker, less the shares that the ticket's stock orders sell.
+2. Walk through the orders. An order with one leg that sells a call to open (see `leg_intent`) needs
+   `100 × ratio × quantity` free shares. Keep the order and take its shares from the free shares, or leave the order
+   out with a note.
+
+Every other order passes, such as a call spread, whose long call covers its short call.
+
+### Course references
+
+None. This function applies the broker's rule for covered calls and uses no method from the lectures.
+"""
+function drop_unheld_calls(orders::Vector{Order}, book::Book; notes::Vector{String} = String[])::Vector{Order}
+
+    # The shares the account holds of each ticker -
+    free = Dict{String,Float64}();
+    held = sort(collect(keys(book.shares)));
+    for k ∈ 1:length(held)
+        free[held[k]] = max(book.shares[held[k]], 0.0);
+    end
+
+    # Less 100 shares for each net short call that the account holds on the ticker -
+    calls = Dict{String,Int}();
+    for k ∈ 1:length(book.options)
+        p = book.options[k];
+        if p.kind == :call
+            calls[p.underlying] = get(calls, p.underlying, 0) + p.contracts;
+        end
+    end
+    underlyings = sort(collect(keys(calls)));
+    for k ∈ 1:length(underlyings)
+        if calls[underlyings[k]] < 0
+            free[underlyings[k]] = get(free, underlyings[k], 0.0) + 100.0 * calls[underlyings[k]];
+        end
+    end
+
+    # Less the shares that the ticket's stock orders sell -
+    for k ∈ 1:length(orders)
+        if orders[k].asset == :stock && orders[k].side == :sell
+            free[orders[k].symbol] = get(free, orders[k].symbol, 0.0) - orders[k].quantity;
+        end
+    end
+
+    # Keep each order, unless it sells a call to open that the free shares do not cover -
+    kept = Order[];
+    for k ∈ 1:length(orders)
+        order = orders[k];
+        if order.asset == :option && length(order.legs) == 1
+            leg = order.legs[1];
+            if leg.kind == :call && leg.side == :sell && leg_intent(leg, book) == "open"
+                needed = 100.0 * leg.ratio * order.quantity;
+                if get(free, leg.underlying, 0.0) + 1e-6 < needed
+                    push!(notes, "Alpaca accepts the sale of a call only when the account already holds its shares, " *
+                        "and the $(round(Int, needed)) $(leg.underlying) shares of the $(leg.underlying) call have not " *
+                        "filled yet, so the ticket leaves out the call. Run julia --project=. --startup-file=no run.jl " *
+                        "paper again once the $(leg.underlying) shares fill, and that run sells the call.");
+                    continue;
+                end
+                free[leg.underlying] = get(free, leg.underlying, 0.0) - needed;
+            end
+        end
+        push!(kept, order);
+    end
+    return kept;
+end
+
+"""
     state_types() -> Dict{String,Type}
 
 List the Julia types that the state file can hold, by the name Julia gives each type.
@@ -4692,7 +4781,8 @@ day's ticket.
 6. A margin call comes first: `margin_call_orders` sizes the forced sales, and the fund's own orders see the books
    after those sales are filled on a copy of the books.
 7. Ask the fund for its orders with `fund_orders`, which takes the state. Drop orders that break a rule with
-   `check_orders`. Collect their notes and check that the state fits in `state.toml`.
+   `check_orders`. Collect their notes and check that the state fits in `state.toml`. Leave out each call that the
+   shares the account holds do not cover yet with `drop_unheld_calls`, because Alpaca refuses such a call.
 8. Snap the option legs to the listed contracts, read the quotes, and write the ticket with `write_ticket`, with the
    notes of the view, the margin call, the fund, the checks, and the snaps. Print the line to type into the AI
    assistant, started in the practicum folder.
@@ -4765,6 +4855,10 @@ function paper_run(fund::NamedTuple, settings::NamedTuple; send::Bool = false, c
     orders = Order[];
     append!(orders, margin_orders);
     append!(orders, checked);
+
+    # Alpaca accepts the sale of a call only when the account already holds its shares, so a call on shares the ticket
+    # buys waits for a later run -
+    orders = drop_unheld_calls(orders, book; notes = notes);
 
     # 8. Snap the option legs, read the quotes, and write the ticket with every note -
     (snapped, snap_notes) = snap_orders(client, orders, view.date);

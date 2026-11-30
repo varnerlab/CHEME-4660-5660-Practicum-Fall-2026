@@ -10,7 +10,7 @@ You will run one of your two funds in your own Alpaca paper account. `run.jl pap
 
 ## Run and place a ticket
 
-Run `run.jl paper` from the practicum folder during market hours each trading day. The first run checks for a fresh account. Each later run asks Alpaca to cancel open practicum orders, reads confirmed fills and positions, updates the fund's books, and writes a new ticket using the latest prices and quotes.
+Run `run.jl paper` from the practicum folder during market hours each trading day. The first run checks for a fresh account. Each later run asks Alpaca to cancel open practicum orders, reads confirmed fills and positions, updates the fund's books, and writes a new ticket using the latest prices and quotes. Alpaca accepts the sale of a covered call only when the account already holds the shares, so a ticket that buys the shares of a covered call leaves out the call. Run `run.jl paper` again once those shares fill, and that run sells the call.
 
 ### Place the ticket with an AI assistant
 
