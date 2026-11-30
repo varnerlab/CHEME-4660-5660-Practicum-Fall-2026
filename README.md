@@ -2,7 +2,7 @@
 
 > **Does the fund you design hold up from the backtest to the stress test to a live market?**
 
-An angel investor has put USD 100,000 into your new proprietary trading firm, a firm that trades its own capital. You will compare two funds on historical prices and synthetic markets, then choose one to trade in an Alpaca paper account. A fund's **sleeves** are the parts that hold equities, options, and fixed income. You will read the results of the backtest, the stress test, and the paper test in one fund report.
+An angel investor has put USD 100,000 into your new proprietary trading firm. You will compare two funds on historical prices and synthetic markets, then choose one to trade in an Alpaca paper account. A fund's **sleeves** are the parts that hold equities, options, and fixed income. You will read the results of the backtest, the stress test, and the paper test in one fund report.
 
 | Track | What you will design | Handout |
 |:--|:--|:--|
@@ -13,9 +13,10 @@ An angel investor has put USD 100,000 into your new proprietary trading firm, a 
 ## Logistics
 
 - The practicum opens **Tuesday, December 1, 2026**. Upload your ZIP to Canvas by **Saturday, December 19, 2026 at 11:59 PM ET**.
-- You may submit early and revise with **New Attempt** on Canvas until the deadline. The teaching team runs the checker each evening and posts feedback.
+- You may submit early and revise with a **New Attempt** on Canvas until the deadline. The teaching team runs the checker each evening and posts feedback.
 - Plan for paper runs on at least **five distinct trading days**. Friday, December 18 is the last trading day before the deadline.
-- Your score comes from the checks and your interpretation of the results. A fund can lose money or miss a gate and earn full credit. The three tracks earn the same credit and the practicum has no Magic Points. [Grading rubric](RUBRIC.md)
+- Your score comes from the checks and your interpretation of the results. A fund can lose money or miss a gate and earn full credit. The three tracks earn the same credit and the practicum has no Magic Points. See the [grading rubric](RUBRIC.md) for details.
+- **Collaboration and AI:** Work in groups, discuss ideas, and use course materials, documentation, the internet, and AI tools as much as you like. You own what you submit, including any code or text that an AI tool writes for you. Submit your own work, run the paper test in your own Alpaca paper account, and do not share code or solutions.
 
 ## Getting started
 

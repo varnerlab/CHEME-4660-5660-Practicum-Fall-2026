@@ -2,18 +2,19 @@
 
 > **Does the fund you design hold up from the backtest to the stress test to a live market?**
 
-An angel investor has put USD 100,000 into your new proprietary trading firm, a firm that trades its own capital. Before the firm trades the USD 100,000, the investor wants to know how your fund would have done on past prices, how it could do on markets we have not seen, and how it does when its orders fill at live prices. You will design two funds from the Advanced menu, backtest and stress test both funds, and then choose one fund to trade in an Alpaca paper account.
+An angel investor has put USD 100,000 into your new proprietary trading firm. Before the firm trades the USD 100,000, the investor wants to know how your fund would have done on past prices, how it could do on markets we have not seen, and how it does when its orders fill at live prices. You will design two funds from the Advanced menu, backtest and stress test both funds, and then choose one fund to trade in an Alpaca paper account.
 
 ## Logistics
 
 - The practicum opens **Tuesday, December 1, 2026**. Upload your ZIP to Canvas by **Saturday, December 19, 2026 at 11:59 PM ET**.
-- You may submit early and revise with **New Attempt** on Canvas until the deadline. The teaching team runs the checker each evening and posts feedback.
-- Your score comes from the checks and your interpretation of the results. A fund can lose money or miss a gate and earn full credit. The three tracks earn the same credit and the practicum has no Magic Points. [Grading rubric](../RUBRIC.md)
+- You may submit early and revise with a **New Attempt** on Canvas until the deadline. The teaching team runs the checker each evening and posts feedback.
+- Your score comes from the checks and your interpretation of the results. A fund can lose money or miss a gate and earn full credit. The three tracks earn the same credit and the practicum has no Magic Points. See the [grading rubric](../RUBRIC.md) for details.
+- **Collaboration and AI:** Work in groups, discuss ideas, and use course materials, documentation, the internet, and AI tools as much as you like. You own what you submit, including any code or text that an AI tool writes for you. Submit your own work, run the paper test in your own Alpaca paper account, and do not share code or solutions.
 
 ## Getting started
 
-1. Install the packages and open a terminal in the practicum folder. [Setup instructions](../README.md#getting-started)
-2. Set `TRACK.txt` to `advanced`. [Track file](../TRACK.txt)
+1. Install the packages and open a terminal in the practicum folder. See the [setup instructions](../README.md#getting-started).
+2. Set [`TRACK.txt`](../TRACK.txt) to `advanced`.
 
 ## Design two funds
 
@@ -30,26 +31,26 @@ A fund can hold three **sleeves**: an equity sleeve, an options sleeve, and a fi
 - For a paper wheel, choose tickers that list weekly options.
 - The `leverage` setting ranges from `1.0` to `2.0` and multiplies the equity sleeve's share of the fund.
 
-[Available tickers](../data/universe.csv) · [Standard option choices](../4660/README.md#design-two-funds)
+See the list of [available tickers](../data/universe.csv) and the [Standard menu](../4660/README.md#design-two-funds).
 
 Choose two funds that differ in a setting you want to test. The fund you deploy to the paper test needs all three sleeves, because the paper test needs a fill in each sleeve.
 
-1. Sketch the two funds and answer Question 1 before you write code. [Response file](../responses/Advanced.md)
-2. Complete the nine functions in `src/Advanced.jl`: the six Standard functions, `ewls_update` for updated estimates, `bab_weights` for betting against beta, and `wheel_next` for the wheel. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments. [Advanced starter](../src/Advanced.jl)
-3. Edit the two example funds to choose the sleeves, the tickers, and each sleeve's share of the fund. [Fund settings](../config/funds.toml)
+1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Advanced.md).
+2. Complete the nine functions in [`src/Advanced.jl`](../src/Advanced.jl): the six Standard functions, `ewls_update` for updated estimates, `bab_weights` for betting against beta, and `wheel_next` for the wheel. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments.
+3. Edit the two example funds to choose the sleeves, the tickers, and each sleeve's share of the fund. See the [fund settings](../config/funds.toml).
 
 ## Step 1. Backtest both funds
 
-How would each fund have done on the real market? The backtest runs both funds from January 2, 2025 through the last trading day of the supplied prices, one trading day at a time, as if we had traded them. Each fund starts with USD 100,000.
+Now that you have designed the two funds, it's time to backtest them. How would each fund have done on the real market? The backtest runs both funds from January 2, 2025 through the last trading day of the supplied prices, one trading day at a time, as if we had traded them. Each fund starts with USD 100,000.
 
 ```text
 julia --project=. --startup-file=no run.jl backtest
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html` and read the **Backtest** section. The report compares each fund with four benchmarks: SPY, the exchange-traded fund that tracks the S&P 500; cash earning the 3-month Treasury bill rate; the fund's equity tickers in equal weights; and a fund that rebalances to 60% SPY and 40% TLT each month.
+Open `results/FundReport.html` in a web browser and read the **Backtest** section. To open the report, double-click the file in Finder or File Explorer. The report compares each fund with four benchmarks: SPY, the exchange-traded fund that tracks the S&P 500; cash earning the 3-month Treasury bill rate; the fund's equity tickers in equal weights; and a fund that rebalances to 60% SPY and 40% TLT each month.
 
-A backtest runs on the one price history we have. With different prices, the same fund could end with more or less wealth.
+A backtest runs on the one price history we have. With different prices, the same fund could end with more or less wealth. We'll explore that uncertainty with a stress test.
 
 ## Step 2. Stress test both funds
 
@@ -78,7 +79,9 @@ Both tests use past or synthetic prices. Before the firm trades the USD 100,000,
 
 ## Step 3. Paper test one fund
 
-How does the fund do when its orders fill at live market prices? An Alpaca paper account fills orders at those prices with simulated money. Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. [Paper-trading guide](../PAPER-TRADING.md)
+Pick one of your two funds. How does that fund do when its orders fill at live market prices?
+
+An Alpaca paper account fills each order with simulated money. Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
 
 Each run writes a ticket, the day's orders. You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
