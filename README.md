@@ -20,7 +20,7 @@ An angel investor has put USD 100,000 into your new proprietary trading firm. Yo
 
 ## Getting started
 
-1. Download the practicum ZIP linked from the Canvas assignment and extract it.
+1. Download **Source code (zip)** from the [practicum release](https://github.com/varnerlab/CHEME-4660-5660-Practicum-Fall-2026/releases/tag/practicum-cheme-4660-5660-2026.1) and extract it.
 2. Open the extracted folder containing `Project.toml` in VS Code, and open a terminal in that folder. Use Julia `1.12.7`.
 3. Install the packages. This step needs internet access.
 

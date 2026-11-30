@@ -74,9 +74,19 @@ def validate(commit: str) -> Path:
         work = Path(temporary)
         snapshot = work / "snapshot"
         snapshot.mkdir()
+        # The source archive is what GitHub gives students as Source code (zip): exactly the release files.
         archived = subprocess.check_output(["git", "archive", "--format=zip", commit], cwd=ROOT)
         with ZipFile(io.BytesIO(archived)) as tree:
-            tree.extractall(snapshot)
+            names = {name for name in tree.namelist() if not name.endswith("/")}
+        expected = set(RELEASE_FILES)
+        require(names == expected, f"The source archive differs from the release files. Missing: "
+                f"{sorted(expected - names)}. Extra: {sorted(names - expected)}.")
+
+        # The snapshot holds every tracked file, including the instructor files that the archive leaves out.
+        git_environment = dict(os.environ, GIT_INDEX_FILE=str(work / "index"))
+        subprocess.run(["git", "read-tree", commit], cwd=ROOT, env=git_environment, check=True)
+        subprocess.run(["git", "checkout-index", "--all", f"--prefix={snapshot}/"], cwd=ROOT,
+                       env=git_environment, check=True)
 
         local_zip = build_release(snapshot, work / f"{PACKAGE}-student.zip")
         with ZipFile(local_zip) as archive:
@@ -129,8 +139,19 @@ def validate(commit: str) -> Path:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ref", default="HEAD", help="Git ref to validate")
+    parser.add_argument("--tag", help="Release tag, which must identify the same commit")
     options = parser.parse_args()
     commit = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", options.ref + "^{commit}"], cwd=ROOT, text=True,
     ).strip()
+
+    # A release tag must identify the checked commit, and the student download steps must link to the tag.
+    if options.tag:
+        tagged = subprocess.check_output(
+            ["git", "rev-parse", "--verify", "--end-of-options", options.tag + "^{commit}"], cwd=ROOT, text=True,
+        ).strip()
+        require(tagged == commit, f"The tag {options.tag} does not identify {commit}.")
+        for name in ("README.md", "instructor/canvas-assignment-description.html"):
+            text = subprocess.check_output(["git", "show", f"{commit}:{name}"], cwd=ROOT, text=True)
+            require(f"/releases/tag/{options.tag}" in text, f"{name} does not link to the release tag {options.tag}.")
     print(validate(commit))

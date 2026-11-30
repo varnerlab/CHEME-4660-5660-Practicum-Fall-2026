@@ -1,19 +1,27 @@
-# CHEME 4660/5660 Fall 2026 practicum release
+# CHEME 4660/5660 Fall 2026 Practicum
 
-Release target is Tuesday, December 1, 2026. The assignment is due Saturday,
-December 19, 2026, at 11:59 PM ET.
+**Does the fund you design hold up from the backtest to the stress test to a live market?**
 
-The student ZIP contains the three track handouts, fixed market data, Julia
-environment, fund runner, submission checker, optional notebooks, and the
-paper broker tools. The ZIP opens on Standard. Advanced and Expert use the
-same backtest, stress test, paper test, and report.
+Download **Source code (zip)** under **Assets** and extract the archive. In
+VS Code, open the extracted folder, which contains `Project.toml`,
+`README.md`, and `check_submission.jl`. Begin with `README.md`, which links
+the handout for each track: `4660/README.md` for the Standard track (CHEME
+4660), `5660/README.md` for the Advanced track (CHEME 5660), and
+`Expert/README.md` for the Expert track, which is open to both courses. Set
+`TRACK.txt` to `standard`, `advanced`, or `expert`.
 
-Before publishing, run the authorized paper-account checks. The release
-ships the price panel pulled on November 25, 2026, which ends on November
-24, 2026. We did not refresh it after the November 30 close. Each paper run
-fetches the daily bars after the stored prices end, and the estimates and
-the generator are fitted on 2016-2024, so the three trading days after
-November 24 change neither the paper test nor the fits. Run
-`python3 instructor/validate_release.py` on the release commit and use the
-validated student ZIP for the release.
-The Canvas description is in `instructor/canvas-assignment-description.html`.
+Install the packages with
+`julia --project=. --startup-file=no -e "using Pkg; Pkg.instantiate()"`, then
+follow your track's handout. Run
+`julia --project=. --startup-file=no check_submission.jl` to check your work.
+The starter functions are unfinished, so the checks fail at first.
+
+The release includes the starter code for the three tracks, the daily prices
+of the stocks and exchange-traded funds in the universe from January 4, 2016
+through November 24, 2026, the fund runner, the paper-trading guide and tools,
+the optional notebooks, the checks, the submission checker, and the grading
+rubric. The reference solutions are not included. Use Julia **1.12.7**.
+
+**Release:** Tuesday, December 1, 2026.
+
+**Due:** Saturday, December 19, 2026, at **11:59 PM ET** on Canvas.

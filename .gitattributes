@@ -1,0 +1,3 @@
+# Keep the instructor material out of the student source archive (Source code (zip) on the GitHub release).
+instructor/ export-ignore
+.gitattributes export-ignore
