@@ -547,7 +547,8 @@ end
     @test fresh_account_check(fresh, reconcile_empty_positions, reconcile_no_orders, _SETTINGS) === nothing
     @test_throws ArgumentError fresh_account_check(fresh, ko, reconcile_no_orders, _SETTINGS)
     message = reconcile_message(() -> fresh_account_check(fresh, ko, reconcile_no_orders, _SETTINGS))
-    @test occursin("KO", message) && occursin("PAPER-TRADING.md", message) && occursin("Reset", message)
+    @test occursin("KO", message) && occursin("PAPER-TRADING.md", message)
+    @test occursin("Open a new paper account", message)
     @test occursin("100,000", message) && occursin("julia --project=. --startup-file=no run.jl paper", message)
     @test !occursin("Cancel", message)
 
@@ -565,7 +566,7 @@ end
 
     # Open orders. An otherwise fresh account with one open MSFT order is refused, and the message says
     # to cancel it. Four open orders (one of them a put, one USDG) are counted and named, and with the KO shares the
-    # message gives both steps -
+    # message says to open a new paper account -
     open_orders = reconcile_fixture(Alpaca.MyOrdersEndpointModel, "orders_open.json")
     msft_text = Alpaca.JSON3.write([o for o ∈ Alpaca.JSON3.read(reconcile_text("orders_open.json")) if o["symbol"] == "MSFT"])
     msft_order = Alpaca._default_handler(Alpaca.MyOrdersEndpointModel, msft_text)
@@ -574,10 +575,10 @@ end
     @test occursin("it has 1 open order (MSFT)", message) && occursin("no open orders", message)
     @test occursin("Cancel the open orders on Alpaca's paper dashboard, and run " *
         "julia --project=. --startup-file=no run.jl paper again.", message)
-    @test !occursin("reset", lowercase(message)) && occursin("PAPER-TRADING.md", message)
+    @test !occursin("new paper account", message) && occursin("PAPER-TRADING.md", message)
     message = reconcile_message(() -> fresh_account_check(fresh, ko, open_orders, _SETTINGS))
     @test occursin("it holds KO, it has 4 open orders (SPY, SPY261218P00575000, USDG/USD, MSFT), and its equity", message)
-    @test occursin("Cancel the open orders", message) && occursin("reset the paper account to USD 100,000", message)
+    @test !occursin("Cancel the open orders", message) && occursin("Open a new paper account", message)
 
     # The exact message for one, two, and three problems: the equity alone, KO and the equity, and KO, the open orders,
     # and the equity -
@@ -591,13 +592,13 @@ end
     end
     needs = "The first paper run needs an account with no positions, no open orders, and equity of at least USD " *
         "99,000.00. "
-    reset = "Reset the paper account to USD 100,000 on Alpaca's paper dashboard, copy the account's API keys into your " *
-        "credentials file, and run julia --project=. --startup-file=no run.jl paper again. " *
+    new_account = "Open a new paper account on Alpaca's paper dashboard, which starts with USD 100,000, copy its API " *
+        "keys into your credentials file, and run julia --project=. --startup-file=no run.jl paper again. " *
         "PAPER-TRADING.md shows each step."
     @test fresh_text(far, reconcile_empty_positions, reconcile_no_orders) ==
-        "The paper account is not fresh: its equity is USD 98,900.00. " * needs * reset
+        "The paper account is not fresh: its equity is USD 98,900.00. " * needs * new_account
     @test fresh_text(fresh, ko, reconcile_no_orders) ==
-        "The paper account is not fresh: it holds KO, and its equity is USD 100,000.00. " * needs * reset
+        "The paper account is not fresh: it holds KO, and its equity is USD 100,000.00. " * needs * new_account
     @test fresh_text(fresh, reconcile_empty_positions, msft_order) ==
         "The paper account is not fresh: it has 1 open order (MSFT), and its equity is USD 100,000.00. " * needs *
         "Cancel the open orders on Alpaca's paper dashboard, and run " *
@@ -605,12 +606,10 @@ end
         "PAPER-TRADING.md shows each step."
     @test fresh_text(fresh, ko, open_orders) ==
         "The paper account is not fresh: it holds KO, it has 4 open orders (SPY, SPY261218P00575000, USDG/USD, MSFT), " *
-        "and its equity is USD 100,000.00. " * needs * "Cancel the open orders on Alpaca's paper dashboard, reset the " *
-        "paper account to USD 100,000, copy the account's API keys into your credentials file, and run " *
-        "julia --project=. --startup-file=no run.jl paper again. PAPER-TRADING.md shows each step."
+        "and its equity is USD 100,000.00. " * needs * new_account
 
-    # paper_run on a first run, with the KO shares of an earlier demo still in the account, stops with the reset steps
-    # before it writes a ticket or the books -
+    # paper_run on a first run, with the KO shares of an earlier demo still in the account, stops with the steps to
+    # open a new paper account before it writes a ticket or the books -
     HTTP = Alpaca.HTTP
     (server, client) = reconcile_mock() do request
         path = reconcile_path(request)

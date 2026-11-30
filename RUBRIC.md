@@ -12,13 +12,20 @@ with the supplied defaults and reads your three answers.
 | 3 | All pass | All pass | All pass |
 | 4 | All pass and all three answers are complete | All pass and all three answers are complete | All pass and all three answers are complete |
 
-The Standard and Advanced tracks have one check per part. The Expert track
-checks that `decide` returns valid orders. On every track, the checker
-reads two valid funds and their deployment choice and runs both funds through
-the backtest and a quick stress test. On the Expert track, a dropped order
-fails the backtest and quick stress test checks. The paper checks look for the two logs,
-five distinct trading days, a matched fill in each sleeve, and the last
-recorded fund value.
+Every track has these seven checks:
+
+- Two valid funds and a deployment choice
+- Both funds run the backtest
+- Both funds run the quick stress test
+- Paper log files exist
+- Five distinct paper trading days
+- Matched fills in all three sleeves
+- Last paper fund value recorded
+
+The Standard track adds one check for each of its six functions, and the
+Advanced track adds one for each of its nine. The Expert track adds one check
+that `decide` returns valid orders. On the Expert track, a dropped order also
+fails the backtest and quick stress test checks.
 
 The five deployment gates give evidence for your fund choice. A failed gate
 can support a complete answer when you explain what caused the result and

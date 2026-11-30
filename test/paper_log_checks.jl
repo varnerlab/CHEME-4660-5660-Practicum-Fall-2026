@@ -47,7 +47,8 @@ dir is the paper log folder.
 
 ### Returns
 
-True when the check passes.
+True when the check passes. Stops with an error that gives the number of trading days so far when there are fewer
+than five.
 
 ### Method
 
@@ -58,22 +59,25 @@ Collect unique dates from books.csv, then check those dates against the trading 
 None.
 """
 function check_paper_days(dir::String)::Bool
-    # Check the dates against the same trading calendar used by the market views -
+    # Collect the dates of the runs -
     books = read_log(joinpath(dir, "books.csv"));
-    if nrow(books) == 0
-        return false;
-    end
     dates = Set{Date}();
     for k ∈ 1:nrow(books)
         if !ismissing(books.date[k])
             push!(dates, Date(books.date[k]));
         end
     end
-    if isempty(dates)
-        return false;
+
+    # Count the dates on the same trading calendar used by the market views -
+    days = 0;
+    if !isempty(dates)
+        days = length(intersect(dates, trading_days(minimum(dates), maximum(dates))));
     end
-    calendar = trading_days(minimum(dates), maximum(dates));
-    return length(intersect(dates, calendar)) >= 5;
+    if days < 5
+        throw(ArgumentError("books.csv records paper runs on $(days) of the 5 trading days the paper test needs. " *
+            "Run julia --project=. --startup-file=no run.jl paper on $(5 - days) more trading days."));
+    end
+    return true;
 end
 
 """
@@ -85,7 +89,8 @@ dir is the paper log folder. fund contains the deployed fund settings.
 
 ### Returns
 
-True when the check passes. Stops with an error when a matched fill's tag is not an order of a ticket in `dir`.
+True when the check passes. Stops with an error when a matched fill's tag is not an order of a ticket in `dir`, and
+with an error that names the sleeves without a matched fill.
 
 ### Method
 
@@ -142,7 +147,29 @@ function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
             equity = true;
         end
     end
-    return equity && fixed_income && option;
+
+    # Name the sleeves without a matched fill: "a", "a and b", or "a, b, and c" -
+    missing_sleeves = String[];
+    if !equity
+        push!(missing_sleeves, "equity");
+    end
+    if !fixed_income
+        push!(missing_sleeves, "fixed income");
+    end
+    if !option
+        push!(missing_sleeves, "options");
+    end
+    if isempty(missing_sleeves)
+        return true;
+    end
+    sleeve_text = missing_sleeves[1] * " sleeve";
+    if length(missing_sleeves) == 2
+        sleeve_text = missing_sleeves[1] * " and " * missing_sleeves[2] * " sleeves";
+    elseif length(missing_sleeves) == 3
+        sleeve_text = missing_sleeves[1] * ", " * missing_sleeves[2] * ", and " * missing_sleeves[3] * " sleeves";
+    end
+    throw(ArgumentError("fills.csv has no matched fill yet in the " * sleeve_text * ". Run julia --project=. " *
+        "--startup-file=no run.jl paper again after the ticket's orders fill."));
 end
 
 """

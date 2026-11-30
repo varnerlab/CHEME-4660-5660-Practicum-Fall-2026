@@ -657,6 +657,44 @@ end
     end
 end
 
+"""Return the message that a paper check stops with, or "" when the check returns."""
+function grading_check_message(check::Function, arguments...)::String
+    try
+        check(arguments...);
+    catch err
+        return sprint(showerror, err);
+    end
+    return "";
+end
+
+@testset "A paper check that fails says what the log still needs" begin
+    fund =(name = "fund_a", design = "menu", tickers = ["AAPL", "APH"], fixed_income = "SGOV");
+    work = mktempdir();
+    try
+        # Five trading days pass. Two days give the count so far and the days still needed -
+        log = joinpath(work, "log");
+        grading_test_paper(log, "standard");
+        @test check_paper_days(log);
+        write(joinpath(log, "books.csv"), "date,alpaca_equity,income,interest,fund_value\n" *
+            "2026-12-01,100100,0,0,100100\n2026-12-01,100200,0,0,100200\n2026-12-02,100100,0,0,100100\n");
+        days = grading_check_message(check_paper_days, log);
+        @test occursin("on 2 of the 5 trading days", days) && occursin("on 3 more trading days", days);
+        write(joinpath(log, "books.csv"), "date,alpaca_equity,income,interest,fund_value\n");
+        @test occursin("on 0 of the 5", grading_check_message(check_paper_days, log));
+
+        # A log without the option fill names the options sleeve, and a log without fills names all three -
+        lines = split(read(joinpath(log, "fills.csv"), String), "\n"; keepempty = false);
+        write(joinpath(log, "fills.csv"), join(lines[1:3], "\n") * "\n");
+        @test occursin("no matched fill yet in the options sleeve.",
+            grading_check_message(check_paper_sleeves, log, fund));
+        write(joinpath(log, "fills.csv"), lines[1] * "\n");
+        @test occursin("in the equity, fixed income, and options sleeves.",
+            grading_check_message(check_paper_sleeves, log, fund));
+    finally
+        rm(work; recursive = true, force = true);
+    end
+end
+
 @testset "Nightly checker time limit" begin
     # A subprocess that cannot finish in time is stopped and reports a short diagnostic -
     work = mktempdir();

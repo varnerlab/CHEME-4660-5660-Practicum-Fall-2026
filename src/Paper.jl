@@ -1885,7 +1885,7 @@ function alpaca_book(account::DataFrame, positions::DataFrame, ledger::DataFrame
                 continue;
             end
             throw(ArgumentError("The paper account holds $(symbol), which the fund cannot hold. Close that position, " *
-                "or reset the paper account as PAPER-TRADING.md shows, before the paper test."));
+                "or open a new paper account as PAPER-TRADING.md shows, before the paper test."));
         end
 
         # An option contract. The ticker whose letters match the root is the underlying -
@@ -1904,7 +1904,7 @@ function alpaca_book(account::DataFrame, positions::DataFrame, ledger::DataFrame
 
         # Any other asset class -
         throw(ArgumentError("The paper account holds $(symbol), of the asset class $(asset_class), which the fund " *
-            "cannot hold. Close that position, or reset the paper account as PAPER-TRADING.md shows."));
+            "cannot hold. Close that position, or open a new paper account as PAPER-TRADING.md shows."));
     end
 
     # The income and the interest that the paper account does not pay or charge, from the ledger -
@@ -4300,15 +4300,17 @@ Check that the paper account is fresh before the first run of the paper test.
 ### Errors
 
 - An `ArgumentError` otherwise. The message names the positions, the open orders, and the equity. It says to cancel
-  the open orders, and gives the steps to reset the account, which `PAPER-TRADING.md` shows in full.
+  the open orders of an account that is otherwise fresh, and otherwise to open a new paper account, as
+  `PAPER-TRADING.md` shows.
 
 ### Method
 
-The paper log must hold only the fund's trades, so an account that still holds shares from an earlier exercise is reset
-on Alpaca's paper dashboard first. An open order from before the paper test could fill during the test, so it is
-canceled first. The fund trades the cash that the account holds, and an account with much less than the starting
-capital could not pay for the fund's orders, so the equity must be at least 99% of the starting capital. An account
-with more passes, and the fund trades the larger amount. The open orders are read with `alpaca_orders`, so a
+The paper log must hold only the fund's trades, so an account that still holds shares from an earlier exercise is
+replaced by a new paper account first. Alpaca's paper dashboard opens a new paper account in place of a reset. An
+open order from before the paper test could fill during the test, so it is canceled first. The fund trades the cash
+that the account holds, and an account with much less than the starting capital could not pay for the fund's orders,
+so the equity must be at least 99% of the starting capital. An account with more passes, and the fund trades the
+larger amount. The open orders are read with `alpaca_orders`, so a
 multi-leg order counts once.
 
 ### Course references
@@ -4362,17 +4364,15 @@ function fresh_account_check(account::DataFrame, positions::DataFrame, open_orde
     message = "The paper account is not fresh: " * problem_text * ". The first paper run needs an account with no " *
         "positions, no open orders, and equity of at least USD " * usd_text(minimum_equity) * ". ";
 
-    # The steps: cancel the open orders, and reset an account that holds positions or whose equity is too low -
+    # The steps: cancel the open orders, or open a new paper account in place of one that holds positions or whose
+    # equity is too low -
     if enough_equity && isempty(held)
         message = message * "Cancel the open orders on Alpaca's paper dashboard, and run " *
             "julia --project=. --startup-file=no run.jl paper again.";
-    elseif !isempty(waiting)
-        message = message * "Cancel the open orders on Alpaca's paper dashboard, reset the paper account to USD " *
-            "100,000, copy the account's API keys into your credentials file, and run " *
-            "julia --project=. --startup-file=no run.jl paper again.";
     else
-        message = message * "Reset the paper account to USD 100,000 on Alpaca's paper dashboard, copy the account's " *
-            "API keys into your credentials file, and run julia --project=. --startup-file=no run.jl paper again.";
+        message = message * "Open a new paper account on Alpaca's paper dashboard, which starts with USD 100,000, " *
+            "copy its API keys into your credentials file, and run julia --project=. --startup-file=no run.jl paper " *
+            "again.";
     end
     throw(ArgumentError(message * " PAPER-TRADING.md shows each step."));
 end
@@ -4866,8 +4866,14 @@ function paper_run(fund::NamedTuple, settings::NamedTuple; send::Bool = false, c
     quotes = ticket_quotes(client, snapped);
     (toml_path, md_path) = write_ticket(snapped, view.date, dir, book, quotes; notes = notes);
     println("Wrote the ticket ", md_path);
-    println("To place the orders, start Claude Code or Codex in the practicum folder and type: Place the orders in " *
-        relpath(md_path, _ROOT) * ".");
+
+    # A run that does not send the ticket says how to place its orders, with an AI assistant or from the terminal -
+    if !send
+        println("To place the orders, start Claude Code or Codex in the practicum folder and type: Place the orders in " *
+            relpath(md_path, _ROOT) * ".");
+        println("To place the orders from the terminal without an AI assistant, run julia --project=. " *
+            "--startup-file=no run.jl paper --send instead, which writes a new ticket and asks y or n for each order.");
+    end
 
     # 9. The day's row of books.csv, and the fund's state -
     equity = Float64(account.equity[1]);

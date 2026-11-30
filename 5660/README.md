@@ -7,8 +7,8 @@ You will build and compare two funds from the Advanced menu. You can test how a 
 ## Logistics
 
 - The practicum opens **Tuesday, December 1, 2026**. Upload your ZIP to Canvas by **Saturday, December 19, 2026 at 11:59 PM ET**.
-- You may submit early and revise with **New Attempt** on Canvas until the deadline. The teaching team posts feedback after the evening grading run.
-- The checks and your answers determine the grade. The practicum has no Magic Points. [Grading rubric](../RUBRIC.md)
+- You may submit early and revise with **New Attempt** on Canvas until the deadline. The teaching team runs the checker each evening and posts feedback.
+- Your score comes from the checks and your interpretation of the results. A fund can lose money or miss a gate and earn full credit. The three tracks earn the same credit and the practicum has no Magic Points. [Grading rubric](../RUBRIC.md)
 
 ## Getting started
 
@@ -28,7 +28,12 @@ SPY is the exchange-traded fund that tracks the S&P 500.
 | Options | Use **covered calls**, **cash-secured puts**, **protective puts**, or **vertical spreads** from the Standard menu. The **wheel** sells a cash-secured put, writes covered calls on the shares bought at assignment, and returns to selling puts after the shares are called away. |
 | Fixed income | **TLT** holds long-term US Treasury bonds. **SGOV** holds short-term Treasury bills. **USDG** is a stablecoin that the fund's books credit with a daily reward. |
 
-Choose fixed estimates fitted on the 2016–2024 prices or updated estimates of the single-index model. Updated estimates use exponentially weighted least squares to give recent trading days more weight. Betting against beta uses stocks that Alpaca marks shortable and easy to borrow. For a paper wheel, choose tickers that list weekly options. The `leverage` setting ranges from `1.0` to `2.0`. [Available tickers](../data/universe.csv) · [Standard option choices](../4660/README.md#the-standard-menu)
+- Choose fixed estimates fitted on the 2016–2024 prices or updated estimates of the single-index model. Updated estimates use exponentially weighted least squares to give recent trading days more weight.
+- Betting against beta uses stocks that Alpaca marks shortable and easy to borrow.
+- For a paper wheel, choose tickers that list weekly options.
+- The `leverage` setting ranges from `1.0` to `2.0`.
+
+[Available tickers](../data/universe.csv) · [Standard option choices](../4660/README.md#the-standard-menu)
 
 ## Step 1. Backtest both funds
 
@@ -65,18 +70,18 @@ You can deploy a fund that fails a gate and explain that choice in Question 3.
 
 ## Step 3. Paper test one fund
 
-Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. [Paper-trading guide](../PAPER-TRADING.md)
+Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. [Paper-trading guide](../PAPER-TRADING.md)
 
-Each run writes a ticket, the day's orders. With an AI assistant, write the ticket and ask Claude Code or Codex in the practicum folder to place the orders in the printed ticket path.
-
-```text
-julia --project=. --startup-file=no run.jl paper
-```
-
-Or review and send each order from Julia with this command instead.
+Each run writes a ticket, the day's orders. You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send
+```
+
+To place the orders with an AI assistant instead, write the ticket with this command. Then start Claude Code or Codex in the practicum folder and ask the assistant to place the orders in the ticket path that the command prints.
+
+```text
+julia --project=. --startup-file=no run.jl paper
 ```
 
 A later paper run reads the fills from Alpaca. Run `report` again after the paper test so the fund report includes the paper results.

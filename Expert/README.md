@@ -7,8 +7,8 @@ This track is open to both courses. You will design one strategy and compare two
 ## Logistics
 
 - The practicum opens **Tuesday, December 1, 2026**. Upload your ZIP to Canvas by **Saturday, December 19, 2026 at 11:59 PM ET**.
-- You may submit early and revise with **New Attempt** on Canvas until the deadline. The teaching team posts feedback after the evening grading run.
-- The checks and your answers determine the grade. The practicum has no Magic Points. [Grading rubric](../RUBRIC.md)
+- You may submit early and revise with **New Attempt** on Canvas until the deadline. The teaching team runs the checker each evening and posts feedback.
+- Your score comes from the checks and your interpretation of the results. A fund can lose money or miss a gate and earn full credit. The three tracks earn the same credit and the practicum has no Magic Points. [Grading rubric](../RUBRIC.md)
 
 ## Getting started
 
@@ -22,13 +22,15 @@ This track is open to both courses. You will design one strategy and compare two
 
 Every test calls `decide` on each trading day with the market view, the fund's books, the fund's `expert_settings` table, and a state table that can keep values between trading days. Return a list of orders for that day. Set each fund's values in its `expert_settings` table, so both funds run the same function. [Order, book, and market view types](../src/Types.jl)
 
+The fund you deploy must trade all three sleeves, because the paper test needs a matched fill in each sleeve. The supplied example holds only SPY, which tracks the S&P 500, and TLT, which holds long-term US Treasury bonds, so add an option position to the fund you deploy.
+
 | Sleeve | What your strategy can trade |
 |:--|:--|
 | Equity | Stocks or exchange-traded funds from the supplied universe. Short stock positions use stocks that Alpaca marks shortable and easy to borrow. |
 | Options | Up to four legs in a structure on a ticker in the universe, with a listed expiration. Cover each short call and secure each short put. A long leg can cover a short leg of a spread, subject to the collateral check. |
 | Fixed income | TLT, SGOV, or USDG. |
 
-Use today's view and the history through today. Size positions to fit the fund's cash and collateral, with gross stock value at most `2.0` times the fund's equity. The report records dropped orders and the reason for each drop. A dropped order fails the checker's backtest and quick stress test checks, so `decide` must return only orders that pass the order checks. The supplied example holds SPY, which tracks the S&P 500, and TLT, which holds long-term US Treasury bonds. Design the fund you will deploy to open a position in each sleeve. [Available tickers](../data/universe.csv) · [Order checks](../src/Menu.jl)
+Use today's view and the history through today. Size positions to fit the fund's cash and collateral, with gross stock value at most `2.0` times the fund's equity. A dropped order fails the checker's backtest and quick stress test checks, so `decide` must return only orders that pass the order checks. The report records each dropped order and its reason. [Available tickers](../data/universe.csv) · [Order checks](../src/Menu.jl)
 
 ## Step 1. Backtest both funds
 
@@ -63,18 +65,18 @@ You can deploy a fund that fails a gate and explain that choice in Question 3.
 
 ## Step 3. Paper test one fund
 
-Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. [Paper-trading guide](../PAPER-TRADING.md)
+Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. [Paper-trading guide](../PAPER-TRADING.md)
 
-Each run writes a ticket, the day's orders. With an AI assistant, write the ticket and ask Claude Code or Codex in the practicum folder to place the orders in the printed ticket path.
-
-```text
-julia --project=. --startup-file=no run.jl paper
-```
-
-Or review and send each order from Julia with this command instead.
+Each run writes a ticket, the day's orders. You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send
+```
+
+To place the orders with an AI assistant instead, write the ticket with this command. Then start Claude Code or Codex in the practicum folder and ask the assistant to place the orders in the ticket path that the command prints.
+
+```text
+julia --project=. --startup-file=no run.jl paper
 ```
 
 A later paper run reads the fills from Alpaca. Run `report` again after the paper test so the fund report includes the paper results.

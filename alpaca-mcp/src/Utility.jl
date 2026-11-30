@@ -100,7 +100,8 @@ function load_server_configuration(path::String; refuse_inside::String = "")::Di
     # check: does the file exist?
     if (isfile(path) == false)
         configuration["setup_error"] = "We cannot find the credentials file. Copy alpaca-mcp/conf/apidata-template.toml to " *
-            "~/.alpaca/apidata.toml and paste your paper key and secret into it, or set ALPACA_CREDENTIALS to the path of your file.";
+            "~/.alpaca/apidata.toml and paste your paper key and secret into it, or set ALPACA_CREDENTIALS to the path of your file. " *
+            "Then restart your AI assistant, because the server reads the credentials file when it starts.";
         return configuration;
     end
 
