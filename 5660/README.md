@@ -2,7 +2,7 @@
 
 > **Does the fund you design hold up from the backtest to the stress test to a live market?**
 
-You will build and compare two funds from the Advanced menu. You can test how a change in portfolio design, updated estimates, or the wheel affects the decision to paper trade a fund.
+An angel investor has put USD 100,000 into your new proprietary trading firm, a firm that trades its own capital. Before the firm trades the USD 100,000, the investor wants to know how your fund would have done on past prices, how it could do on markets we have not seen, and how it does when its orders fill at live prices. You will design two funds from the Advanced menu, backtest and stress test both funds, and then choose one fund to trade in an Alpaca paper account.
 
 ## Logistics
 
@@ -14,63 +14,71 @@ You will build and compare two funds from the Advanced menu. You can test how a 
 
 1. Install the packages and open a terminal in the practicum folder. [Setup instructions](../README.md#getting-started)
 2. Set `TRACK.txt` to `advanced`. [Track file](../TRACK.txt)
-3. Sketch the two funds you will compare and answer Question 1 before writing code. [Response file](../responses/Advanced.md)
-4. Complete the nine functions in `src/Advanced.jl`, including the six Standard functions, `ewls_update`, `bab_weights`, and `wheel_next`. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments. [Advanced starter](../src/Advanced.jl)
-5. Edit the two example funds. Set `estimates` to `"updated"` for any fund that uses updated estimates. [Fund settings](../config/funds.toml)
 
-## The Advanced menu
+## Design two funds
 
-SPY is the exchange-traded fund that tracks the S&P 500.
+A fund can hold three **sleeves**: an equity sleeve, an options sleeve, and a fixed income sleeve. You choose each sleeve from the Advanced menu, which adds betting against beta, updated estimates, and the wheel to the Standard menu.
 
 | Sleeve | Choices |
 |:--|:--|
-| Equity | **Minimum variance** uses your list of tickers. The **utility basket** holds the stocks with the highest preference weights in each sector. **Betting against beta** buys low-beta stocks and sells short high-beta stocks. |
+| Equity | **Minimum variance** weights your list of tickers to give the sleeve the lowest variance. The **utility basket** holds the stocks with the highest preference weights in each sector. **Betting against beta** buys low-beta stocks and sells short high-beta stocks. |
 | Options | Use **covered calls**, **cash-secured puts**, **protective puts**, or **vertical spreads** from the Standard menu. The **wheel** sells a cash-secured put, writes covered calls on the shares bought at assignment, and returns to selling puts after the shares are called away. |
 | Fixed income | **TLT** holds long-term US Treasury bonds. **SGOV** holds short-term Treasury bills. **USDG** is a stablecoin that the fund's books credit with a daily reward. |
 
-- Choose fixed estimates fitted on the 2016–2024 prices or updated estimates of the single-index model. Updated estimates use exponentially weighted least squares to give recent trading days more weight.
+- Choose fixed estimates fitted on the 2016–2024 prices or updated estimates of the single-index model. Updated estimates use exponentially weighted least squares to give recent trading days more weight. Set `estimates` to `"updated"` for a fund that uses updated estimates.
 - Betting against beta uses stocks that Alpaca marks shortable and easy to borrow.
 - For a paper wheel, choose tickers that list weekly options.
-- The `leverage` setting ranges from `1.0` to `2.0`.
+- The `leverage` setting ranges from `1.0` to `2.0` and multiplies the equity sleeve's share of the fund.
 
-[Available tickers](../data/universe.csv) · [Standard option choices](../4660/README.md#the-standard-menu)
+[Available tickers](../data/universe.csv) · [Standard option choices](../4660/README.md#design-two-funds)
+
+Choose two funds that differ in a setting you want to test. The fund you deploy to the paper test needs all three sleeves, because the paper test needs a fill in each sleeve.
+
+1. Sketch the two funds and answer Question 1 before you write code. [Response file](../responses/Advanced.md)
+2. Complete the nine functions in `src/Advanced.jl`: the six Standard functions, `ewls_update` for updated estimates, `bab_weights` for betting against beta, and `wheel_next` for the wheel. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments. [Advanced starter](../src/Advanced.jl)
+3. Edit the two example funds to choose the sleeves, the tickers, and each sleeve's share of the fund. [Fund settings](../config/funds.toml)
 
 ## Step 1. Backtest both funds
 
-Run both funds from January 2, 2025 through the last trading day in the supplied prices. Each fund starts with USD 100,000.
+How would each fund have done on the real market? The backtest runs both funds from January 2, 2025 through the last trading day of the supplied prices, one trading day at a time, as if we had traded them. Each fund starts with USD 100,000.
 
 ```text
 julia --project=. --startup-file=no run.jl backtest
+julia --project=. --startup-file=no run.jl report
 ```
+
+Open `results/FundReport.html` and read the **Backtest** section. The report compares each fund with four benchmarks: SPY, the exchange-traded fund that tracks the S&P 500; cash earning the 3-month Treasury bill rate; the fund's equity tickers in equal weights; and a fund that rebalances to 60% SPY and 40% TLT each month.
+
+A backtest runs on the one price history we have. With different prices, the same fund could end with more or less wealth.
 
 ## Step 2. Stress test both funds
 
-Run both funds on the same synthetic price paths. Each path is one year of trading days. The synthetic market model links the stocks through the market factor and correlated sector factors.
+How could each fund do on markets we have not seen? The stress test runs both funds on the same 200 synthetic markets. Each synthetic market starts at the last day of the supplied prices and runs for one year of trading days. The synthetic market model links the stocks through the market factor and correlated sector factors. Each synthetic market gives one path of each fund's wealth.
 
 ```text
 julia --project=. --startup-file=no run.jl stress
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html`. The report compares the funds with SPY, cash earning the 3-month Treasury bill rate, each fund's equity tickers in equal weights, and a fund that rebalances to 60% SPY and 40% TLT each month.
-
-Use the five **deployment gates** when you choose a fund for the paper test.
+The **Stress test** section of the report shows the range of each fund's wealth across the paths. The investor judges that range with five **deployment gates**. The gates test the typical outcome, how often the fund fails, and how much the fund loses on the worst paths. The net present value (NPV) of a path is the wealth at the end of the path, discounted at the Treasury bill rate, less the starting capital of USD 100,000. A negative NPV means the fund ended with less than the same USD 100,000 invested in Treasury bills.
 
 | Measure across the synthetic paths | Gate |
 |:--|:--|
 | Median Sharpe ratio | At least 0.30 |
 | Median maximum drawdown, the largest fall from a prior peak on a path | At most 25% |
-| Failure rate, the share of paths with a negative net present value, the value of terminal wealth discounted at the Treasury bill rate less the starting capital | At most 10% |
+| Failure rate, the share of paths with a negative NPV | At most 10% |
 | Median terminal wealth, the median value at the end of the paths | At least the comparison fund's median terminal wealth |
-| Conditional value at risk, the average loss on the worst 5% of paths, where a path's loss is minus its net present value | At most 20% of the starting capital |
+| Conditional value at risk (CVaR), the average loss on the worst 5% of paths, where a path's loss is minus its NPV | At most 20% of the starting capital |
 
 When your fund uses updated estimates, the comparison fund runs the same design with fixed estimates. When your fund uses fixed estimates, the comparison fund is the 60% SPY and 40% TLT benchmark.
 
-You can deploy a fund that fails a gate and explain that choice in Question 3.
+Answer Question 2 with numbers from the **Backtest** and **Stress test** sections. You can deploy a fund that fails a gate and make the case to the investor in Question 3.
+
+Both tests use past or synthetic prices. Before the firm trades the USD 100,000, you will trade one fund in a paper account at live market prices.
 
 ## Step 3. Paper test one fund
 
-Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. [Paper-trading guide](../PAPER-TRADING.md)
+How does the fund do when its orders fill at live market prices? An Alpaca paper account fills orders at those prices with simulated money. Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. [Paper-trading guide](../PAPER-TRADING.md)
 
 Each run writes a ticket, the day's orders. You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
@@ -84,21 +92,20 @@ To place the orders with an AI assistant instead, write the ticket with this com
 julia --project=. --startup-file=no run.jl paper
 ```
 
-A later paper run reads the fills from Alpaca. Run `report` again after the paper test so the fund report includes the paper results.
+Each paper run reads the fills of the earlier tickets from Alpaca. After the last paper run, run `report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Paper test** section and another section of the report.
 
 ## Check and submit your work
 
-1. Finish Questions 2 and 3, and cite numbers from `results/FundReport.html` in both answers. [Response file](../responses/Advanced.md)
-2. Run the checker. Open `results/Report.md` to see the checks and any unfinished answer blocks.
+1. Run the checker. Open `results/Report.md` to see the checks and any unfinished answer blocks.
 
    ```text
    julia --project=. --startup-file=no check_submission.jl
    ```
 
-3. Build the submission ZIP.
+2. Build the submission ZIP.
 
    ```text
    julia --project=. --startup-file=no submit.jl
    ```
 
-4. Upload `dist/practicum-submission.zip` to the practicum assignment on Canvas.
+3. Upload `dist/practicum-submission.zip` to the practicum assignment on Canvas.

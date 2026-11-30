@@ -2,7 +2,7 @@
 
 > **Does the fund you design hold up from the backtest to the stress test to a live market?**
 
-This track is open to both courses. You will design one strategy and compare two funds that use the strategy. Change at least one setting so you can see what the change does to both tests.
+An angel investor has put USD 100,000 into your new proprietary trading firm, a firm that trades its own capital. Before the firm trades the USD 100,000, the investor wants to know how your fund would have done on past prices, how it could do on markets we have not seen, and how it does when its orders fill at live prices. You will design one strategy and run it as two funds with different settings, backtest and stress test both funds, and then choose one fund to trade in an Alpaca paper account. This track is open to both courses.
 
 ## Logistics
 
@@ -14,15 +14,12 @@ This track is open to both courses. You will design one strategy and compare two
 
 1. Install the packages and open a terminal in the practicum folder. [Setup instructions](../README.md#getting-started)
 2. Set `TRACK.txt` to `expert`. [Track file](../TRACK.txt)
-3. Sketch the two funds you will compare and answer Question 1 before writing code. [Response file](../responses/Expert.md)
-4. Start with the example in `src/Expert.jl`. Replace `error("Complete decide: ...")` with the example block, then adapt `decide` to your strategy. Keep the function signature. [Expert starter](../src/Expert.jl)
-5. Replace the two menu funds with the two Expert examples at the bottom of `config/funds.toml`. Keep `design = "expert"` and give the two funds different values in their `expert_settings` tables. [Fund settings](../config/funds.toml)
 
 ## Design your strategy
 
 Every test calls `decide` on each trading day with the market view, the fund's books, the fund's `expert_settings` table, and a state table that can keep values between trading days. Return a list of orders for that day. Set each fund's values in its `expert_settings` table, so both funds run the same function. [Order, book, and market view types](../src/Types.jl)
 
-The fund you deploy must trade all three sleeves, because the paper test needs a matched fill in each sleeve. The supplied example holds only SPY, which tracks the S&P 500, and TLT, which holds long-term US Treasury bonds, so add an option position to the fund you deploy.
+The fund you deploy to the paper test must trade all three sleeves, because the paper test needs a fill in each sleeve. The supplied example holds only SPY, the exchange-traded fund that tracks the S&P 500, and TLT, which holds long-term US Treasury bonds, so add an option position to the fund you deploy.
 
 | Sleeve | What your strategy can trade |
 |:--|:--|
@@ -32,40 +29,49 @@ The fund you deploy must trade all three sleeves, because the paper test needs a
 
 Use today's view and the history through today. Size positions to fit the fund's cash and collateral, with gross stock value at most `2.0` times the fund's equity. A dropped order fails the checker's backtest and quick stress test checks, so `decide` must return only orders that pass the order checks. The report records each dropped order and its reason. [Available tickers](../data/universe.csv) · [Order checks](../src/Menu.jl)
 
+1. Sketch the two funds and answer Question 1 before you write code. [Response file](../responses/Expert.md)
+2. Start with the example in `src/Expert.jl`. Replace `error("Complete decide: ...")` with the example block, then adapt `decide` to your strategy. Keep the function signature. [Expert starter](../src/Expert.jl)
+3. Replace the two menu funds with the two Expert examples at the bottom of `config/funds.toml`. Keep `design = "expert"` and give the two funds different values in their `expert_settings` tables. [Fund settings](../config/funds.toml)
+
 ## Step 1. Backtest both funds
 
-Run both funds from January 2, 2025 through the last trading day in the supplied prices. Each fund starts with USD 100,000.
+How would each fund have done on the real market? The backtest runs both funds from January 2, 2025 through the last trading day of the supplied prices, one trading day at a time, as if we had traded them. Each fund starts with USD 100,000.
 
 ```text
 julia --project=. --startup-file=no run.jl backtest
+julia --project=. --startup-file=no run.jl report
 ```
+
+Open `results/FundReport.html` and read the **Backtest** section. The report compares each fund with four benchmarks: SPY, cash earning the 3-month Treasury bill rate, the fund's equity tickers in equal weights, and a fund that rebalances to 60% SPY and 40% TLT each month. For the Expert examples, the equal-weight benchmark holds every stock in the universe.
+
+A backtest runs on the one price history we have. With different prices, the same fund could end with more or less wealth.
 
 ## Step 2. Stress test both funds
 
-Run both funds on the same synthetic price paths. Each path is one year of trading days. The synthetic market model links the stocks through the market factor and correlated sector factors.
+How could each fund do on markets we have not seen? The stress test runs both funds on the same 200 synthetic markets. Each synthetic market starts at the last day of the supplied prices and runs for one year of trading days. The synthetic market model links the stocks through the market factor and correlated sector factors. Each synthetic market gives one path of each fund's wealth.
 
 ```text
 julia --project=. --startup-file=no run.jl stress
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html`. The report compares the funds with SPY, cash earning the 3-month Treasury bill rate, each fund's equity tickers in equal weights, and a fund that rebalances to 60% SPY and 40% TLT each month. For the Expert examples, the equal-weight benchmark holds every stock in the universe.
-
-Use the five **deployment gates** when you choose a fund for the paper test.
+The **Stress test** section of the report shows the range of each fund's wealth across the paths. The investor judges that range with five **deployment gates**. The gates test the typical outcome, how often the fund fails, and how much the fund loses on the worst paths. The net present value (NPV) of a path is the wealth at the end of the path, discounted at the Treasury bill rate, less the starting capital of USD 100,000. A negative NPV means the fund ended with less than the same USD 100,000 invested in Treasury bills.
 
 | Measure across the synthetic paths | Gate |
 |:--|:--|
 | Median Sharpe ratio | At least 0.30 |
 | Median maximum drawdown, the largest fall from a prior peak on a path | At most 25% |
-| Failure rate, the share of paths with a negative net present value, the value of terminal wealth discounted at the Treasury bill rate less the starting capital | At most 10% |
+| Failure rate, the share of paths with a negative NPV | At most 10% |
 | Median terminal wealth, the median value at the end of the paths | At least the median for the 60% SPY and 40% TLT benchmark |
-| Conditional value at risk, the average loss on the worst 5% of paths, where a path's loss is minus its net present value | At most 20% of the starting capital |
+| Conditional value at risk (CVaR), the average loss on the worst 5% of paths, where a path's loss is minus its NPV | At most 20% of the starting capital |
 
-You can deploy a fund that fails a gate and explain that choice in Question 3.
+Answer Question 2 with numbers from the **Backtest** and **Stress test** sections. You can deploy a fund that fails a gate and make the case to the investor in Question 3.
+
+Both tests use past or synthetic prices. Before the firm trades the USD 100,000, you will trade one fund in a paper account at live market prices.
 
 ## Step 3. Paper test one fund
 
-Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. [Paper-trading guide](../PAPER-TRADING.md)
+How does the fund do when its orders fill at live market prices? An Alpaca paper account fills orders at those prices with simulated money. Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. [Paper-trading guide](../PAPER-TRADING.md)
 
 Each run writes a ticket, the day's orders. You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
@@ -79,21 +85,20 @@ To place the orders with an AI assistant instead, write the ticket with this com
 julia --project=. --startup-file=no run.jl paper
 ```
 
-A later paper run reads the fills from Alpaca. Run `report` again after the paper test so the fund report includes the paper results.
+Each paper run reads the fills of the earlier tickets from Alpaca. After the last paper run, run `report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Paper test** section and another section of the report.
 
 ## Check and submit your work
 
-1. Finish Questions 2 and 3, and cite numbers from `results/FundReport.html` in both answers. [Response file](../responses/Expert.md)
-2. Run the checker. Open `results/Report.md` to see the checks and any unfinished answer blocks.
+1. Run the checker. Open `results/Report.md` to see the checks and any unfinished answer blocks.
 
    ```text
    julia --project=. --startup-file=no check_submission.jl
    ```
 
-3. Build the submission ZIP.
+2. Build the submission ZIP.
 
    ```text
    julia --project=. --startup-file=no submit.jl
    ```
 
-4. Upload `dist/practicum-submission.zip` to the practicum assignment on Canvas.
+3. Upload `dist/practicum-submission.zip` to the practicum assignment on Canvas.

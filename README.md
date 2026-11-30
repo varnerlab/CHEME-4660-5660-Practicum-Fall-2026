@@ -2,7 +2,7 @@
 
 > **Does the fund you design hold up from the backtest to the stress test to a live market?**
 
-We'll start each fund with USD 100,000. You will compare two funds on historical prices and synthetic markets, then choose one to trade in an Alpaca paper account. A fund's **sleeves** are the parts that hold equities, options, and fixed income. You will read the results of the backtest, the stress test, and the paper test in one fund report.
+An angel investor has put USD 100,000 into your new proprietary trading firm, a firm that trades its own capital. You will compare two funds on historical prices and synthetic markets, then choose one to trade in an Alpaca paper account. A fund's **sleeves** are the parts that hold equities, options, and fixed income. You will read the results of the backtest, the stress test, and the paper test in one fund report.
 
 | Track | What you will design | Handout |
 |:--|:--|:--|
