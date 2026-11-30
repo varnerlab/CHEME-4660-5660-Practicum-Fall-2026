@@ -15,7 +15,7 @@
 #   β           Vector{Float64}  market sensitivity of each stock (dimensionless)
 #   σ_ε         Vector{Float64}  residual risk of each stock (1/yr)
 #   σ_m         Float64          risk of the market (1/yr)
-#   γ           Vector{Float64}  score of each stock, between -1 and 1 (dimensionless)
+#   γ           Vector{Float64}  preference weight of each stock, between -1 and 1 (dimensionless)
 #   w           Vector{Float64}  weight of each stock; the weights are not negative and add to 1
 #   shares      Float64          shares of the stock the fund holds
 #   price       Float64          price of the stock (USD per share)
@@ -152,22 +152,22 @@ end
     utility_weights(γ::Vector{Float64}) -> Vector{Float64}
 
 Find the weights of the utility basket. An investor with Cobb–Douglas utility puts the share
-`wᵢ = max(γᵢ, 0) / Σⱼ max(γⱼ, 0)` of the wealth in stock `i`, where `γᵢ` is the score of the stock, a
-number between -1 and 1. A stock with a score that is not positive gets the weight `0.0`.
+`wᵢ = max(γᵢ, 0) / Σⱼ max(γⱼ, 0)` of the wealth in stock `i`, where `γᵢ` is the preference weight of the
+stock, a number between -1 and 1. A stock whose preference weight is not positive gets `wᵢ = 0.0`.
 
 ### Arguments
 
-- `γ`: The score of each stock, between `-1` and `1` (dimensionless).
+- `γ`: The preference weight of each stock, between `-1` and `1` (dimensionless).
 
 ### Returns
 
 - `w`: The weight of each stock, in the order of `γ`. The weights are not negative and add to `1.0`.
-  When no score is positive, every weight is `0.0`, and the sleeve holds cash.
+  When no preference weight is positive, every weight is `0.0`, and the sleeve holds cash.
 
 ### Method
 
-The supplied code replaces each negative score with `0.0`, adds up the results, and divides
-each result by that sum.
+The supplied code replaces each negative preference weight with `0.0`, adds up the results, and
+divides each result by that sum.
 
 ### Course references
 
@@ -175,7 +175,7 @@ each result by that sum.
 """
 function utility_weights(γ::Vector{Float64})::Vector{Float64}
 
-    # Keep the positive part of each score -
+    # Keep the positive part of each preference weight -
     n = length(γ);
     positive = zeros(n);
     for i ∈ 1:n

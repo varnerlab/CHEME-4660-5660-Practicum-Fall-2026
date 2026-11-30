@@ -24,7 +24,7 @@ SPY is the exchange-traded fund that tracks the S&P 500.
 
 | Sleeve | Choices |
 |:--|:--|
-| Equity | **Minimum variance** uses your list of tickers. The **utility basket** holds the highest-scoring stocks in each sector. **Betting against beta** buys low-beta stocks and sells short high-beta stocks. |
+| Equity | **Minimum variance** uses your list of tickers. The **utility basket** holds the stocks with the highest preference weights in each sector. **Betting against beta** buys low-beta stocks and sells short high-beta stocks. |
 | Options | Use **covered calls**, **cash-secured puts**, **protective puts**, or **vertical spreads** from the Standard menu. The **wheel** sells a cash-secured put, writes covered calls on the shares bought at assignment, and returns to selling puts after the shares are called away. |
 | Fixed income | **TLT** holds long-term US Treasury bonds. **SGOV** holds short-term Treasury bills. **USDG** is a stablecoin that the fund's books credit with a daily reward. |
 

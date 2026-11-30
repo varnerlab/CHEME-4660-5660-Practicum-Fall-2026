@@ -41,7 +41,7 @@ function check_minimum_variance()::Bool
 end
 
 """
-Return whether the utility part excludes the negative score and splits the weight.
+Return whether the utility part leaves out the stock with a negative preference weight and splits the sleeve.
 
 ### Arguments
 
@@ -60,7 +60,7 @@ Compare the student function on fixed inputs with the expected result.
 Portfolio construction and options.
 """
 function check_utility_weights()::Bool
-    # The negative score gets no weight, and the two positive scores share the sleeve -
+    # The stock with a negative preference weight gets the weight 0.0, and the other two stocks share the sleeve -
     return utility_weights([0.5, -0.2, 0.3]) ≈ [0.625, 0.0, 0.375];
 end
 

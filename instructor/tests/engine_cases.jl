@@ -387,7 +387,7 @@ end
         v = base[t];
         α = copy(v.α);
         if t <= 10
-            # A large negative α makes every γ score negative -
+            # A large negative α makes every preference weight negative -
             α = fill(-10.0, length(v.α));
         end
         push!(views, MarketView(v.date, v.tickers, v.close, v.history, v.sector, v.tbill, v.expirations, α, v.β, v.σ_ε,
@@ -397,7 +397,7 @@ end
         tickers = ["AAPL", "MSFT", "JPM", "XOM", "KO", "PG", "JNJ", "HD", "CAT", "LIN"]);
     result = run_fund(fund, views, s);
     @test length(result.records) == length(views)
-    @test any(n -> occursin("no stock in the utility basket has a positive γ score", n), result.notes)
+    @test any(n -> occursin("no stock in the utility basket has a positive preference weight", n), result.notes)
     @test isempty(error_notes(result.notes))
     # On the first day, the fund buys only SGOV, and the equity sleeve stays in cash -
     first_day = filter(row -> row.date == views[1].date, result.trades);

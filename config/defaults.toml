@@ -88,5 +88,5 @@ half_life = 63.0
 # Weight of the fixed estimates against the new data when the estimates are updated (trading days of data).
 prior_weight = 63.0
 
-# Lowest |β| used in the γ scores and lowest basket β in betting against beta (ratio).
+# Lowest |β| used in the preference weights and lowest basket β in betting against beta (ratio).
 "β_floor" = 0.1

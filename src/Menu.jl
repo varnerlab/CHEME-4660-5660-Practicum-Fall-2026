@@ -17,8 +17,8 @@
 # The file reads from top to bottom:
 #   1. pick_days                the pick days of a run and the reason for each pick
 #   2. pick_today!              records today's market state and says whether today is a pick day
-#   3. gamma_scores             the γ score of each stock
-#   4. gamma_basket             the stocks with the highest γ scores in each sector
+#   3. gamma_scores             the preference weight γ of each stock
+#   4. gamma_basket             the stocks with the highest preference weights in each sector
 #   5. market_risk!             the risk of the market, σ_m, from data/estimates.csv
 #   6. usable_columns           the columns of the view that hold a fund's tickers with a price and estimates
 #   7. minimum_variance_targets the target shares of the minimum variance sleeve
@@ -70,7 +70,7 @@
 #   α, β, σ_ε       Vector{Float64}  the estimates of each ticker: growth rate (1/yr), market sensitivity
 #                                    (dimensionless), and residual risk (1/yr)
 #   σ_m             Float64          the risk of the market: the standard deviation of the growth rate of SPY (1/yr)
-#   γ               Vector{Float64}  the γ score of each stock, between -1 and 1, from tanh (dimensionless)
+#   γ               Vector{Float64}  the preference weight of each stock, between -1 and 1, from tanh (dimensionless)
 #   w               Vector{Float64}  the weight of each stock in the sleeve (fraction)
 #   equity          Float64          the fund's equity today, before its orders (USD)
 #   sleeve_value    Float64          the value the equity sleeve trades to: equity_weight × leverage × equity (USD)
@@ -239,7 +239,7 @@ end
 """
     gamma_scores(α::Vector{Float64}, β::Vector{Float64}, g̃_M::Float64, ξ::Float64, β_floor::Float64) -> Vector{Float64}
 
-Compute the γ score of each stock from its estimates and the two market signals.
+Compute the preference weight γ of each stock from its estimates and the two market signals.
 
 ### Arguments
 
@@ -251,22 +251,23 @@ Compute the γ score of each stock from its estimates and the two market signals
 
 ### Returns
 
-- `γ`: The score of each stock, between `-1` and `1`, in the order of `α`.
+- `γ`: The preference weight of each stock, between `-1` and `1`, in the order of `α`.
 
 ### Method
 
-The score of stock `i` is `γ[i] = tanh((α[i] + β[i] g̃_M) / max(|β[i]|, β_floor)^ξ)`. The numerator is the expected
-growth rate of the stock. When the market is falling (`ξ > 0`), a stock with a small market sensitivity gets a larger
-score, and when the market is rising (`ξ < 0`), a stock with a large market sensitivity does.
+The preference weight of stock `i` is `γ[i] = tanh((α[i] + β[i] g̃_M) / max(|β[i]|, β_floor)^ξ)`. The numerator is
+the expected growth rate of the stock. When the market is falling (`ξ > 0`), a stock with a small market sensitivity
+gets a larger preference weight, and when the market is rising (`ξ < 0`), a stock with a large market sensitivity
+does.
 
 ### Course references
 
-The γ scores of the utility portfolio, from the market-state signal and the single-index model, from the lecture on
-updating the single-index model.
+The preference weights of the utility portfolio, from the market-state signal and the single-index model, from the
+lecture on updating the single-index model.
 """
 function gamma_scores(α::Vector{Float64}, β::Vector{Float64}, g̃_M::Float64, ξ::Float64, β_floor::Float64)::Vector{Float64}
 
-    # The score of each stock -
+    # The preference weight of each stock -
     n = length(α);
     γ = zeros(n);
     for i ∈ 1:n
@@ -278,18 +279,19 @@ end
 """
     gamma_basket(γ::Vector{Float64}, sector::Vector{String}; N::Int) -> Vector{Int}
 
-Pick the `N` stocks with the highest γ scores in each sector.
+Pick the `N` stocks with the highest preference weights in each sector.
 
 ### Arguments
 
-- `γ`: The γ score of each stock.
+- `γ`: The preference weight of each stock.
 - `sector`: The sector of each stock, in the order of `γ`.
 - `N`: The number of stocks to pick in each sector.
 
 ### Returns
 
 - The positions in `γ` of the picked stocks, in increasing order. A sector with `N` stocks or fewer gives all of its
-  stocks. The basket holds the `N` highest scores of each sector, even when some of them are negative.
+  stocks. The basket holds the `N` stocks with the highest preference weights in each sector, even when some of those
+  preference weights are negative.
 
 ### Errors
 
@@ -297,14 +299,14 @@ Pick the `N` stocks with the highest γ scores in each sector.
 
 ### Method
 
-For each sector in alphabetical order, list its stocks, sort them from the highest score to the lowest with
-`sortperm`, and keep the first `N`. When two stocks of a sector have the same score, the one that comes first in `γ`
-goes first.
+For each sector in alphabetical order, list its stocks, sort them from the highest preference weight to the lowest
+with `sortperm`, and keep the first `N`. When two stocks of a sector have the same preference weight, the one that
+comes first in `γ` goes first.
 
 ### Course references
 
-The utility basket: the stocks with the highest γ scores in each sector, from the lecture on updating the
-single-index model.
+The utility basket: the stocks with the highest preference weights in each sector, from the lecture on updating
+the single-index model.
 """
 function gamma_basket(γ::Vector{Float64}, sector::Vector{String}; N::Int)::Vector{Int}
 
@@ -320,23 +322,23 @@ function gamma_basket(γ::Vector{Float64}, sector::Vector{String}; N::Int)::Vect
     sector_names = sort(unique(sector));
     basket = Int[];
 
-    # Pick the N highest scores in each sector -
+    # Pick the N stocks with the highest preference weights in each sector -
     for s ∈ 1:length(sector_names)
 
-        # The positions of the stocks of this sector, and their scores -
+        # The positions of the stocks of this sector, and their preference weights -
         members = Int[];
         for i ∈ 1:length(sector)
             if sector[i] == sector_names[s]
                 push!(members, i);
             end
         end
-        scores = zeros(length(members));
+        sector_γ = zeros(length(members));
         for m ∈ 1:length(members)
-            scores[m] = γ[members[m]];
+            sector_γ[m] = γ[members[m]];
         end
 
-        # The highest score first. A sector with fewer than N stocks gives all of them -
-        order = sortperm(scores; rev = true);
+        # The highest preference weight first. A sector with fewer than N stocks gives all of them -
+        order = sortperm(sector_γ; rev = true);
         number_to_pick = min(N, length(members));
         for m ∈ 1:number_to_pick
             push!(basket, members[order[m]]);
@@ -512,19 +514,20 @@ Find the target shares of the utility basket.
 - `fund`: The fund's settings. The basket picks from `fund.tickers`, `fund.basket_per_sector` stocks in each sector.
 - `view`: Today's market view.
 - `sleeve_value`: The value the sleeve trades to (USD).
-- `settings`: The graded settings. The γ scores read `β_floor`.
+- `settings`: The graded settings. The preference weights read `β_floor`.
 - `notes`: The notes of the run. The function adds a note when the sleeve holds cash.
 
 ### Returns
 
-- The target shares of each stock of the basket. An empty table, when no stock of the basket has a positive γ score,
-  puts the sleeve in cash until the next pick day.
+- The target shares of each stock of the basket. An empty table, when no stock of the basket has a positive preference
+  weight, puts the sleeve in cash until the next pick day.
 
 ### Method
 
-1. Compute the γ score of each ticker with `gamma_scores`, from today's estimates and market signals.
-2. Pick the stocks with the highest scores in each sector with `gamma_basket`.
-3. Pass the scores of the basket to your `utility_weights`. The target of stock `i` is `w[i] × sleeve_value / close[i]` shares.
+1. Compute the preference weight of each ticker with `gamma_scores`, from today's estimates and market signals.
+2. Pick the stocks with the highest preference weights in each sector with `gamma_basket`.
+3. Pass the preference weights of the basket to your `utility_weights`. The target of stock `i` is
+   `w[i] × sleeve_value / close[i]` shares.
 
 ### Course references
 
@@ -543,7 +546,7 @@ function utility_basket_targets(fund::NamedTuple, view::MarketView, sleeve_value
         return targets;
     end
 
-    # The γ score and the sector of each ticker -
+    # The preference weight and the sector of each ticker -
     α = zeros(n);
     β = zeros(n);
     sector = String[];
@@ -554,21 +557,22 @@ function utility_basket_targets(fund::NamedTuple, view::MarketView, sleeve_value
     end
     γ = gamma_scores(α, β, view.g̃_M, view.ξ, settings.β_floor);
 
-    # The basket: the highest scores in each sector, and their scores -
+    # The basket, and the preference weights of its stocks -
     basket = gamma_basket(γ, sector; N = fund.basket_per_sector);
     γ_basket = zeros(length(basket));
     for m ∈ 1:length(basket)
         γ_basket[m] = γ[basket[m]];
     end
 
-    # The weights from your utility_weights. When no score is positive, every weight is 0 and the sleeve holds cash -
+    # The weights from your utility_weights. When no preference weight is positive, every weight is 0 and the sleeve
+    # holds cash -
     w = utility_weights(γ_basket);
     total = 0.0;
     for m ∈ 1:length(w)
         total = total + w[m];
     end
     if total <= 0.0
-        push!(notes, "$(view.date): no stock in the utility basket has a positive γ score, so the equity sleeve holds cash until the next pick day.");
+        push!(notes, "$(view.date): no stock in the utility basket has a positive preference weight, so the equity sleeve holds cash until the next pick day.");
         return targets;
     end
 

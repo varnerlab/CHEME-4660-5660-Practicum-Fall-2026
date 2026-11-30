@@ -36,7 +36,7 @@
 #   seed                seed of the random numbers (integer)
 #   repick_interval     days between two picks of a sleeve (trading days)
 #   half_life, prior_weight   weights of the update of the estimates (trading days)
-#   β_floor             lowest |β| used in the γ scores and lowest basket β in betting against beta (ratio)
+#   β_floor             lowest |β| used in the preference weights and lowest basket β in betting against beta (ratio)
 #
 # Names in the NamedTuple of one fund (fund_settings), with their units. config/funds.toml explains each choice:
 #   name                 the name of the fund's table in config/funds.toml, such as "fund_a"

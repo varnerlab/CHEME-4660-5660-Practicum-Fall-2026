@@ -21,7 +21,7 @@ deploy = "fund_a"
 # The fund uses the menu of sleeves (Standard and Advanced tracks).
 design = "menu"
 
-# The equity sleeve holds the utility basket: the stocks with the highest γ scores in each sector, with your utility weights.
+# The equity sleeve holds the utility basket: the stocks with the highest preference weights in each sector, weighted by your utility_weights function.
 equity = "utility_basket"
 
 # The equity sleeve holds 40% of the fund's equity.
@@ -30,7 +30,7 @@ equity_weight = 0.40
 # The stocks the basket picks from. An empty list means every stock of the universe.
 tickers = []
 
-# The basket picks the 3 stocks with the highest γ scores in each sector.
+# The basket picks the 3 stocks with the highest preference weights in each sector.
 basket_per_sector = 3
 
 # The fund uses the fixed estimates, fitted on 2016 to 2024.

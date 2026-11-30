@@ -695,7 +695,7 @@ end
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# The pick days, the γ scores, and the basket (ported from the course).
+# The pick days, the preference weights, and the basket (ported from the course).
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "pick days" begin
@@ -719,7 +719,7 @@ end
     @test_throws ArgumentError pick_days(zeros(3); repick_interval = 0)
 end
 
-@testset "γ scores and the basket" begin
+@testset "preference weights and the basket" begin
     α = [0.1, -0.2, 0.05];
     β = [1.2, 0.05, -0.8];
     γ = gamma_scores(α, β, 0.15, 0.4, 0.1);

@@ -12,7 +12,7 @@
 using SHA: sha256;
 
 # The SHA-256 of the supplied graded settings -
-const PRACTICUM_DEFAULTS_SHA256 = "00bbf6bed2659d87ba3e1ceb1525ff152c6e457ccffda28a9d4fcde127d1117b";
+const PRACTICUM_DEFAULTS_SHA256 = "bbc3fd2d3d5d34800d38fc32f0ced4f6fae60513e157ccc597b64077c3d2f5ab";
 
 """
 Run a check and record its error message if it fails.
