@@ -1,12 +1,12 @@
 # The Alpaca Server
-This folder holds a [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that connects an AI assistant, either the [Claude Code command-line tool](https://code.claude.com/docs/en/overview) or the [Codex command-line tool](https://developers.openai.com/codex/cli), to your [Alpaca paper trading account](https://docs.alpaca.markets/docs/paper-trading). In the paper test, the assistant uses this server to place the orders of the day's ticket. The server runs with the practicum's Julia environment, the folder above this one, so it uses the same Alpaca package as `run.jl paper`.
+This folder holds a [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that connects an AI assistant, either the [Claude Code command-line tool](https://code.claude.com/docs/en/overview) or the [Codex command-line tool](https://developers.openai.com/codex/cli), to your [Alpaca paper trading account](https://docs.alpaca.markets/docs/paper-trading). In the paper test, the assistant uses this server to place the orders of the day's ticket.
 
-`PAPER-TRADING.md`, in the practicum folder, walks through the whole paper test. This file covers the server.
+The [paper-trading guide](../PAPER-TRADING.md) walks through the whole paper test. This file covers the server.
 
 ___
 
 ## Setup
-1. __Add your credentials.__ Copy `conf/apidata-template.toml` to `~/.alpaca/apidata.toml`, and paste the key and secret from your [Alpaca paper dashboard](https://app.alpaca.markets/paper/dashboard/overview) between the quotes. `run.jl paper` reads the same file. To keep the file somewhere else, set `ALPACA_CREDENTIALS` to its absolute path. Start your assistant after you save the file, because the server reads the file when it starts.
+1. __Add your credentials.__ Follow the [paper-trading guide](../PAPER-TRADING.md#set-up-your-paper-account) to copy `conf/apidata-template.toml` to `~/.alpaca/apidata.toml`, and paste the key and secret from your [Alpaca paper dashboard](https://app.alpaca.markets/paper/dashboard/overview) between the quotes. `run.jl paper` reads the same file. To keep the file somewhere else, set `ALPACA_CREDENTIALS` to its absolute path. Start your assistant after you save the file, because the server reads the file when it starts.
 2. __Install an assistant.__ Install the Claude Code or the Codex command-line tool. Claude Code needs a Claude plan or a Claude Console account. Codex needs a ChatGPT plan or an OpenAI API key.
 
 The server works only with paper accounts: it refuses a credentials file whose endpoint is not `https://paper-api.alpaca.markets/v2`. It also refuses a credentials file inside the practicum folder, so that a commit or a submission never carries your keys. The server never sends your key and secret to the assistant.
@@ -30,19 +30,7 @@ Claude Code and Codex ask you to approve each tool call before the order is sent
 ___
 
 ## The Tools
-The server has 74 tools in seven groups: the account, orders and positions, watchlists, stocks, options, crypto, and news and other market data. The tools for stocks outside the US, company logos, and bond prices need a paid market-data subscription, and they return an error on a free paper account.
-
-The `submit_order`, `submit_option_order`, and `submit_crypto_order` tools place orders for stocks and ETFs, option contracts, and USDG. Each leg of an option order names its `position_intent`: `buy_to_open` or `sell_to_open` opens a position, and `buy_to_close` or `sell_to_close` closes one. The other tools read the account, the positions, the orders, and the market data, so you can also ask the assistant about your account in plain English.
-
-___
-
-## The Server Code
-* The [server.jl](server.jl) file loads the code, reads the credentials file, builds the server, and answers the messages from the assistant.
-* The [src/Catalog.jl](src/Catalog.jl) file holds the instructions that the server sends to the assistant, and builds the server from the tools of each group.
-* Each file in [src/catalog](src/catalog) holds the tools of one group: the name, description, and inputs of each tool, and the code that runs it.
-* The [src/Tools.jl](src/Tools.jl) file checks the inputs of each tool call and turns each result into table rows for the assistant.
-* The [src/Utility.jl](src/Utility.jl) file reads the credentials file and checks that it uses the paper endpoint.
-* The [src/Server.jl](src/Server.jl), [src/Types.jl](src/Types.jl), and [src/Factory.jl](src/Factory.jl) files hold the code that answers each message and the types that describe a tool and a server.
+The `submit_order`, `submit_option_order`, and `submit_crypto_order` tools place orders for stocks and ETFs, option contracts, and USDG. The other tools read the account, the positions, the orders, and the market data, so you can also ask the assistant about your account in plain English. The tools for stocks outside the US, company logos, and bond prices need a paid market-data subscription, and they return an error on a free paper account.
 
 ___
 

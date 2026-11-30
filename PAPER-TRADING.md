@@ -4,13 +4,33 @@ You will run one of your two funds in your own Alpaca paper account. `run.jl pap
 
 ## Set up your paper account
 
-1. Start with a fresh Alpaca paper account: no positions, no open orders, and equity (the account's total value) of at least USD 99,000. If your account is not fresh, open a new paper account in the paper dashboard. A new paper account starts with USD 100,000 and has its own API key and secret. Use the API key and secret of the paper account you will trade.
-2. Copy the credentials template to `~/.alpaca/apidata.toml`. Keep the paper endpoint as given and replace the key and secret placeholders in your copy. If you use a different file, set `ALPACA_CREDENTIALS` to its absolute path in the terminal where you run Julia. Keep the credentials file outside the practicum folder and treat the key and secret like passwords. If you use an AI assistant, start it in the terminal where you run Julia, after you save the file, because the Alpaca server reads the file when it starts. [Credentials template](alpaca-mcp/conf/apidata-template.toml)
-3. Set `deploy` to the name of the fund you chose after comparing the backtest and stress test. Use the same fund settings throughout the paper test so the report describes one fund. [Fund settings](config/funds.toml)
+1. Start with a fresh Alpaca paper account: no positions, no open orders, and equity (the account's total value) of at least USD 99,000. If your account is not fresh, choose **Open New Paper Account** in the [Alpaca paper dashboard](https://app.alpaca.markets/paper/dashboard/overview). A new paper account starts with USD 100,000 and needs its own API key and secret, which the dashboard shows under **API Keys**, in the panel on the right side of the page. Use the key and secret of the paper account you will trade.
+2. Copy the credentials template, [`alpaca-mcp/conf/apidata-template.toml`](alpaca-mcp/conf/apidata-template.toml), to `apidata.toml` in a folder named `.alpaca` in your home folder, and open the copy in VS Code. Finder cannot make a folder whose name starts with a dot, so run these commands in a terminal in the practicum folder.
+
+   On a Mac:
+
+   ```text
+   mkdir -p ~/.alpaca
+   cp alpaca-mcp/conf/apidata-template.toml ~/.alpaca/apidata.toml
+   open -a "Visual Studio Code" ~/.alpaca/apidata.toml
+   ```
+
+   On Windows, in PowerShell, the default terminal of VS Code:
+
+   ```text
+   New-Item -ItemType Directory -Force -Path $HOME\.alpaca
+   copy alpaca-mcp\conf\apidata-template.toml $HOME\.alpaca\apidata.toml
+   code $HOME\.alpaca\apidata.toml
+   ```
+
+3. In the copy, replace the key and secret placeholders with the key and secret of your paper account, keep the paper endpoint as given, and save the file. Treat the key and secret like passwords. `run.jl paper` refuses a credentials file inside the practicum folder, so that a submission never carries your keys.
+4. Set `deploy` in [`config/funds.toml`](config/funds.toml) to the name of the fund you chose after comparing the backtest and stress test. Use the same fund settings throughout the paper test so the report describes one fund.
 
 ## Run and place a ticket
 
-Run `run.jl paper` from the practicum folder each trading day after 10:00 AM ET, while the market is open. Right after the 9:30 AM ET open, some stocks have not traded yet, and the run leaves them out. The first run checks for a fresh account. Each later run asks Alpaca to cancel open practicum orders, reads confirmed fills and positions, updates the fund's books, and writes a new ticket using the latest prices and quotes. Alpaca accepts the sale of a covered call only when the account already holds the shares, so a ticket that buys the shares of a covered call leaves out the call. Run `run.jl paper` again once those shares fill, and that run sells the call.
+On each trading day of the paper test, run `run.jl paper` from the practicum folder after 10:00 AM ET, while the market is open. Right after the 9:30 AM ET open, some stocks have not traded yet, and the run leaves them out. The first run checks for a fresh account. Each later run asks Alpaca to cancel open practicum orders, reads confirmed fills and positions, updates the fund's books, and writes a new ticket using the latest prices and quotes.
+
+When Alpaca does not list the fund's strike or expiration, the ticket moves the option to the nearest listed contract and records the change, or explains why it dropped the order. Alpaca accepts the sale of a covered call only when the account already holds the shares, so a ticket that buys the shares of a covered call leaves out the call. Run `run.jl paper` again once those shares fill, and that run sells the call.
 
 ### Place the ticket from the terminal
 
@@ -28,23 +48,25 @@ julia --project=. --startup-file=no run.jl paper --send
    julia --project=. --startup-file=no run.jl paper
    ```
 
-2. Open the Markdown ticket at the printed path. Review its orders, quantities, limit prices, and notes. When the fund's strike or expiration is not listed, the ticket records the change or explains why the order was dropped.
-3. Start Claude Code or Codex in the practicum folder and enable the bundled `alpaca` server when prompted. Ask the assistant to **place the orders in the ticket path printed by the command**. Confirm the tool calls for that ticket. [Alpaca server](alpaca-mcp/)
+2. Open the Markdown ticket at the printed path. Review its orders, quantities, limit prices, and notes.
+3. Start Claude Code or Codex in the practicum folder and enable the bundled `alpaca` server when prompted. Start the assistant after you save the credentials file, because the server reads the file when it starts. Ask the assistant to **place the orders in the ticket path printed by the command**. Confirm the tool calls for that ticket. See the [Alpaca server guide](alpaca-mcp/README.md) for the setup of each assistant.
 
 Use one way to place a ticket. A second run on the same day asks Alpaca to cancel earlier open practicum orders and writes a new ticket with new tags.
 
 ## Read the paper results
 
-Run on at least five distinct trading days. Look for a matched fill with a positive quantity in each of the equity, fixed income, and options sleeves. A partial fill counts once Alpaca confirms the quantity. A fill whose tag, symbol, side, or ordered quantity differs from the ticket appears as unmatched. If you need to record the last ticket's fills before the deadline, wait for the fills, run `run.jl paper` again, and leave the new ticket unsent.
+Run on at least five distinct trading days. Your paper log needs a matched fill with a positive quantity in each of the equity, fixed income, and options sleeves. When the checker runs, `results/Report.md` says how many more trading days and which sleeves the log still needs. A partial fill counts once Alpaca confirms the quantity. A fill whose tag, symbol, side, or ordered quantity differs from the ticket appears as unmatched.
+
+Each run records the fills of the earlier tickets, so the fills of your last ticket count only after one more run. Wait for those orders to fill, run `run.jl paper` again, and do not place the orders of the new ticket.
 
 ```text
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html` and compare the paper fills and fund value with the model results. The paper section reads `logs/paper/fills.csv` and `logs/paper/books.csv`. The ledger, `logs/paper/ledger.csv`, credits distributions and USDG rewards, and charges dividends owed on shorts and interest on margin loans. The report uses the fund value after the ledger adjustments. Leave the paper logs as the paper test wrote them.
+Open `results/FundReport.html` in a web browser and compare the paper fills and the fund value with the **Backtest** and **Stress test** sections. The paper section reads `logs/paper/fills.csv` and `logs/paper/books.csv`. The ledger, `logs/paper/ledger.csv`, credits distributions and USDG rewards, and charges dividends owed on shorts and interest on margin loans. A distribution is a cash payment, such as a dividend, that a stock or ETF makes to its holders. The report uses the fund value after the ledger adjustments. Leave the paper logs as the paper test wrote them.
 
 ## Margin and fixed income
 
-The stock maintenance requirement is 30% of the long stock value plus 30% of the short stock value. The books charge 6.50% per year on the overnight loan, with a daily charge for each calendar day. The paper ticket puts margin-call orders before the fund's own orders. SGOV and TLT shares can secure short options. USDG is a stablecoin that cannot back a margin loan, so the maintenance requirement includes the full value of any USDG holding. The books credit USDG with a 7% annual reward. In the stress test, USDG can lose its USD 1.00 peg for part of a path.
+The books apply these rules in the backtest, the stress test, and the paper test. The stock maintenance requirement is 30% of the long stock value plus 30% of the short stock value. The books charge 6.50% per year on the margin loan, with a daily charge for each calendar day. The paper ticket puts margin-call orders before the fund's own orders. SGOV and TLT shares can secure short options. USDG is a stablecoin that cannot back a margin loan, so the maintenance requirement includes the full value of any USDG holding. The books credit USDG with a 7% annual reward. In the stress test, USDG can lose its USD 1.00 peg for part of a path.
 
 **A margin call after a 35% price fall.** A fund starts with USD 200,000 in stock and a USD 100,000 loan. The fund reaches the 30% maintenance line after the stock falls 28.6%. At a 35% fall, the stock is worth USD 130,000 and the fund's equity is USD 30,000. The fund must sell USD 30,000 in stock and use the proceeds to repay part of the loan. If the price then recovers fully, the fund ends near USD 84,000 before trading costs and interest. A fund that put USD 100,000 into the same stock with no loan ends at USD 100,000.

@@ -21,15 +21,15 @@ An angel investor has put USD 100,000 into your new proprietary trading firm. Yo
 ## Getting started
 
 1. Download the practicum ZIP linked from the Canvas assignment and extract it.
-2. Open the extracted folder containing `Project.toml` in VS Code, and open a terminal in that folder. Use Julia `1.12.7`. [Project.toml](Project.toml)
+2. Open the extracted folder containing `Project.toml` in VS Code, and open a terminal in that folder. Use Julia `1.12.7`.
 3. Install the packages. This step needs internet access.
 
    ```text
    julia --project=. --startup-file=no -e "using Pkg; Pkg.instantiate()"
    ```
 
-4. Follow your track handout. Answer Question 1 before writing code. Use the paper-trading guide when your fund is ready for the paper test. [Paper-trading guide](PAPER-TRADING.md)
+4. Follow your track handout. Answer Question 1 before writing code. When your fund is ready for the paper test, follow the [paper-trading guide](PAPER-TRADING.md).
 
 ## Optional notebooks
 
-The notebooks use the same fund settings as the terminal commands. Check and submit your work with the commands in your track handout. The paper notebook writes a ticket for an AI assistant to place. Without an assistant, run `run.jl paper --send` in a terminal in place of the paper notebook, as the paper-trading guide shows. [Backtest](notebooks/Backtest.ipynb) · [Stress test](notebooks/StressTest.ipynb) · [Paper test](notebooks/PaperTest.ipynb)
+The notebooks use the same fund settings as the terminal commands. Check and submit your work with the commands in your track handout. The paper notebook writes a ticket for an AI assistant to place. Without an assistant, run `run.jl paper --send` in a terminal in place of the paper notebook, as the paper-trading guide shows. See the [backtest](notebooks/Backtest.ipynb), [stress test](notebooks/StressTest.ipynb), and [paper test](notebooks/PaperTest.ipynb) notebooks.

@@ -139,14 +139,16 @@ leverage = 1.0
 # estimates = "updated"
 
 # The wheel on the option tickers: sell a cash-secured put, sell covered calls on the shares an assignment buys, and
-# sell a put again after the calls take the shares away. Weekly options suit the wheel.
+# sell a put again after the calls take the shares away. A paper wheel needs tickers that list weekly options, and
+# the paper run stops and names any wheel ticker that does not.
 # options = "wheel"
 # days_to_expiration = 7
 
 # ------------------------------------------------------------------------------------------------------------------
 # Example funds for the Expert track: the example decide function of src/Expert.jl, with 60% and with 80% of the
-# equity in SPY. To use them, set TRACK.txt to expert, delete fund A and fund B above, and delete the # of each
-# example line below. The two Expert funds must differ in at least one of their expert_settings.
+# equity in SPY. To use them, set TRACK.txt to expert, delete fund A and fund B above, and delete the # at the start
+# of each line below that holds a table name or a setting, such as # [fund_a] and # spy_weight = 0.60. Keep the #
+# of the comment sentences. The two Expert funds must differ in at least one of their expert_settings.
 # ------------------------------------------------------------------------------------------------------------------
 
 # Fund A of the Expert track. The engine runs your decide function in place of the menu.

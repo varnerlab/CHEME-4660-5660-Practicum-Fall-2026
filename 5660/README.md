@@ -28,8 +28,8 @@ A fund can hold three **sleeves**: an equity sleeve, an options sleeve, and a fi
 
 - Choose fixed estimates fitted on the 2016–2024 prices or updated estimates of the single-index model. Updated estimates use exponentially weighted least squares to give recent trading days more weight. Set `estimates` to `"updated"` for a fund that uses updated estimates.
 - Betting against beta uses stocks that Alpaca marks shortable and easy to borrow.
-- For a paper wheel, choose tickers that list weekly options.
-- The `leverage` setting ranges from `1.0` to `2.0` and multiplies the equity sleeve's share of the fund.
+- For a paper wheel, choose tickers that list weekly options. The paper run stops and names any wheel ticker that does not.
+- The `leverage` setting ranges from `1.0` to `2.0` and multiplies the equity sleeve's share of the fund. A fund that borrows or sells short follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income).
 
 See the list of [available tickers](../data/universe.csv) and the [Standard menu](../4660/README.md#design-two-funds).
 

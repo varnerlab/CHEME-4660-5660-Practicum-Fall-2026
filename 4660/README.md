@@ -26,7 +26,7 @@ A fund can hold three **sleeves**: an equity sleeve, an options sleeve, and a fi
 | Options | **Covered calls** use shares to cover the calls the fund sells. **Cash-secured puts** set aside collateral for shares the fund may have to buy. **Protective puts** hedge individual stock positions, or hedge the whole equity sleeve with SPY puts sized to the sleeve's beta. SPY is the exchange-traded fund that tracks the S&P 500. **Vertical spreads** pair a bought option and a sold option of the same kind and expiration at different strikes. |
 | Fixed income | **TLT** holds long-term US Treasury bonds. **SGOV** holds short-term Treasury bills. **USDG** is a stablecoin that the fund's books credit with a daily reward. |
 
-Both funds use fixed estimates of the single-index model fitted on the 2016–2024 prices. The `leverage` setting ranges from `1.0` to `2.0`. Above `1.0`, the fund borrows to buy more stock for the equity sleeve. See the list of [available tickers](../data/universe.csv).
+Both funds use fixed estimates of the single-index model fitted on the 2016–2024 prices. The `leverage` setting ranges from `1.0` to `2.0`. Above `1.0`, the fund borrows to buy more stock for the equity sleeve and follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income). See the list of [available tickers](../data/universe.csv).
 
 Choose two funds that differ in a setting you want to test. The fund you deploy to the paper test needs all three sleeves, because the paper test needs a fill in each sleeve.
 

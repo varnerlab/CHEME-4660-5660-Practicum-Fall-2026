@@ -1,7 +1,7 @@
 # Practicum Standard responses
 
 Answer each question in one or two short paragraphs. In Questions 2 and 3, cite
-numbers from [your fund report](../results/FundReport.html). Replace each `TODO`
+numbers from your fund report, `results/FundReport.html`. Replace each `TODO`
 line with your answer. Keep the marker lines around each answer, because the
 checker reads those lines.
 
@@ -23,7 +23,7 @@ TODO: Answer Question 2.
 
 ## 3. Which fund did you deploy?
 
-Explain your choice using the deployment gates. Cite numbers from the **Paper test** and another section of the report. Explain a difference between the paper test and that section, using a fill, an option price, or a distribution credit.
+Explain your choice using the deployment gates. Cite numbers from the **Paper test** and another section of the report. Explain one difference between the paper test and that section, such as an order that did not fill, a partial fill, a changed strike, an option price away from the model's price, or a distribution credit.
 
 <!-- answer-3:start -->
 TODO: Answer Question 3.

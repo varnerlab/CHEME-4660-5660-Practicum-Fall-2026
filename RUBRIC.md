@@ -1,8 +1,8 @@
 # Practicum grading rubric
 
-The checker runs the public checks for your track and writes
-[results/Report.md](results/Report.md). The teaching team reruns the checks
-with the supplied defaults and reads your three answers.
+The checker runs the checks for your track and writes the results to
+`results/Report.md`. The teaching team reruns the same checks with the graded
+settings in `config/defaults.toml` and reads your three answers.
 
 | Score | Standard (13 checks) | Advanced (16 checks) | Expert (8 checks) |
 |:--|:--|:--|:--|
@@ -11,6 +11,9 @@ with the supplied defaults and reads your three answers.
 | 2 | 7–12 pass | 9–15 pass | 5–7 pass |
 | 3 | All pass | All pass | All pass |
 | 4 | All pass and all three answers are complete | All pass and all three answers are complete | All pass and all three answers are complete |
+
+An answer is complete when it answers each part of its question and the
+numbers it cites match your fund report, `results/FundReport.html`.
 
 Every track has these seven checks:
 
@@ -21,6 +24,8 @@ Every track has these seven checks:
 - Five distinct paper trading days
 - Matched fills in all three sleeves
 - Last paper fund value recorded
+
+The quick stress test runs both funds on 10 synthetic markets in place of 200.
 
 The Standard track adds one check for each of its six functions, and the
 Advanced track adds one for each of its nine. The Expert track adds one check
