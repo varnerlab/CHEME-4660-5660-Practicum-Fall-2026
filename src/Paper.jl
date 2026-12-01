@@ -4491,7 +4491,7 @@ function weekly_options_check(client::AlpacaClient, fund::NamedTuple, date::Date
         if !listed
             throw(ArgumentError("The wheel fund \"$(fund.name)\" sells options on $(ticker), but Alpaca lists no " *
                 "$(ticker) option that expires in the next 10 calendar days. The wheel in the paper test uses weekly " *
-                "options, so choose a ticker with weekly options, such as SPY, in config/funds.toml."));
+                "options, so choose a ticker with true in the weekly_options column of data/universe.csv."));
         end
     end
     return nothing;

@@ -18,19 +18,35 @@ An angel investor has put USD 100,000 into your new proprietary trading firm. Be
 
 ## Design your strategy
 
-Every test calls the `decide(...)` function on each trading day with the market view, the fund's books, the fund's `expert_settings` table, and a `state` dictionary that keeps values from one trading day to the next. The market view holds today's prices, the price history, the T-bill rate, the listed option expirations, and the single-index estimates of each ticker. The fund's books are its record of cash, shares, USDG tokens, and option positions. Return a list of orders for that day. Set each fund's values in its `expert_settings` table in `config/funds.toml`, so both funds run the same function. See the `MarketView`, `Book`, and `Order` types in [`src/Types.jl`](../src/Types.jl).
+You will write one function, `decide(...)`, which the backtest, the stress test, and the paper test call once each trading day. Both funds run the same function, each with its own values in its `expert_settings` table in `config/funds.toml`.
 
-The `decide(...)` function can use any picking rule, which chooses the stocks to hold, and any weighting rule, which splits the money among them. Two supplied functions build on the single-index estimates in the market view. The `gamma_scores(...)` function gives the preference weight of each ticker, and the `gamma_basket(...)` function picks the stocks with the highest preference weights in each sector. The `gamma_scores(...)` function also takes `β_floor`, the lower bound on the magnitude of the market sensitivity β in the preference weight, and `config/defaults.toml` sets `β_floor` to `0.1`. See both functions in [`src/Menu.jl`](../src/Menu.jl).
+| Input | What it holds |
+|:--|:--|
+| The market view, `view` | Today's prices, the price history through today, the T-bill rate, the listed option expirations, and the single-index estimates of each ticker |
+| The fund's books, `book` | The fund's cash, shares, USDG tokens, and option positions |
+| The fund's settings, `settings` | The fund's `expert_settings` table |
+| The state, `state` | A dictionary that keeps values from one trading day to the next |
+
+The function returns the day's orders, a list of `Order` objects. See the `MarketView`, `Book`, and `Order` types in [`src/Types.jl`](../src/Types.jl).
 
 The fund you deploy to the paper test must trade all three sleeves, because the paper test needs a fill in each sleeve. The supplied example trades all three: it holds SPY, the exchange-traded fund that tracks the S&P 500, and TLT, which holds long-term US Treasury bonds, and it sells covered calls on its TLT shares.
 
 | Sleeve | What your strategy can trade |
 |:--|:--|
-| Equity | Stocks or exchange-traded funds from the list of available tickers. Sell short only stocks with `true` in the `shortable` and `easy_to_borrow` columns of that list. |
-| Options | An option order of up to four legs on one ticker from the list, with a listed expiration. Cover each short call and secure each short put. A long option of the same kind and expiration can cover a short option, as in a spread, and the fund sets aside collateral for the most the spread can lose. |
-| Fixed income | TLT, SGOV, or USDG. |
+| Equity | Stocks or exchange-traded funds from the [list of available tickers](../data/universe.csv) |
+| Options | Options on the tickers in that list |
+| Fixed income | TLT, SGOV, or USDG |
 
-Use only the prices through today. Size positions to fit the fund's cash and collateral, with gross stock value at most `2.0` times the fund's equity. A fund that borrows or sells short follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income). The `check_orders(...)` function in [`src/Menu.jl`](../src/Menu.jl) checks each order against these rules and the rules in the table. Each test drops any order that `check_orders(...)` rejects, and the report lists each dropped order with the reason. A dropped order fails the checker's backtest and stress test checks, so `decide` must return only orders that pass. See the list of [available tickers](../data/universe.csv).
+Your strategy can use any picking rule, which chooses the stocks to hold, and any weighting rule, which splits the money among them. Two supplied functions in [`src/Menu.jl`](../src/Menu.jl) build on the market view's single-index estimates. The `gamma_scores(...)` function gives the preference weight of each ticker, and the `gamma_basket(...)` function picks the stocks with the highest preference weights in each sector. Pass `0.1`, the value in `config/defaults.toml`, as the `β_floor` argument of `gamma_scores(...)`.
+
+Each test checks every order with the `check_orders(...)` function in [`src/Menu.jl`](../src/Menu.jl) and drops an order that breaks one of the rules below. The report lists each dropped order with the reason, and a dropped order fails the checker's backtest and stress test checks.
+
+- Sell short only stocks with `true` in the `shortable` and `easy_to_borrow` columns of the [list of available tickers](../data/universe.csv).
+- Give an option order at most four legs.
+- Cover each short call with 100 shares for each contract, and set aside collateral for each short put. In a spread, a long option of the same kind and expiration covers the short option, and the collateral covers the most the spread can lose.
+- Keep the gross stock value, the long plus the short stock value, at most `2.0` times the fund's equity.
+
+Use only the prices through today. Put all legs of an option order on one ticker, at a listed expiration. A fund that borrows or sells short follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income).
 
 1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Expert.md).
 2. Start with the example in [`src/Expert.jl`](../src/Expert.jl). Replace the `error("Complete decide: ...")` line with the example code in the TODO comment above it, and delete the `#` at the start of each line of that code. Then adapt `decide` to your strategy. Keep the function signature.
@@ -45,7 +61,7 @@ julia --project=. --startup-file=no run.jl backtest
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html` in a web browser and read the **Backtest** section. To open the report, double-click the file in Finder or File Explorer. The report compares each fund with four benchmarks: SPY, cash earning the 3-month Treasury bill rate, the fund's equity tickers in equal weights, and a fund that rebalances to 60% SPY and 40% TLT each month. For the Expert examples, the equal-weight benchmark holds every stock in the universe.
+Open `results/FundReport.html` in a web browser and read the **Backtest** section. To open the report, double-click the file in Finder or File Explorer. The report compares each fund with four benchmarks: SPY, cash earning the 3-month Treasury bill rate, the fund's equity tickers in equal weights, and a fund that rebalances to 60% SPY and 40% TLT each month. For the Expert examples, the equal-weight benchmark holds every stock in the list of available tickers.
 
 A backtest runs on the one price history we have. With different prices, the same fund could end with more or less wealth. We'll explore that uncertainty with a stress test.
 

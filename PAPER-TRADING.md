@@ -28,7 +28,7 @@ You will run one of your two funds in your own Alpaca paper account. The `run.jl
 
 ## Run and place a ticket
 
-On each trading day of the paper test, run one of the two paper commands below from the practicum folder after 10:00 AM ET, while the market is open. Right after the 9:30 AM ET open, some stocks have not traded yet, and the run leaves them out. The first run checks for a fresh account. Each later run asks Alpaca to cancel open practicum orders, reads confirmed fills and positions, and updates the fund's books, its record of cash, shares, USDG tokens, and option positions. The run then writes a new ticket using the latest prices and quotes.
+On each trading day of the paper test, run one of the two paper commands below from the practicum folder after 10:00 AM ET, while the market is open. Right after the 9:30 AM ET open, some stocks have not traded yet, and the run leaves them out. The first run checks for a fresh account. Each later run asks Alpaca to cancel the open orders of earlier tickets, reads confirmed fills and positions, and updates the fund's books, its record of cash, shares, USDG tokens, and option positions. The run then writes a new ticket using the latest prices and quotes.
 
 When Alpaca does not list the fund's strike or expiration, the ticket moves the option to the nearest listed contract and records the change, or explains why it dropped the order. Alpaca accepts the sale of a covered call only when the account already holds the shares, so a ticket that buys the shares of a covered call leaves out the call. Run the paper command again once those shares fill, and that run sells the call.
 
@@ -51,7 +51,7 @@ julia --project=. --startup-file=no run.jl paper --send
 2. Open the Markdown ticket at the printed path. Review its orders, quantities, limit prices, and notes.
 3. Start Claude Code or Codex in the practicum folder and enable the bundled `alpaca` server when prompted. Start the assistant after you save the credentials file, because the server reads the file when it starts. Ask the assistant to **place the orders in the ticket path printed by the command**. Confirm the tool calls for that ticket. See the [Alpaca server guide](alpaca-mcp/README.md) for the setup of each assistant.
 
-Use one way to place a ticket. A second run on the same day asks Alpaca to cancel earlier open practicum orders and writes a new ticket with new tags.
+Use one way to place a ticket. A second run on the same day asks Alpaca to cancel the open orders of earlier tickets and writes a new ticket with new tags.
 
 ## Read the paper results
 
@@ -63,10 +63,16 @@ Each run records the fills of the earlier tickets, so the fills of your last tic
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html` in a web browser and compare the paper fills and the fund value with the **Backtest** and **Stress test** sections. The paper section reads `logs/paper/fills.csv` and `logs/paper/books.csv`. The ledger, `logs/paper/ledger.csv`, credits distributions and USDG rewards, and charges dividends owed on shorts and interest on margin loans. A distribution is a cash payment, such as a dividend, that a stock or ETF makes to its holders. The report uses the fund value after the ledger adjustments. Leave the paper logs as the paper test wrote them.
+Open `results/FundReport.html` in a web browser and compare the paper fills and the fund's wealth with the **Backtest** and **Stress test** sections. The paper section reads `logs/paper/fills.csv` and `logs/paper/books.csv`. The ledger, `logs/paper/ledger.csv`, credits distributions and USDG rewards, and charges dividends owed on shorts and interest on margin loans. A distribution is a cash payment, such as a dividend, that a stock or ETF makes to its holders. The fund's wealth in the report includes these credits and charges. Leave the files in `logs/paper` as the paper test wrote them.
 
 ## Margin and fixed income
 
-The backtest, the stress test, and the paper test apply these rules to the fund's books, its record of cash, shares, USDG tokens, and option positions. The stock maintenance requirement is 30% of the long stock value plus 30% of the short stock value. The books charge 6.50% per year on the margin loan, with a daily charge for each calendar day. The paper ticket puts margin-call orders before the fund's own orders. SGOV and TLT shares can secure short options. USDG is a stablecoin that cannot back a margin loan, so the maintenance requirement includes the full value of any USDG holding. The books credit USDG with a 7% annual reward. In the stress test, USDG can lose its USD 1.00 peg for part of a path.
+The backtest, the stress test, and the paper test apply these rules to the fund's books, its record of cash, shares, USDG tokens, and option positions.
+
+- **Maintenance requirement:** 30% of the long stock value plus 30% of the short stock value, plus the full value of any USDG, the stablecoin of the fixed income sleeve, because USDG cannot back a margin loan.
+- **Margin call:** When the fund's equity falls below the maintenance requirement, margin-call orders sell long shares and buy back short shares, just enough to meet the requirement again. These orders come before the fund's own orders, and the paper ticket lists them first.
+- **Margin interest:** The books charge 6.50% per year on the margin loan, for each calendar day.
+- **Collateral:** SGOV and TLT shares can secure short options.
+- **USDG:** The books credit USDG with a 7% annual reward. In the stress test, USDG can lose its USD 1.00 peg for part of a path.
 
 **A margin call after a 35% price fall.** A fund starts with USD 200,000 in stock and a USD 100,000 loan. The fund reaches the 30% maintenance requirement after the stock falls 28.6%. At a 35% fall, the stock is worth USD 130,000 and the fund's equity is USD 30,000. The fund must sell USD 30,000 in stock and use the proceeds to repay part of the loan. If the price then recovers fully, the fund ends near USD 84,000 before trading costs and interest. A fund that put USD 100,000 into the same stock with no loan ends at USD 100,000.

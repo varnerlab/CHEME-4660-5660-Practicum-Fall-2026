@@ -140,8 +140,8 @@ leverage = 1.0
 # estimates = "updated"
 
 # The wheel on the option tickers: sell a cash-secured put, sell covered calls on the shares an assignment buys, and
-# sell a put again after the calls take the shares away. A wheel in the paper test needs tickers that list weekly
-# options, and the paper run stops and names any wheel ticker that does not.
+# sell a put again after the calls take the shares away. A wheel in the paper test needs tickers with true in the
+# weekly_options column of data/universe.csv, and the paper run stops and names any wheel ticker without weekly options.
 # options = "wheel"
 # days_to_expiration = 7
 

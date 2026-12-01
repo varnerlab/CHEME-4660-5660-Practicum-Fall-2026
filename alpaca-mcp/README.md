@@ -25,7 +25,7 @@ The `run.jl paper` command writes the day's ticket to `logs/paper/` in the pract
 Place the orders in logs/paper/ticket-2026-11-30.md.
 ```
 
-Claude Code and Codex ask you to approve each tool call before the order is sent. Each order of the ticket names its MCP tool and its arguments. The `client_order_id` of each order is its tag, and the next `run.jl paper` matches each fill to the ticket by that tag. A fill whose tag, symbol, side, or ordered quantity differs from the ticket appears as unmatched.
+Claude Code and Codex ask you to approve each tool call before the order is sent. Each order of the ticket names its MCP tool and its arguments. The `client_order_id` of each order is its tag, and the next `run.jl paper` matches each fill to the ticket by that tag. The report marks a fill as Not matched when its tag, symbol, side, or ordered quantity differs from the ticket.
 
 ___
 

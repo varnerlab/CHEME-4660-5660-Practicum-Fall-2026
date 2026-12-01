@@ -28,7 +28,7 @@ A fund can hold three **sleeves**: an equity sleeve, an options sleeve, and a fi
 
 - Choose fixed estimates fitted on the 2016–2024 prices or updated estimates of the single-index model. Updated estimates use exponentially weighted least squares to give recent trading days more weight. To give a fund updated estimates, add the line `estimates = "updated"` to that fund's table in `config/funds.toml`.
 - Betting against beta sells stocks short, so list only stocks with `true` in the `shortable` and `easy_to_borrow` columns of the [list of available tickers](../data/universe.csv).
-- For a wheel in the paper test, choose tickers that list weekly options. The paper run stops and names any wheel ticker that does not.
+- For a wheel in the paper test, choose tickers with `true` in the `weekly_options` column of the [list of available tickers](../data/universe.csv), because the wheel sells options that expire within a week. The paper run stops and names any wheel ticker without weekly options.
 - The `leverage` setting in each fund's table of `config/funds.toml` ranges from `1.0` to `2.0` and multiplies the equity sleeve's share of the fund. A fund that borrows or sells short follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income).
 
 See the list of [available tickers](../data/universe.csv) and the [Standard menu](../4660/README.md#design-two-funds).

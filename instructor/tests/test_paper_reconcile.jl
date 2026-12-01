@@ -703,7 +703,7 @@ end
         @test any(t -> occursin("expiration_date_gte=2026-11-25", t) && occursin("expiration_date_lte=2026-12-05", t), targets)
         @test_throws ArgumentError weekly_options_check(client, ko_wheel, Date(2026, 11, 25))
         message = reconcile_message(() -> weekly_options_check(client, ko_wheel, Date(2026, 11, 25)))
-        @test occursin("choose a ticker with weekly options", message) && occursin("KO", message)
+        @test occursin("choose a ticker with true in the weekly_options column", message) && occursin("KO", message)
 
         # A fund without the wheel asks Alpaca for nothing -
         count = length(targets)
@@ -719,7 +719,7 @@ end
         catch e
             caught = e
         end
-        @test caught isa ArgumentError && occursin("choose a ticker with weekly options", caught.msg)
+        @test caught isa ArgumentError && occursin("choose a ticker with true in the weekly_options column", caught.msg)
         @test !isfile(joinpath(dir, "books.csv")) && !any(name -> startswith(name, "ticket-"), readdir(dir))
     finally
         reconcile_stop(server)

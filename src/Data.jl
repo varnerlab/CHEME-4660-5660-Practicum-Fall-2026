@@ -99,7 +99,7 @@ Read the table that describes each ticker of the universe.
 
 ### Returns
 
-- A table with one row for each ticker and the columns `ticker`, `kind` (`"stock"` or `"etf"`), `sector` (the GICS sector, or `"ETF"`), `first_date` (the first day with a closing price), `shortable` and `easy_to_borrow` (`Bool`, from Alpaca), and `filled_days` (the number of days on which a halt repeated the price of the day before).
+- A table with one row for each ticker and the columns `ticker`, `kind` (`"stock"` or `"etf"`), `sector` (the GICS sector, or `"ETF"`), `first_date` (the first day with a closing price), `shortable` and `easy_to_borrow` (`Bool`, from Alpaca), `filled_days` (the number of days on which a halt repeated the price of the day before), and `weekly_options` (`Bool`, `true` when Alpaca listed an option of the ticker that expires within 10 calendar days on 2026-12-01).
 
 ### Errors
 
@@ -122,7 +122,7 @@ function load_universe(path::String)::DataFrame
 
     # Read the table. The header lines that start with # are skipped -
     types = Dict(:ticker => String, :kind => String, :sector => String, :first_date => Date,
-        :shortable => Bool, :easy_to_borrow => Bool, :filled_days => Int);
+        :shortable => Bool, :easy_to_borrow => Bool, :filled_days => Int, :weekly_options => Bool);
     return CSV.read(path, DataFrame; comment = "#", types = types);
 end
 
