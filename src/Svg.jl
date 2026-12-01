@@ -121,7 +121,7 @@ Write a number with commas between the groups of three digits.
 ### Returns
 
 - The text of the number, such as `"118,342"` with `digits = 0` or `"118,342.27"` with `digits = 2`. A negative number
-  starts with `-`, and a number that rounds to zero has no sign. `NaN` gives `"NaN"`.
+  starts with `-`, and a number that rounds to zero has no sign. A `NaN` gives `"NaN"`.
 
 ### Method
 
@@ -235,7 +235,7 @@ Write the label of one tick of the y axis.
 
 - `x`: The value of the tick.
 - `step`: The step between two ticks, which sets the number of decimals.
-- `compact`: `true` writes thousands with a K, such as `95K` for 95,000, for an axis that reaches 10,000.
+- `compact`: Set to `true` to write thousands with a K, such as `95K` for 95,000, for an axis that reaches 10,000.
 
 ### Returns
 
@@ -574,7 +574,8 @@ Draw the legend of a chart: a key and a label for each series, in rows from left
 
 - `labels`: The label of each entry.
 - `colors`: The color of each entry.
-- `kinds`: `"line"` draws a short line as the key, and `"band"` draws a small box, the mark of a band.
+- `kinds`: The kind of each entry. The kind `"line"` draws a short line as the key, and `"band"` draws a small box, the
+  mark of a band.
 - `opacities`: The opacity of the box of each band, as CSS text, such as `"0.14"` or `"var(--chart-band-1, 0.14)"`.
   A line ignores its entry.
 - `left`, `right`: The x coordinates where the rows start and where they must end (pixels).

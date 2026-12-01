@@ -232,8 +232,8 @@ hold your keys.
 
 ### Method
 
-`alpaca_call` throws this error in place of the error that Alpaca.jl or HTTP.jl threw. The error of HTTP.jl shows the
-request that it sent, and the headers of that request hold your key and your secret.
+The `alpaca_call` function throws this error in place of the error that Alpaca.jl or HTTP.jl threw. The error of HTTP.jl
+shows the request that it sent, and the headers of that request hold your key and your secret.
 """
 struct PaperRequestError <: Exception
     status::Int
@@ -668,9 +668,9 @@ Move an option leg to the nearest contract that Alpaca lists.
 
 ### Returns
 
-- A tuple `(snapped, note)`. `snapped` is the leg with the listed strike and expiration, and the same underlying, kind,
-  side, and ratio. `note` is `""` when the leg was listed, and otherwise a sentence that names the old and the new
-  contract.
+- A tuple `(snapped, note)`. The `snapped` value is the leg with the listed strike and expiration, and the same
+  underlying, kind, side, and ratio. The `note` value is `""` when the leg was listed, and otherwise a sentence that
+  names the old and the new contract.
 
 ### Errors
 
@@ -747,9 +747,9 @@ Snap every leg of the option orders to the contracts that Alpaca lists for its u
 
 ### Returns
 
-- A tuple `(snapped, notes)`. `snapped` holds the orders in the same order, with every option leg on a listed
-  contract. Stock and USDG orders are unchanged. `notes` holds one sentence for each leg that moved and one for each
-  order left out. These option orders are left out:
+- A tuple `(snapped, notes)`. The `snapped` list holds the orders in the same order, with every option leg on a listed
+  contract. Stock and USDG orders are unchanged. The `notes` list holds one sentence for each leg that moved and one for
+  each order left out. These option orders are left out:
   - an order with a leg that has no tradable contract near it, including a chain with no contract at all;
   - an order with two legs on the same contract after the snap;
   - an order whose legs are on different expirations after the snap.
@@ -1092,7 +1092,8 @@ Build today's market view from the stored prices and the tables that Alpaca retu
    `"ETF"`, as for the other tickers that are not stocks, and its α, β, and σ_ε are 0.
 5. The T-bill rate is the rate on today's date. The expirations are the last listed SPY expiration of each week
    from today on (see `weekly_expirations`), so that the paper view has the same expirations as the backtest.
-6. `g̃_M` and `ξ` come from `market_signals` on the SPY column of the history, with the gain `G` of the `_market` row.
+6. The market signals `g̃_M` and `ξ` come from `market_signals` on the SPY column of the history, with the gain `G` of
+   the `_market` row.
 
 ### Course references
 
@@ -1387,8 +1388,8 @@ List the tickers whose bars can be joined to the stored prices.
 
 ### Method
 
-`splice_view` rescales the stored prices of each ticker by the ratio of the bar close to the stored close on the first
-day that has both, so a ticker needs one such day.
+The `splice_view` function rescales the stored prices of each ticker by the ratio of the bar close to the stored close
+on the first day that has both, so a ticker needs one such day.
 
 ### Course references
 
@@ -1504,9 +1505,10 @@ Update the paper view's estimates. Save the six sums through the last completed 
 - `view`: Today's view from `splice_view`, with the fixed estimates and a row of closes for each date.
 - `dates`: The dates in `view.history`, in order.
 - `estimates`: The fitted estimates, from `data/estimates.csv`.
-- `settings`: The graded settings. The update reads the fit window, the prior weight, the length of a trading day,
-  and the half-life.
-- `state`: The working state. `"ewls_sums"` holds the six sums for each stock or ETF and `"ewls_through"` dates them.
+- `settings`: The settings from `config/defaults.toml`. The update reads the fit window, the prior weight, the length of
+  a trading day, and the half-life.
+- `state`: The working state. The `"ewls_sums"` entry holds the six sums for each stock or ETF, and the `"ewls_through"`
+  entry dates them.
 - `last_run`: The latest date in the books log, or `nothing` before the first run.
 
 ### Returns
@@ -1642,9 +1644,9 @@ Read the live prices from Alpaca, and build today's market view for the paper te
 ### Arguments
 
 - `client`: The client of the paper account.
-- `settings`: The graded settings.
-- `estimates_mode`: `"fixed"` uses the estimates in `data/estimates.csv`. `"updated"` updates them with
-  `paper_estimates!` and needs the Advanced track.
+- `settings`: The settings from `config/defaults.toml`.
+- `estimates_mode`: The mode `"fixed"` uses the estimates in `data/estimates.csv`. The mode `"updated"` updates the
+  estimates with `paper_estimates!` and needs the Advanced track.
 - `tickers`: The tickers of the view, such as the whole universe. The view also holds SPY, TLT, SGOV, and USDG.
 - `required`: The tickers the view cannot leave out, from `required_tickers`. SPY is always required.
 - `notes`: A list that gets one line when the view leaves tickers out.
@@ -1826,10 +1828,10 @@ Build the fund's books from Alpaca's account and positions tables and the ledger
 
 ### Returns
 
-- A `Book` with Alpaca's cash, shares, USDG tokens, and option positions. `income` is the total of the ledger rows of
-  the kinds `"distribution"`, `"dividend owed"`, and `"usdg reward"`, and of the rows that reverse a distribution or a
-  dividend owed. `interest` is the total of the rows of the kind `"margin interest"` and of the rows that reverse margin
-  interest. The paper account does not count margin calls, so `margin_calls` is 0.
+- A `Book` with Alpaca's cash, shares, USDG tokens, and option positions. The `income` field is the total of the ledger
+  rows of the kinds `"distribution"`, `"dividend owed"`, and `"usdg reward"`, and of the rows that reverse a
+  distribution or a dividend owed. The `interest` field is the total of the rows of the kind `"margin interest"` and of
+  the rows that reverse margin interest. The paper account does not count margin calls, so `margin_calls` is 0.
 
 ### Errors
 
@@ -2323,8 +2325,8 @@ Round the orders of the paper test to whole shares, whole USDG tokens, and whole
 
 ### Returns
 
-- A tuple `(kept, notes)`. `kept` holds the orders in the same order, with whole quantities. `notes` holds one sentence
-  for each order that rounds to 0 and is left out.
+- A tuple `(kept, notes)`. The `kept` list holds the orders in the same order, with whole quantities. The `notes` list
+  holds one sentence for each order that rounds to 0 and is left out.
 
 ### Method
 
@@ -2432,10 +2434,10 @@ Split each option structure that closes some positions and opens others into a c
 
 ### Returns
 
-- A tuple `(result, notes)`. `result` holds the orders in the same order. An option order whose legs all open or all
-  close positions stays as it is, and so does every stock and USDG order. An option order with legs of both kinds
-  becomes two orders, the legs that close first and the legs that open second, each with the same number of
-  structures. `notes` holds one sentence for each order that was split.
+- A tuple `(result, notes)`. The `result` list holds the orders in the same order. An option order whose legs all open
+  or all close positions stays as it is, and so does every stock and USDG order. An option order with legs of both kinds
+  becomes two orders, the legs that close first and the legs that open second, each with the same number of structures.
+  The `notes` list holds one sentence for each order that was split.
 
 ### Method
 
@@ -2504,7 +2506,7 @@ Find the number and the file paths of the next ticket of a day, and the number o
 
 - A named tuple `(number, first_order, toml_path, md_path)`. The first ticket of a day is
   `ticket-YYYY-MM-DD.toml` and `.md`, number 1. A later ticket of the same day is `ticket-YYYY-MM-DD-2`, then `-3`, and
-  so on. `first_order` is one more than the largest order number in the tags of the day's earlier tickets.
+  so on. The `first_order` field is one more than the largest order number in the tags of the day's earlier tickets.
 
 ### Method
 
@@ -2581,10 +2583,10 @@ Build one order of the ticket: its tag, its quantity, its limit price, its time 
 
 ### Returns
 
-- A tuple `(entry, note)`. `entry` holds the fields `tag`, `asset`, `symbol`, `side`, `qty`, `type` (`"limit"`),
-  `limit_price`, `time_in_force`, `tool`, and `reason`, and for an option order also `legs` (each with `symbol`, `side`,
-  and `ratio`) and `intent`. `note` is `""`. An order that cannot be priced gives an empty `entry` and a note that
-  says why the ticket leaves it out.
+- A tuple `(entry, note)`. The `entry` table holds the fields `tag`, `asset`, `symbol`, `side`, `qty`, `type`
+  (`"limit"`), `limit_price`, `time_in_force`, `tool`, and `reason`, and for an option order also `legs` (each with
+  `symbol`, `side`, and `ratio`) and `intent`. The `note` value is `""`. An order that cannot be priced gives an empty
+  `entry` and a note that says why the ticket leaves it out.
 
 ### Errors
 
@@ -2597,7 +2599,7 @@ Build one order of the ticket: its tag, its quantity, its limit price, its time 
 2. A stock or ETF order uses the MCP tool `submit_order` with `time_in_force = "day"`. A USDG order uses
    `submit_crypto_order` with `"gtc"`, because Alpaca accepts only `gtc` and `ioc` for crypto.
 3. An option order uses `"day"` and the MCP tool `submit_option_order`, whether its legs open or close positions.
-   `order_arguments` gives each leg the `position_intent` that opens or closes its position.
+   The `order_arguments` function gives each leg the `position_intent` that opens or closes its position.
 
 ### Course references
 
@@ -3021,9 +3023,9 @@ Send one order of the ticket to the paper account through Alpaca.jl.
 
 Every order is a limit order with the tag as its `client_order_id`. A stock or ETF order goes through `submit` with a
 `MyEquityOrderModel`, and a USDG order with a `MyCryptoOrderModel`. An option order that opens positions goes through
-`submit` with its legs, and one that closes positions goes through `close` with its legs. `close` takes the side that
-opened each leg and sends the opposite side, with the intent `buy_to_close` or `sell_to_close`, so a leg that buys back
-a short contract is given to `close` with the side `"sell"`. Each call goes through `alpaca_call`.
+`submit` with its legs, and one that closes positions goes through `close` with its legs. The `close` function takes the
+side that opened each leg and sends the opposite side, with the intent `buy_to_close` or `sell_to_close`, so a leg that
+buys back a short contract is given to `close` with the side `"sell"`. Each call goes through `alpaca_call`.
 
 ### Course references
 
@@ -3089,7 +3091,7 @@ Send the orders of a ticket to the paper account through Alpaca.jl, with a y/n p
 
 - `client`: The client of the paper account, from `paper_client`.
 - `ticket_path`: The path of the ticket's TOML file.
-- `confirm`: `true` to ask y/n before each order. `false` sends every order without asking.
+- `confirm`: Set to `true` to ask y/n before each order, or to `false` to send every order without asking.
 
 ### Returns
 
@@ -3214,8 +3216,8 @@ Add rows at the end of one log of the paper test.
 
 ### Method
 
-`CSV.write` writes the header and the rows, and with `append = true` it writes the rows only. A new log gets its header
-even when there are no rows, so that the file shows its columns.
+The `CSV.write` function writes the header and the rows, and with `append = true` it writes the rows only. A new log
+gets its header even when there are no rows, so that the file shows its columns.
 
 ### Course references
 
@@ -3321,8 +3323,8 @@ Write one row for each order in Alpaca's orders table, with the legs of a multi-
 
 - A table with the columns `id`, `tag` (the `client_order_id`), `symbol`, `side`, `qty`, `filled`, `average_price`,
   `status`, and `date`. A multi-leg order lists the contract symbols and the sides of its legs, each separated by
-  spaces, with its quantity and its average price per structure. A missing quantity or price is `0.0`. `date` is the
-  New York date of the time Alpaca received the order.
+  spaces, with its quantity and its average price per structure. A missing quantity or price is `0.0`. The `date` column
+  is the New York date of the time Alpaca received the order.
 
 ### Method
 
@@ -3693,7 +3695,8 @@ Find the date of the last run of the paper test.
 
 ### Method
 
-`paper_run` adds one row to `books.csv` at the end of each run, so the latest date in the file is the last run.
+The `paper_run` function adds one row to `books.csv` at the end of each run, so the latest date in the file is the last
+run.
 
 ### Course references
 
@@ -4065,7 +4068,7 @@ Write the ledger rows of the USDG reward and of margin interest for each calenda
 ### Arguments
 
 - `book`: The fund's books, with the USDG tokens and the cash that the paper account holds.
-- `settings`: The graded settings. The rows read `usdg_rate` and `margin_rate`.
+- `settings`: The settings from `config/defaults.toml`. The rows read `usdg_rate` and `margin_rate`.
 - `first_day`, `last_day`: The first and the last day of the window.
 - `covered_through`: The last day that Alpaca's `INT` activities cover: the latest activity, or the first run when
   there is none.
@@ -4127,7 +4130,7 @@ to `ledger.csv`.
 
 - `client`: The client of the paper account.
 - `dir`: The folder of the logs, such as `logs/paper`.
-- `settings`: The graded settings, for the USDG reward and the margin interest.
+- `settings`: The settings from `config/defaults.toml`, for the USDG reward and the margin interest.
 - `today`: Today's date, the last day of the window.
 
 ### Returns
@@ -4149,8 +4152,8 @@ to `ledger.csv`.
    activities.
 3. Read the cash dividends of the stocks and ETFs the fund holds from Alpaca's corporate actions, and book them with
    `distribution_rows`. The request runs from the first day of the window to 45 days after today, because Alpaca may
-   date an action by its process date, which comes after the ex-date. `distribution_guard` drops a dividend that
-   Alpaca paid itself, and reverses one that the ledger booked before Alpaca paid it.
+   date an action by its process date, which comes after the ex-date. The `distribution_guard` function drops a dividend
+   that Alpaca paid itself, and reverses one that the ledger booked before Alpaca paid it.
 4. Book the USDG reward and the margin interest of each day with `daily_rows`. Each `INT` activity covers the days
    since the one before it, or since the first run, so those days get no margin interest, and
    `interest_reversal_rows` reverses the margin interest that the ledger booked for them before the activity appeared.
@@ -4290,7 +4293,7 @@ Check that the paper account is fresh before the first run of the paper test.
 - `account`: The account table, from `MyAccountEndpointModel`, with the column `equity`.
 - `positions`: The positions table, from `MyPositionsEndpointModel`, with the column `symbol`.
 - `open_orders`: The open orders, from `MyOrdersEndpointModel` with `status = "open"`.
-- `settings`: The graded settings. The check reads `start_capital`.
+- `settings`: The settings from `config/defaults.toml`. The check reads `start_capital`.
 
 ### Returns
 
@@ -4454,8 +4457,8 @@ Leave out each call sale that the shares the paper account holds do not cover ye
 
 ### Method
 
-Alpaca accepts the sale of a call only when the account already holds 100 shares of the underlying for each
-contract. A buy order that has not filled does not count. `check_orders` counts the shares that the ticket buys, so on
+Alpaca accepts the sale of a call only when the account already holds 100 shares of the underlying for each contract. A
+buy order that has not filled does not count. The `check_orders` function counts the shares that the ticket buys, so on
 the day a ticket buys the shares of a covered call, Alpaca would refuse the call. The run after the shares fill sells
 the call.
 
@@ -4538,15 +4541,15 @@ None.
 
 - A lookup table from a type name, such as `"Vector{Float64}"` or `"Dict{String, String}"`, to the type. Each of
   `String`, `Int64`, `Float64`, `Bool`, and `Date` is listed alone, as a `Vector`, as a `Dict` from text to it, as a
-  `Vector` of `Vector`s, as a `Dict` from text to a `Vector`, and as a `Dict` from text to a `Dict`. `Vector{Any}` and
-  `Dict{String,Any}` are listed too.
+  `Vector` of `Vector`s, as a `Dict` from text to a `Vector`, and as a `Dict` from text to a `Dict`. The
+  `Vector{Any}` and `Dict{String,Any}` types are listed too.
 
 ### Method
 
 TOML keeps each value but not the type of its list or its table: a `Dict{String,String}` comes back from TOML as a
-`Dict{String,Any}`, and an empty `Vector{Float64}` as a `Vector{Any}`. `save_state` writes the name of each entry's
-type, and `load_state` converts the entry back to the type of that name. Only the types in this table are read back,
-so the file never names code to run.
+`Dict{String,Any}`, and an empty `Vector{Float64}` as a `Vector{Any}`. The `save_state` function writes the name of each
+entry's type, and `load_state` converts the entry back to the type of that name. Only the types in this table are read
+back, so the file never names code to run.
 
 ### Course references
 
@@ -4591,9 +4594,9 @@ Read the fund's state from the last run of the paper test.
 
 ### Method
 
-The state holds what the fund remembers between days, such as its past values of ξ and the stage of the wheel on
-each ticker. `state.toml` holds two tables: `values`, the entries, and `types`, the name of each entry's type. Convert
-each entry to the type of its name (see `state_types`).
+The state holds what the fund remembers between days, such as its past values of ξ and the stage of the wheel on each
+ticker. The `state.toml` file holds two tables: `values`, the entries, and `types`, the name of each entry's type.
+Convert each entry to the type of its name (see `state_types`).
 
 ### Course references
 
@@ -4751,9 +4754,9 @@ day's ticket.
 ### Arguments
 
 - `fund`: The fund to deploy, from `load_funds` in src/Config.jl.
-- `settings`: The graded settings.
-- `send`: `true` sends the ticket through Alpaca.jl, with a y/n prompt for each order. `false` (the default) only
-  writes the ticket, for an AI assistant to place through the MCP server in `alpaca-mcp/`.
+- `settings`: The settings from `config/defaults.toml`.
+- `send`: Set to `true` to send the ticket through Alpaca.jl, with a y/n prompt for each order, or to `false` (the
+  default) to write the ticket only, for an AI assistant to place through the MCP server in `alpaca-mcp/`.
 - `client`: The client of the paper account. The default reads your credentials file (see `paper_client`).
 - `dir`: The folder of the tickets and the logs.
 - `today`: Today's date.

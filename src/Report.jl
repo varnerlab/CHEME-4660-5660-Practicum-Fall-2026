@@ -15,7 +15,7 @@
 #   Option trades  the option trades of each fund, and the gap between the model price and the market mid for the
 #                  tickers of the course options archive (data/model-vs-market.csv)
 #   Paper test     the fund's wealth in the paper account, the fills versus the tickets, and the income credited
-#   Run settings   the settings of the two funds and the graded settings
+#   Run settings   the settings of the two funds and the settings from config/defaults.toml
 #
 # The file reads from top to bottom:
 #   1. load_model_vs_market   reads data/model-vs-market.csv
@@ -1069,7 +1069,7 @@ Write the backtest of one fund: its wealth versus the four benchmarks, its measu
 ### Arguments
 
 - `entry`: The results of one fund (see `write_report`).
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 
 ### Returns
 
@@ -1192,7 +1192,7 @@ wealth of the fund, the comparison fund, and the benchmarks.
 ### Arguments
 
 - `entry`: The results of one fund (see `write_report`).
-- `settings`: The graded settings, for the starting capital.
+- `settings`: The settings from `config/defaults.toml`, for the starting capital.
 
 ### Returns
 
@@ -1847,7 +1847,7 @@ end
 """
     settings_html(results::NamedTuple) -> String
 
-Write the run settings: the settings of the two funds, and the graded settings.
+Write the run settings: the settings of the two funds, and the settings from `config/defaults.toml`.
 
 ### Arguments
 
@@ -1855,13 +1855,13 @@ Write the run settings: the settings of the two funds, and the graded settings.
 
 ### Returns
 
-- The HTML of the run settings section: one table with one column per fund, and one table of the graded settings
-  with their units.
+- The HTML of the run settings section: one table with one column per fund, and one table of the settings from
+  `config/defaults.toml` with their units.
 
 ### Method
 
-Write the design, the three sleeves, and the leverage of each fund, then one row per graded setting that the
-backtest, the stress test, or the paper test uses.
+Write the design, the three sleeves, and the leverage of each fund, then one row for each setting from
+`config/defaults.toml` that the backtest, the stress test, or the paper test uses.
 
 ### Course references
 
@@ -1873,8 +1873,8 @@ function settings_html(results::NamedTuple)::String
     parts = String[];
     settings = results.settings;
     push!(parts, """<section id="settings"><h2>Run settings</h2>""");
-    push!(parts, """<p class="section-lead">The fund settings come from config/funds.toml, and the graded settings """ *
-        """from config/defaults.toml.</p>""");
+    push!(parts, """<p class="section-lead">The settings of each fund come from config/funds.toml, and the """ *
+        """settings that both funds share come from config/defaults.toml.</p>""");
 
     # One column per fund -
     headers = ["Fund setting"];
@@ -1897,7 +1897,7 @@ function settings_html(results::NamedTuple)::String
     push!(parts, """<div class="fund-block">""" * table_html(headers, numeric,
         [design, equity, options, fixed_income, leverage]) * "</div>");
 
-    # The graded settings, with their units -
+    # The settings from config/defaults.toml, with their units -
     rows = Vector{String}[];
     push!(rows, ["Starting capital", money_text(settings.start_capital, 0)]);
     push!(rows, ["Fit window of the estimates", Dates.format(settings.fit_start, "yyyy-mm-dd") * " to " *
@@ -1930,7 +1930,7 @@ function settings_html(results::NamedTuple)::String
     push!(rows, ["Gate on the CVaR of the loss", "at most " * percent_text(settings.gate_cvar, 0) * " of the " *
         "starting capital, the average loss against cash on the worst " *
         percent_text(1.0 - settings.gate_cvar_level, 0) * " of the paths"]);
-    push!(parts, """<div class="fund-block">""" * table_html(["Graded setting", "Value"], [false, false], rows) *
+    push!(parts, """<div class="fund-block">""" * table_html(["Shared setting", "Value"], [false, false], rows) *
         "</div>");
     push!(parts, "</section>");
     return join(parts, "\n");
@@ -1948,7 +1948,7 @@ test.
 - `results`: Everything the report shows, as a `NamedTuple` with these fields:
   - `track::String`: `"standard"`, `"advanced"`, or `"expert"`, from TRACK.txt.
   - `deploy::String`: The name of the fund to deploy, from `load_funds`.
-  - `settings::NamedTuple`: The graded settings, from `load_config`.
+  - `settings::NamedTuple`: The settings that `load_config` reads from `config/defaults.toml`.
   - `funds::Vector`: One entry per fund, in the order of `load_funds`. Each entry is a `NamedTuple`
     `(fund, backtest, benchmarks, stress, gates)`:
     - `fund::NamedTuple`: The settings of the fund, from `load_funds`. The report reads `name`, `design`, `equity`,

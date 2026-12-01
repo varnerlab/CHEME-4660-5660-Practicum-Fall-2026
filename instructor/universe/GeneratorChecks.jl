@@ -104,7 +104,7 @@ Measure the real market of the fit window for the tickers of the generator.
 
 - `prices`: The prices from `load_prices`.
 - `generator`: The generator from `load_generator`.
-- `settings`: The graded settings. The function uses `fit_start`, `fit_stop`, and `Δt`.
+- `settings`: The settings from `config/defaults.toml`. The function uses `fit_start`, `fit_stop`, and `Δt`.
 
 ### Returns
 

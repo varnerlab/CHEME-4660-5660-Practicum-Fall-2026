@@ -30,7 +30,7 @@
 #   state           Dict{String,Any} what the fund keeps from one day to the next. The composer of src/Menu.jl keeps
 #                                    its entries here, and the engine keeps "margin_shortfall", the shortfall at the
 #                                    last close (USD)
-#   settings        NamedTuple       the graded settings (see src/Config.jl)
+#   settings        NamedTuple       the settings from config/defaults.toml (see src/Config.jl)
 #   calendar_days   Int              calendar days since the last close (days), such as 3 from Friday to Monday, and 0
 #                                    on the first day of a run
 #   order           Order            one trade (src/Types.jl)
@@ -155,7 +155,7 @@ Fill one order at today's close, and add its row to the table of fills.
 - `book`: The fund's books. The function changes them.
 - `order`: The order to fill.
 - `view`: Today's market view.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 - `trades`: The table of fills. The function adds one row when the order fills.
 - `notes`: The notes of the run. The function adds a note that starts with `"error"` when the books refuse the order.
 
@@ -207,7 +207,7 @@ Record the fund's books at today's close.
 
 - `book`: The fund's books.
 - `view`: Today's market view.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 - `margin_call`: `true` when the fund filled margin call orders today.
 
 ### Returns
@@ -253,7 +253,7 @@ Run one trading day of a fund at today's close.
 - `state`: What the fund keeps between days. Start each run with an empty `Dict{String,Any}()`. The function keeps the
   shortfall of today's close in `state["margin_shortfall"]`, for tomorrow's margin check.
 - `calendar_days`: The calendar days since the last close, such as 3 from Friday to Monday, or 0 on the first day.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 - `notes`: The notes of the run (optional). The function adds the settlements, the margin call, and the notes of the
   composer and the checks.
 - `trades`: The table of fills of the run (optional), from `trade_table`. The function adds one row for each filled
@@ -357,7 +357,7 @@ Run a fund over a list of market views, one trading day at a time, from a book t
 
 - `fund`: The fund's settings, from `load_funds`.
 - `views`: One market view for each trading day of the run, oldest first.
-- `settings`: The graded settings. The run starts with `start_capital` in cash.
+- `settings`: The settings from `config/defaults.toml`. The run starts with `start_capital` in cash.
 
 ### Returns
 

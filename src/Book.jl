@@ -3,7 +3,7 @@
 # The books are the small broker inside the engine. The backtest, the stress test, and the paper test all keep
 # the fund's books with these functions. A stock, ETF, or USDG order fills at today's close, and an option order
 # fills at the model value of src/Pricing.jl. A buy pays a half-spread on top of that price, and a sale receives
-# that price less a half-spread (the half-spreads are graded settings). The books also value every option with
+# that price less a half-spread (the half-spreads are in config/defaults.toml). The books also value every option with
 # the model, settle each option at its expiration, credit distributions and the USDG reward, charge interest on
 # a margin loan, and build the orders of a margin call.
 #
@@ -37,7 +37,7 @@
 #   book           Book           the fund's books (src/Types.jl)
 #   order          Order          one trade (src/Types.jl)
 #   view           MarketView     what the fund can see today (src/Types.jl)
-#   settings       NamedTuple     the graded settings (see src/Config.jl)
+#   settings       NamedTuple     the settings from config/defaults.toml (see src/Config.jl)
 #   S              Float64        close of the underlying (USD per share)
 #   K, strike      Float64        strike of an option (USD per share)
 #   T              Float64        time to expiration: calendar days divided by 365 (yr)
@@ -198,7 +198,7 @@ Compute the model value of one option per share, with the inputs read from today
 - `strike`: The strike of the option (USD per share).
 - `expiration`: The last day of the option.
 - `view`: Today's market view.
-- `settings`: The graded settings. The pricing reads `vol_window`, `vol_floor`, and `lr_steps`.
+- `settings`: The settings from `config/defaults.toml`. The pricing reads `vol_window`, `vol_floor`, and `lr_steps`.
 
 ### Returns
 
@@ -234,7 +234,7 @@ function view_option_value(underlying::String, kind::Symbol, strike::Float64, ex
         closes[t] = view.history[t, k];
     end
 
-    # The volatility of the path, never below the graded floor -
+    # The volatility of the path, never below the floor vol_floor -
     σ = path_volatility(closes, settings);
 
     # The model value, with the T-bill rate as the risk-free rate -
@@ -253,7 +253,7 @@ Compute the value of the long and of the short stock and ETF positions at today'
 
 ### Returns
 
-- A NamedTuple `(long = ..., short = ...)` (USD). `long` is the value of the positions with positive shares, and `short` is the value of the positions with negative shares, as a positive number.
+- A NamedTuple `(long = ..., short = ...)` (USD). The `long` field is the value of the positions with positive shares, and the `short` field is the value of the positions with negative shares, as a positive number.
 
 ### Errors
 
@@ -334,7 +334,7 @@ Compute the model value of all the option positions in the book.
 
 - `book`: The fund's books.
 - `view`: Today's market view.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 
 ### Returns
 
@@ -373,7 +373,7 @@ Compute the fund's equity at today's closes.
 
 - `book`: The fund's books.
 - `view`: Today's market view.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 
 ### Returns
 
@@ -493,9 +493,10 @@ Fill a stock or ETF order at today's close.
 ### Arguments
 
 - `book`: The fund's books. The function changes the cash and the shares.
-- `order`: An order with `asset = :stock`. `symbol` is the ticker and `quantity` is the number of shares.
+- `order`: An order with `asset = :stock`. The order's `symbol` is the ticker, and its `quantity` is the number of
+  shares.
 - `view`: Today's market view.
-- `settings`: The graded settings. The fill reads `stock_half_spread`.
+- `settings`: The settings from `config/defaults.toml`. The fill reads `stock_half_spread`.
 
 ### Returns
 
@@ -546,9 +547,9 @@ Fill a USDG order at today's USDG close.
 ### Arguments
 
 - `book`: The fund's books. The function changes the cash and the USDG tokens.
-- `order`: An order with `asset = :crypto` and `symbol = "USDG/USD"`. `quantity` is the number of tokens.
+- `order`: An order with `asset = :crypto` and `symbol = "USDG/USD"`. The order's `quantity` is the number of tokens.
 - `view`: Today's market view. USDG is the ticker `"USDG"`.
-- `settings`: The graded settings. The fill reads `usdg_half_spread`.
+- `settings`: The settings from `config/defaults.toml`. The fill reads `usdg_half_spread`.
 
 ### Returns
 
@@ -609,9 +610,10 @@ Fill an option order of one to four legs at the model values of today's view.
 ### Arguments
 
 - `book`: The fund's books. The function changes the cash and the option positions.
-- `order`: An order with `asset = :option`. `quantity` is the number of structures, a whole number, and each leg trades `quantity × ratio` contracts. The side of each leg says whether that leg buys or sells.
+- `order`: An order with `asset = :option`. The order's `quantity` is the number of structures, a whole number, and each leg trades `quantity × ratio` contracts. The side of each leg says whether that leg buys or sells.
 - `view`: Today's market view.
-- `settings`: The graded settings. The fill reads `option_half_spread` and `option_min_half_spread`.
+- `settings`: The settings from `config/defaults.toml`. The fill reads `option_half_spread` and
+  `option_min_half_spread`.
 
 ### Returns
 
@@ -691,14 +693,14 @@ end
 """
     fill_order!(book::Book, order::Order, view::MarketView, settings::NamedTuple) -> Float64
 
-Fill one order at today's close, with the half-spreads of the graded settings.
+Fill one order at today's close, with the half-spreads from `config/defaults.toml`.
 
 ### Arguments
 
 - `book`: The fund's books. The function changes them.
 - `order`: The order: a stock or ETF (`asset = :stock`), USDG (`asset = :crypto`), or an option structure (`asset = :option`).
 - `view`: Today's market view.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 
 ### Returns
 
@@ -860,7 +862,7 @@ Credit the USDG reward for the calendar days since the last close.
 
 - `book`: The fund's books. The function changes the cash and the income.
 - `calendar_days`: The calendar days since the last close, such as 3 from Friday to Monday.
-- `settings`: The graded settings. The reward reads `usdg_rate`.
+- `settings`: The settings from `config/defaults.toml`. The reward reads `usdg_rate`.
 
 ### Returns
 
@@ -930,7 +932,7 @@ Charge margin interest on a negative cash balance for the calendar days since th
 
 - `book`: The fund's books. The function changes the cash and the interest.
 - `calendar_days`: The calendar days since the last close, such as 3 from Friday to Monday.
-- `settings`: The graded settings. The charge reads `margin_rate`.
+- `settings`: The settings from `config/defaults.toml`. The charge reads `margin_rate`.
 
 ### Returns
 
@@ -969,7 +971,7 @@ Compute the equity the maintenance rule asks the account to hold.
 
 - `book`: The fund's books.
 - `view`: Today's market view.
-- `settings`: The graded settings. The requirement reads `maintenance`.
+- `settings`: The settings from `config/defaults.toml`. The requirement reads `maintenance`.
 
 ### Returns
 
@@ -999,7 +1001,7 @@ Compute how far the equity is below the maintenance requirement.
 
 - `book`: The fund's books.
 - `view`: Today's market view.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 
 ### Returns
 
@@ -1149,7 +1151,7 @@ Build the orders of a margin call: just enough stock sales and short covers to m
 
 - `book`: The fund's books.
 - `view`: Today's market view.
-- `settings`: The graded settings. The sizing reads `maintenance`.
+- `settings`: The settings from `config/defaults.toml`. The sizing reads `maintenance`.
 
 ### Returns
 

@@ -88,8 +88,8 @@ calls on its TLT shares, so that the example trades all three sleeves: equity, f
 
 ### Returns
 
-- Today's orders, as a list of `Order` objects (see `src/Types.jl`), in the order the engine fills them. `Order[]`
-  trades nothing.
+- Today's orders, as a list of `Order` objects (see `src/Types.jl`), in the order the engine fills them. The
+  empty list `Order[]` trades nothing.
 
 ### Method
 

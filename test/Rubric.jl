@@ -11,8 +11,8 @@
 
 using SHA: sha256;
 
-# The SHA-256 of the supplied graded settings -
-const PRACTICUM_DEFAULTS_SHA256 = "2844f4448481cfb0c18d4c98af9e7eeb65703c3a876bee1f32840d32cce24bdc";
+# The SHA-256 of the supplied config/defaults.toml -
+const PRACTICUM_DEFAULTS_SHA256 = "1046cd514180127e4f00be0e9d79177b61cc785b840f65b9eed04f1da42d9e45";
 
 """
 Run a check and record its error message if it fails.

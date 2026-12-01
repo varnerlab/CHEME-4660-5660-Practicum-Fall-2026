@@ -64,7 +64,7 @@ One option contract in an option order.
 
 ### Example
 
-`Leg("AAPL", :call, 250.0, Date(2026, 12, 18), :sell, 1)` sells one AAPL call with a strike of USD 250 that
+The leg `Leg("AAPL", :call, 250.0, Date(2026, 12, 18), :sell, 1)` sells one AAPL call with a strike of USD 250 that
 expires on December 18, 2026, in each structure of the order.
 """
 struct Leg
@@ -93,7 +93,7 @@ One trade: shares of a stock or ETF, USDG tokens, or an option structure of one 
 
 ### Example
 
-`Order(:stock, "SGOV", :buy, 400.0, Leg[], "", "fixed income sleeve")` buys 400 shares of SGOV, and
+The order `Order(:stock, "SGOV", :buy, 400.0, Leg[], "", "fixed income sleeve")` buys 400 shares of SGOV, and the order
 `Order(:option, "AAPL", :sell, 2.0, [Leg("AAPL", :call, 250.0, Date(2026, 12, 18), :sell, 1)], "", "covered call")`
 sells two AAPL calls.
 """

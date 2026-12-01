@@ -42,7 +42,7 @@
 # Names used in this file, with their units:
 #   generator       NamedTuple       the synthetic-market generator, from load_generator (src/Generator.jl)
 #   real_prices     NamedTuple       the stored prices, from load_prices: dates, tickers, and close (src/Data.jl)
-#   settings        NamedTuple       the graded settings (see src/Config.jl)
+#   settings        NamedTuple       the settings from config/defaults.toml (see src/Config.jl)
 #   fund            NamedTuple       one fund's settings, from load_funds (see src/Config.jl)
 #   path            Int              the number of a synthetic path, from 1 to the number of paths
 #   days            Int              the length of a path (trading days)
@@ -156,7 +156,8 @@ Draw the USDG close on each day of a synthetic path, with or without a depeg.
 
 ### Arguments
 
-- `settings`: The graded settings. The depeg reads `depeg_chance`, `depeg_depth`, `depeg_days`, and `Δt`.
+- `settings`: The settings from `config/defaults.toml`. The depeg reads `depeg_chance`, `depeg_depth`, `depeg_days`, and
+  `Δt`.
 - `path`: The number of the path.
 - `days`: The length of the path (trading days).
 - `seed`: The seed of the settings.
@@ -251,8 +252,8 @@ Build the market view of each day of one synthetic path.
 
 - `generator`: The synthetic-market generator, from `load_generator`.
 - `real_prices`: The stored prices, from `load_prices`. The path starts at the closes of their last day.
-- `settings`: The graded settings. The views read `Δt` and `fit_stop`, the depeg reads `depeg_chance`, `depeg_depth`,
-  and `depeg_days`, and the updated estimates read `half_life` and `prior_weight`.
+- `settings`: The settings from `config/defaults.toml`. The views read `Δt` and `fit_stop`, the depeg reads
+  `depeg_chance`, `depeg_depth`, and `depeg_days`, and the updated estimates read `half_life` and `prior_weight`.
 - `path`: The number of the path. The path draws its market with the seed `seed + path`.
 - `days`: The length of the path (trading days).
 - `seed`: The seed of the settings, such as `settings.seed`.
@@ -488,7 +489,7 @@ capital.
 
 - `terminal`: The fund's wealth at the end of the path (USD).
 - `rates`: The T-bill rate on each day of the path (1/yr).
-- `settings`: The graded settings. The NPV reads `start_capital` and `Δt`.
+- `settings`: The settings from `config/defaults.toml`. The NPV reads `start_capital` and `Δt`.
 
 ### Returns
 
@@ -616,8 +617,8 @@ Run a fund on synthetic paths, with the four benchmarks and the comparison fund 
 ### Arguments
 
 - `fund`: The fund's settings, from `load_funds`. The views follow its `estimates` setting.
-- `settings`: The graded settings. The paths are `stress_days` trading days long, and path `p` draws its market with
-  the seed `seed + p`.
+- `settings`: The settings from `config/defaults.toml`. The paths are `stress_days` trading days long, and path `p`
+  draws its market with the seed `seed + p`.
 - `paths`: The number of paths, such as `settings.stress_paths` or `settings.check_paths`.
 
 ### Returns
@@ -772,8 +773,8 @@ Test a fund with the five deployment gates of the stress test.
 
 - `result`: The result of `stress`. The gates read `terminal`, `drawdown`, `sharpe`, `npv`, `comparison_terminal`, and
   `comparison`.
-- `settings`: The graded settings. The gates read `gate_sharpe`, `gate_drawdown`, `gate_failure`, `gate_cvar`,
-  `gate_cvar_level`, and `start_capital`.
+- `settings`: The settings from `config/defaults.toml`. The gates read `gate_sharpe`, `gate_drawdown`, `gate_failure`,
+  `gate_cvar`, `gate_cvar_level`, and `start_capital`.
 
 ### Returns
 

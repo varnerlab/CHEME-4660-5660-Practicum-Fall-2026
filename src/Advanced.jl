@@ -237,10 +237,10 @@ of the price, rounded up to the next listed strike.
 
 ### Method
 
-`floor(shares / 100.0)` is the number of whole groups of 100 shares, and `Int(...)` turns it into a whole
-number. The strike is `price * (1 + moneyness)` divided by `step`, rounded up with `ceil`, and multiplied by
-`step`. The `round(..., digits = 8)` removes the tiny error of decimal numbers, so that a price times 1.1
-of exactly `110` does not become `110.00000000000001` and round up to `111`.
+The expression `floor(shares / 100.0)` is the number of whole groups of 100 shares, and `Int(...)` turns that number
+into an integer. The strike is `price * (1 + moneyness)` divided by `step`, rounded up with `ceil`, and multiplied by
+`step`. The `round(..., digits = 8)` removes the tiny error of decimal numbers, so that a price times 1.1 of exactly
+`110` does not become `110.00000000000001` and round up to `111`.
 
 ### Course references
 
@@ -534,7 +534,7 @@ stock weighs in proportion to its distance from the middle rank, and the weights
 The rank `z[i]` of stock `i` is its position when the stocks are sorted by `β`, with `1` for the lowest.
 With `z̄` the mean rank, the scale `k = 2 / Σ |z[i] - z̄|` makes the weights of each basket add to `1.0`.
 Stock `i` gets the high β weight `k (z[i] - z̄)` when `z[i] > z̄`, and the low β weight `k (z̄ - z[i])` when
-`z[i] < z̄`. `sortperm(β)` lists the stocks from the lowest `β` to the highest.
+`z[i] < z̄`. The `sortperm(β)` call lists the stocks from the lowest `β` to the highest.
 
 ### Course references
 

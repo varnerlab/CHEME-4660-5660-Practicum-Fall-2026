@@ -53,7 +53,7 @@ Read the trading days, the tickers, and the closing prices from the prices file.
 
 ### Returns
 
-- A `NamedTuple` `(dates, tickers, close)`. `dates` is the list of trading days, oldest first. `tickers` is the list of ticker symbols. `close` is a matrix of total-return closing prices (USD per share), with one row for each day and one column for each ticker. A ticker has `NaN` on the days before its first price.
+- A `NamedTuple` `(dates, tickers, close)`. The `dates` field is the list of trading days, oldest first, and the `tickers` field is the list of ticker symbols. The `close` field is a matrix of total-return closing prices (USD per share), with one row for each day and one column for each ticker. A ticker has `NaN` on the days before its first price.
 
 ### Errors
 
@@ -174,7 +174,7 @@ Read the 3-month T-bill rates.
 
 ### Returns
 
-- A table with the columns `date` and `DTB3`. `DTB3` is the rate in percent per year. A day on which the market for T-bills was closed has no row.
+- A table with the columns `date` and `DTB3`. The `DTB3` column is the rate in percent per year. A day on which the market for T-bills was closed has no row.
 
 ### Errors
 

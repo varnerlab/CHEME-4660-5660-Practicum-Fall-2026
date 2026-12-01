@@ -4,7 +4,7 @@
 # With --solution, Include.jl loads the instructor's references from instructor/reference/.
 using Test, Dates
 
-# Load the supplied code and the graded settings -
+# Load the supplied code and the settings from config/defaults.toml -
 include(joinpath(@__DIR__, "..", "..", "Include.jl"));
 
 # Load the test helpers, such as test_view. The file name does not start with test_, so the loop below skips it -

@@ -63,7 +63,7 @@
 #                                    pick day), "call_lots" (the shares of the covered call lots of each ticker),
 #                                    "wheel_stage" (the stage of the wheel on each ticker), and "σ_m" (the risk of
 #                                    the market)
-#   settings        NamedTuple       the graded settings (see src/Config.jl)
+#   settings        NamedTuple       the settings from config/defaults.toml (see src/Config.jl)
 #   notes           Vector{String}   the notes of the run; the functions add a note for each event worth a look
 #   ξ               Float64          market-state signal: positive when the market is falling (dimensionless)
 #   g̃_M             Float64          smoothed growth rate of the market (1/yr)
@@ -136,8 +136,9 @@ Find the days on which the equity sleeve picks its stocks again, and the reason 
 
 ### Returns
 
-- A NamedTuple `(day, reason)`. `day` lists the positions in `ξ` of the pick days, in increasing order, and its first
-  entry is `1`. `reason` gives the reason for each pick: `"first"`, `"scheduled"`, or `"market turn"`.
+- A NamedTuple `(day, reason)`. The `day` field lists the positions in `ξ` of the pick days, in increasing order, and
+  its first entry is `1`. The `reason` field gives the reason for each pick: `"first"`, `"scheduled"`, or
+  `"market turn"`.
 
 ### Errors
 
@@ -203,7 +204,7 @@ Record today's market state, and say whether today is a pick day.
 
 - `state`: What the fund keeps between days. The function adds today's ξ to the list `state["ξ_history"]`.
 - `view`: Today's market view.
-- `settings`: The graded settings. The function reads `repick_interval`.
+- `settings`: The settings from `config/defaults.toml`. The function reads `repick_interval`.
 
 ### Returns
 
@@ -247,7 +248,7 @@ Compute the preference weight γ of each stock from its estimates and the two ma
 - `β`: The market sensitivity of each stock.
 - `g̃_M`: The smoothed growth rate of the market (1/yr).
 - `ξ`: The market state.
-- `β_floor`: The smallest size of `β` in the denominator, the graded setting `β_floor`.
+- `β_floor`: The lower bound on the magnitude of `β` in the denominator, from `config/defaults.toml`.
 
 ### Returns
 
@@ -514,7 +515,7 @@ Find the target shares of the utility basket.
 - `fund`: The fund's settings. The basket picks from `fund.tickers`, `fund.basket_per_sector` stocks in each sector.
 - `view`: Today's market view.
 - `sleeve_value`: The value the sleeve trades to (USD).
-- `settings`: The graded settings. The preference weights read `β_floor`.
+- `settings`: The settings from `config/defaults.toml`. The preference weights read `β_floor`.
 - `notes`: The notes of the run. The function adds a note when the sleeve holds cash.
 
 ### Returns
@@ -598,7 +599,7 @@ a short basket of stocks with a high one.
 - `fund`: The fund's settings. The sleeve ranks `fund.tickers`.
 - `view`: Today's market view.
 - `sleeve_value`: The value the sleeve trades to: the long side plus the short side (USD).
-- `settings`: The graded settings. The baskets read `β_floor`.
+- `settings`: The settings from `config/defaults.toml`. The baskets read `β_floor`.
 - `notes`: The notes of the run. The function adds a note when fewer than two tickers have a price and estimates today.
 
 ### Returns
@@ -675,7 +676,7 @@ Find the target shares of the fund's equity sleeve on a pick day.
 - `view`: Today's market view.
 - `equity`: The fund's equity today, before its orders (USD).
 - `state`: What the fund keeps between days.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 - `notes`: The notes of the run.
 
 ### Returns
@@ -798,7 +799,7 @@ Find the shares of each option ticker that the covered call sleeve holds, in who
 - `view`: Today's market view.
 - `book`: The fund's books.
 - `equity`: The fund's equity today, before its orders (USD).
-- `state`: What the fund keeps between days. `state["call_lots"]` holds the shares of the lots of each ticker.
+- `state`: What the fund keeps between days. The `state["call_lots"]` entry holds the shares of the lots of each ticker.
 
 ### Returns
 
@@ -998,8 +999,8 @@ Build the orders that trade the covered call lots on a day that is not a pick da
 - `view`: Today's market view.
 - `book`: The fund's books.
 - `lots`: The shares of the covered call lots, from `call_lot_targets`.
-- `state`: What the fund keeps between days. `state["equity_targets"]` holds the equity sleeve's targets of the last
-  pick day.
+- `state`: What the fund keeps between days. The `state["equity_targets"]` entry holds the equity sleeve's targets of
+  the last pick day.
 
 ### Returns
 
@@ -1300,12 +1301,12 @@ Build the protective puts to buy today.
 
 ### Arguments
 
-- `fund`: The fund's settings. `fund.put_kind` is `"each_stock"` or `"spy"`.
+- `fund`: The fund's settings. The `fund.put_kind` setting is `"each_stock"` or `"spy"`.
 - `view`: Today's market view.
 - `plan`: The books after today's stock orders.
 - `expiration`: The expiration of the puts.
 - `equity`: The fund's equity today, before its orders (USD).
-- `settings`: The graded settings, for the model value of the puts.
+- `settings`: The settings from `config/defaults.toml`, for the model value of the puts.
 
 ### Returns
 
@@ -1399,12 +1400,13 @@ Build the vertical spreads to open today.
 
 ### Arguments
 
-- `fund`: The fund's settings. `fund.spread` names the spread, and `fund.width` sets the distance between the strikes.
+- `fund`: The fund's settings. The `fund.spread` setting names the spread, and `fund.width` sets the distance between
+  the strikes.
 - `view`: Today's market view.
 - `plan`: The books after today's stock orders.
 - `expiration`: The expiration of the spreads.
 - `equity`: The fund's equity today, before its orders (USD).
-- `settings`: The graded settings, for the model value of the legs.
+- `settings`: The settings from `config/defaults.toml`, for the model value of the legs.
 
 ### Returns
 
@@ -1487,8 +1489,8 @@ Move the wheel on each option ticker to its next stage, and build the orders of 
 - `plan`: The books after today's stock orders.
 - `expiration`: The expiration of the options.
 - `equity`: The fund's equity today, before its orders (USD).
-- `state`: What the fund keeps between days. `state["wheel_stage"]` holds the stage of the wheel on each ticker,
-  which starts at `"sell put"`.
+- `state`: What the fund keeps between days. The `state["wheel_stage"]` entry holds the stage of the wheel on each
+  ticker, which starts at `"sell put"`.
 - `notes`: The notes of the run.
 
 ### Returns
@@ -1572,7 +1574,7 @@ Build today's orders of the fund's option sleeve.
 - `plan`: The books after today's stock orders.
 - `equity`: The fund's equity today, before its orders (USD).
 - `state`: What the fund keeps between days.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 - `notes`: The notes of the run. The function adds a note when the view lists no expiration after today.
 
 ### Returns
@@ -1640,7 +1642,7 @@ Build all of a menu fund's orders for today.
 - `view`: Today's market view.
 - `book`: The fund's books, after today's settlement and margin call.
 - `state`: What the fund keeps between days. Start each run with an empty `Dict{String,Any}()`.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 - `notes`: The notes of the run (optional). The function adds a note for each event worth a look, such as an equity
   sleeve that holds cash.
 
@@ -1744,7 +1746,7 @@ Build a fund's orders for today: a menu fund's orders, or an Expert fund's order
 - `book`: The fund's books, after today's settlement and margin call.
 - `state`: What the fund keeps between days: the pick days, the stage of the wheel, and any value an Expert design
   stores. Start each run with an empty `Dict{String,Any}()`.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 - `notes`: The notes of the run (optional), for a menu fund.
 
 ### Returns
@@ -1758,8 +1760,8 @@ Build a fund's orders for today: a menu fund's orders, or an Expert fund's order
 ### Method
 
 A menu fund's orders come from `menu_orders`. An Expert fund's orders come from your
-`decide(view, book, fund.expert_settings, state)`. `decide` gets a copy of the books and the view from `decide_view`, so
-that it cannot change what the engine fills and values.
+`decide(view, book, fund.expert_settings, state)`. The `decide` function gets a copy of the books and the view from
+`decide_view`, so that your code cannot change what the engine fills and values.
 
 ### Course references
 
@@ -1958,8 +1960,8 @@ Say why a fund may not sell a stock short.
 
 ### Method
 
-Only a betting against beta sleeve and an Expert design sell stock short, and only stocks that Alpaca marks
-shortable and easy to borrow. `load_funds` checked the tickers of a betting against beta fund. For any other stock,
+Only a betting against beta sleeve and an Expert design sell stock short, and only stocks that Alpaca marks shortable
+and easy to borrow. The `load_funds` function checked the tickers of a betting against beta fund. For any other stock,
 read the two flags from `data/universe.csv`.
 
 ### Course references
@@ -2041,7 +2043,7 @@ Keep the orders that follow the rules of the broker, and drop each of the others
 - `view`: Today's market view.
 - `book`: The fund's books before the orders.
 - `fund`: The fund's settings.
-- `settings`: The graded settings. The checks read `max_leverage`.
+- `settings`: The settings from `config/defaults.toml`. The checks read `max_leverage`.
 - `notes`: The notes of the run (optional). The function adds one note for each order it drops, which says why.
 
 ### Returns

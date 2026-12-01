@@ -1,8 +1,8 @@
 # Practicum grading rubric
 
 The checker runs the checks for your track and writes the results to
-`results/Report.md`. The teaching team reruns the same checks with the graded
-settings in `config/defaults.toml` and reads your three answers.
+`results/Report.md`. The teaching team reruns the same checks with the settings
+in the supplied `config/defaults.toml` and reads your three answers.
 
 | Score | Standard (13 checks) | Advanced (16 checks) | Expert (8 checks) |
 |:--|:--|:--|:--|

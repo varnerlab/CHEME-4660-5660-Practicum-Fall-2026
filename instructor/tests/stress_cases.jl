@@ -207,7 +207,7 @@ end
 end
 
 @testset "the chance of a depeg on a path is depeg_chance times the length of the path in years" begin
-    # With the graded chance, 0.02 a year, about 2 of 100 one-year paths hold a depeg -
+    # With the chance in config/defaults.toml, 0.02 a year, about 2 of 100 one-year paths hold a depeg -
     with_depeg = 0;
     for path ∈ 1:1000
         if minimum(usdg_closes(s; path = path, days = s.stress_days, seed = s.seed)) < 1.0

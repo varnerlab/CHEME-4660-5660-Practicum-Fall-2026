@@ -118,7 +118,9 @@ Fit a single-asset jump hidden Markov model to one series.
 
 ### Method
 
-`JumpHMM.build` cuts the series into `number_of_states` hidden states, counts the moves between the states from one day to the next, and fits a Student-t distribution to the values of each state. The fit draws no random numbers, so the same series and settings always give the same model.
+The `JumpHMM.build` function cuts the series into `number_of_states` hidden states, counts the moves between the states
+from one day to the next, and fits a Student-t distribution to the values of each state. The fit draws no random
+numbers, so the same series and settings always give the same model.
 
 ### Course references
 
@@ -201,7 +203,7 @@ Read the synthetic-market generator from the generator file, and fit its jump hi
 
 ### Returns
 
-- A `NamedTuple` with the fields `tickers`, `sector`, `sector_names`, `α`, `β`, `β_halflife`, `β_scale`, `Δ`, `ψ`, `μ`, `chol_L`, `market_model`, `factor_models`, `own_models`, `start_close`, `start_date`, `fit_start`, and `fit_stop`. The names are listed in the header of this file. `fit_start` and `fit_stop` are the first and the last day of the fit window.
+- A `NamedTuple` with the fields `tickers`, `sector`, `sector_names`, `α`, `β`, `β_halflife`, `β_scale`, `Δ`, `ψ`, `μ`, `chol_L`, `market_model`, `factor_models`, `own_models`, `start_close`, `start_date`, `fit_start`, and `fit_stop`. The names are listed in the header of this file. The `fit_start` and `fit_stop` fields are the first and the last day of the fit window.
 
 ### Errors
 
@@ -347,7 +349,9 @@ Draw one path of a series from its jump hidden Markov model.
 
 ### Method
 
-`JumpHMM.simulate` draws one path with the random numbers of the global generator, so that a call of `Random.seed!` before the draws fixes the path. The result of `JumpHMM.simulate` holds one column per path in its field `growth_rates`, and `[:, 1]` keeps the column of the one path.
+The `JumpHMM.simulate` function draws one path with the random numbers of the global generator, so that a call of
+`Random.seed!` before the draws fixes the path. The result of `JumpHMM.simulate` holds one column per path in its field
+`growth_rates`, and `[:, 1]` keeps the column of the one path.
 
 ### Course references
 

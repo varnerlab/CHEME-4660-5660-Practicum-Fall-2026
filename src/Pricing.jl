@@ -8,7 +8,7 @@
 # The file reads from top to bottom:
 #   1. option_value         the value of one option per share, from the price, strike, time, volatility, and rate
 #   2. realized_volatility  the annual volatility from the growth rates of the last closing prices
-#   3. path_volatility      the realized volatility with the graded window, never below the graded floor
+#   3. path_volatility      the realized volatility over the window vol_window, never below the floor vol_floor
 #   4. strike_step          the gap between two listed strikes for a given stock price
 #   5. trading_days         the NYSE trading days between two dates, from data/nyse-holidays.csv
 #   6. listed_expirations   the Fridays (or the last trading day before a closed Friday) the options expire on
@@ -25,7 +25,7 @@
 #   g           Float64        growth rate, g = (1/Δt) ln(S(t+Δt)/S(t)) (1/yr)
 #   closes      Vector{Float64}  closing prices, oldest first, with NaN for the days before a ticker listed (USD)
 #   window      Int            number of daily growth rates in the realized volatility (trading days)
-#   settings    NamedTuple     the graded settings (see src/Config.jl)
+#   settings    NamedTuple     the settings from config/defaults.toml (see src/Config.jl)
 #   calendar    Vector{Date}   the trading days
 #   expirations Vector{Date}   the listed expiration dates
 #
@@ -62,7 +62,8 @@ Compute the value of one option, per share of the underlying stock.
 - `T`: The time to expiration (yr). A value of zero or less gives the intrinsic value.
 - `σ`: The volatility of the stock (1/sqrt(yr)).
 - `r`: The risk-free rate (1/yr).
-- `settings`: The graded settings. The field `lr_steps` is the number of steps of the Leisen-Reimer tree.
+- `settings`: The settings from `config/defaults.toml`. The field `lr_steps` is the number of steps of the
+  Leisen-Reimer tree.
 
 ### Returns
 
@@ -172,12 +173,12 @@ end
 """
     path_volatility(closes::Vector{Float64}, settings::NamedTuple) -> Float64
 
-Compute the volatility the engine uses to price options: the realized volatility of the path, never below the graded floor.
+Compute the volatility the engine uses to price options: the realized volatility of the path, never below the floor `vol_floor`.
 
 ### Arguments
 
 - `closes`: The closing prices of the path, oldest first (USD).
-- `settings`: The graded settings. The field `vol_window` is the window (trading days), and `vol_floor` is the lowest volatility.
+- `settings`: The settings from `config/defaults.toml`. The field `vol_window` is the window (trading days), and `vol_floor` is the lowest volatility.
 
 ### Returns
 
@@ -193,7 +194,7 @@ Growth rates and the sample standard deviation, from the lectures on the single-
 """
 function path_volatility(closes::Vector{Float64}, settings::NamedTuple)::Float64
 
-    # The realized volatility over the graded window -
+    # The realized volatility over the window vol_window -
     σ = realized_volatility(closes, settings.vol_window);
 
     # A very quiet path or a short history is priced at the floor -

@@ -181,7 +181,7 @@ end
 
 """Copy the supplied grading files into one working copy."""
 function copy_grading_files(root::String, work::String)::Nothing
-    # Copy only the project, checker, engine, data, tests, and graded settings -
+    # Copy only the project, checker, engine, data, tests, and config/defaults.toml -
     paths = ("Project.toml", "Manifest.toml", "Include.jl", "check_submission.jl",
         "config/defaults.toml", "src", "data", "test");
     for relative ∈ paths

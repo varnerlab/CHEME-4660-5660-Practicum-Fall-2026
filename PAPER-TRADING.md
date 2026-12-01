@@ -1,6 +1,6 @@
 # The Alpaca paper test
 
-You will run one of your two funds in your own Alpaca paper account. `run.jl paper` writes a **ticket**, the day's orders and their limit prices. Each ticket order has a tag so that the next run can match the fill to the order.
+You will run one of your two funds in your own Alpaca paper account. The `run.jl paper` command writes a **ticket**, the day's orders and their limit prices. Each ticket order has a tag so that the next run can match the fill to the order.
 
 ## Set up your paper account
 
@@ -23,7 +23,7 @@ You will run one of your two funds in your own Alpaca paper account. `run.jl pap
    code $HOME\.alpaca\apidata.toml
    ```
 
-3. In the copy, replace the key and secret placeholders with the key and secret of your paper account, keep the paper endpoint as given, and save the file. Treat the key and secret like passwords. `run.jl paper` refuses a credentials file inside the practicum folder, so that a submission never carries your keys.
+3. In the copy, replace the key and secret placeholders with the key and secret of your paper account, keep the paper endpoint as given, and save the file. Treat the key and secret like passwords. The `run.jl paper` command refuses a credentials file inside the practicum folder, so that a submission never carries your keys.
 4. Set `deploy` in [`config/funds.toml`](config/funds.toml) to the name of the fund you chose after comparing the backtest and stress test. Use the same fund settings throughout the paper test so the report describes one fund.
 
 ## Run and place a ticket

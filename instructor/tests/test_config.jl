@@ -10,7 +10,7 @@ s = load_config(joinpath(_ROOT, "config", "defaults.toml"));
 @test s.stress_days == 252 && s.stress_paths == 200 && s.check_paths == 10 && s.seed == 5660
 @test s.repick_interval == 21 && s.half_life == 63.0 && s.prior_weight == 63.0 && s.β_floor == 0.1
 
-# Bad settings: each case changes one line of the graded file and expects an ArgumentError that names the setting.
+# Bad settings: each case changes one line of config/defaults.toml and expects an ArgumentError that names the setting.
 text = read(joinpath(_ROOT, "config", "defaults.toml"), String);
 folder = mktempdir();
 cases = [
@@ -71,8 +71,8 @@ end
 
 import SHA;
 
-@testset "the checker's copy of the graded settings hash matches config/defaults.toml" begin
-    # check_submission.jl warns that the graded settings differ when the hash in test/Rubric.jl does not match the
+@testset "the checker's SHA-256 of config/defaults.toml matches the file" begin
+    # check_submission.jl warns that config/defaults.toml differs when the hash in test/Rubric.jl does not match the
     # supplied file, so a change to config/defaults.toml needs a new hash -
     rubric = read(joinpath(_ROOT, "test", "Rubric.jl"), String);
     found = match(r"PRACTICUM_DEFAULTS_SHA256 = \"([0-9a-f]{64})\"", rubric);

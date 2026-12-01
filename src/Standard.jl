@@ -226,10 +226,10 @@ of the price, rounded up to the next listed strike.
 
 ### Method
 
-`floor(shares / 100.0)` is the number of whole groups of 100 shares, and `Int(...)` turns it into a whole
-number. The strike is `price * (1 + moneyness)` divided by `step`, rounded up with `ceil`, and multiplied by
-`step`. The `round(..., digits = 8)` removes the tiny error of decimal numbers, so that a price times 1.1
-of exactly `110` does not become `110.00000000000001` and round up to `111`.
+The expression `floor(shares / 100.0)` is the number of whole groups of 100 shares, and `Int(...)` turns that number
+into an integer. The strike is `price * (1 + moneyness)` divided by `step`, rounded up with `ceil`, and multiplied by
+`step`. The `round(..., digits = 8)` removes the tiny error of decimal numbers, so that a price times 1.1 of exactly
+`110` does not become `110.00000000000001` and round up to `111`.
 
 ### Course references
 

@@ -12,7 +12,7 @@
 ### Arguments
 
 - `funds`: The checked fund settings from `load_funds`.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 
 ### Returns
 

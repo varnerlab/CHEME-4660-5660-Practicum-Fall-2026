@@ -14,7 +14,7 @@ Build a market view for a test: today's closing prices for the given tickers, an
 
 ### Returns
 
-- A `MarketView` whose history repeats `closes` for 64 days, so the volatility of every ticker is the graded floor. The T-bill rate is `0.04`, every sector is `"Test"`, the list of expirations is empty, and α, β, σ_ε, g̃_M, and ξ are zero.
+- A `MarketView` whose history repeats `closes` for 64 days, so the volatility of every ticker is the floor `vol_floor`. The T-bill rate is `0.04`, every sector is `"Test"`, the list of expirations is empty, and α, β, σ_ε, g̃_M, and ξ are zero.
 
 ### Method
 

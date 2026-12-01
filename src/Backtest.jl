@@ -33,7 +33,7 @@
 #   universe        DataFrame        the table of tickers, from load_universe
 #   estimates       DataFrame        the fixed estimates, from load_estimates
 #   tbill           DataFrame        the T-bill rates, from load_tbill
-#   settings        NamedTuple       the graded settings (see src/Config.jl)
+#   settings        NamedTuple       the settings from config/defaults.toml (see src/Config.jl)
 #   estimates_mode  String           "fixed" or "updated", the fund's estimates setting
 #   panel           Matrix{Float64}  the closes of every stored day, one row for each day and one column for each
 #                                    ticker, with a column of 1.0 for USDG (USD per share)
@@ -122,8 +122,8 @@ Build the market view of each stored trading day from `start` to `stop`.
 - `universe`: The table of tickers, from `load_universe`.
 - `estimates`: The fixed estimates, from `load_estimates`.
 - `tbill`: The T-bill rates, from `load_tbill`.
-- `settings`: The graded settings. The views read `Δt` and `fit_stop`, and the updated estimates read `half_life` and
-  `prior_weight`.
+- `settings`: The settings from `config/defaults.toml`. The views read `Δt` and `fit_stop`, and the updated estimates
+  read `half_life` and `prior_weight`.
 - `start`, `stop`: The first and the last day of the views.
 - `estimates_mode`: `"fixed"` for the estimates of `data/estimates.csv`, or `"updated"` for estimates that your
   `ewls_update` updates every trading day after `fit_stop`.
@@ -147,7 +147,8 @@ Build the market view of each stored trading day from `start` to `stop`.
 3. The T-bill rate is the rate on today's date (`tbill_rate`). The expirations are the listed expirations from today
    on (`listed_expirations`), over the trading days through a year after `stop`, so that an option sold near the end
    of the run has an expiration.
-4. `g̃_M` and `ξ` come from `market_signals` on the SPY closes up to today, with the gain `G` of the `_market` row.
+4. The market signals `g̃_M` and `ξ` come from `market_signals` on the SPY closes up to today, with the gain `G` of the
+   `_market` row.
 5. With fixed estimates, every view holds the estimates of `fixed_estimates`. With updated estimates, the six sums of
    each ticker start from the fixed estimates on `fit_stop` (`seed_estimates`). Each trading day after `fit_stop`,
    the growth rate `g = (1/Δt) ln(S(t+Δt)/S(t))` of each ticker and of SPY goes into `update_estimates`, and the view
@@ -369,7 +370,7 @@ Compute the Sharpe ratio of the growth rate of the wealth over the T-bill rate.
 
 ### Returns
 
-- The Sharpe ratio, per year. `NaN` when the excess growth rates do not vary, when there are fewer than two days, or
+- The Sharpe ratio, per year, or `NaN` when the excess growth rates do not vary, when there are fewer than two days, or
   when the wealth is not positive at every close.
 
 ### Method
@@ -421,7 +422,7 @@ Compute the measures of a run of a fund.
 - `records`: The fund's books at each close, from `run_fund`.
 - `trades`: The fills of the run, from `run_fund`.
 - `rates`: The T-bill rate on each day of the run (1/yr), in the order of `records`.
-- `settings`: The graded settings. The measures read `start_capital` and `Δt`.
+- `settings`: The settings from `config/defaults.toml`. The measures read `start_capital` and `Δt`.
 
 ### Returns
 
@@ -500,7 +501,7 @@ Run a fund over the real prices, from `backtest_start` to the last trading day o
 ### Arguments
 
 - `fund`: The fund's settings, from `load_funds`. The views follow its `estimates` setting.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 
 ### Returns
 
@@ -587,7 +588,8 @@ Compute the wealth of a fixed mix of tickers that trades back to its weights on 
 - `weights`: The share of the wealth in each ticker, in the order of `tickers`. The weights add to `1.0`.
 - `rebalance`: `true` on each day the mix trades back to its weights, in the order of `views`. The first day must be
   `true`, because the mix starts in cash.
-- `settings`: The graded settings. The mix starts with `start_capital` and pays `stock_half_spread` on each trade.
+- `settings`: The settings from `config/defaults.toml`. The mix starts with `start_capital` and pays `stock_half_spread`
+  on each trade.
 
 ### Returns
 
@@ -706,7 +708,8 @@ Compute the wealth of cash that grows at the 3-month T-bill rate.
 ### Arguments
 
 - `views`: The market views of a run, oldest first.
-- `settings`: The graded settings. The cash starts with `start_capital` and grows for `Δt` each trading day.
+- `settings`: The settings from `config/defaults.toml`. The cash starts with `start_capital` and grows for `Δt` each
+  trading day.
 
 ### Returns
 
@@ -785,7 +788,7 @@ Compute the wealth of the four benchmarks over a list of market views.
 
 - `fund`: The fund's settings, for the tickers of the equal weight benchmark.
 - `views`: The market views of a run, oldest first.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 
 ### Returns
 
@@ -832,7 +835,7 @@ Compute the wealth of the four benchmarks over the days of the backtest.
 ### Arguments
 
 - `fund`: The fund's settings, for the tickers of the equal weight benchmark.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 
 ### Returns
 

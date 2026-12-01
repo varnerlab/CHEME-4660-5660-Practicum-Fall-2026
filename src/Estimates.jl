@@ -347,7 +347,7 @@ Seed the six sums of each ticker of a market view from the fixed estimates, on t
 - `tickers`: The tickers of the view.
 - `estimates`: The fixed estimates, from `load_estimates`. The function reads the row of each ticker and the
   `_market` row.
-- `settings`: The graded settings. The seed reads `prior_weight`.
+- `settings`: The settings from `config/defaults.toml`. The seed reads `prior_weight`.
 
 ### Returns
 
@@ -396,10 +396,10 @@ Add one trading day to the six sums of every ticker of a market view, with your 
 ### Arguments
 
 - `sums`: The six sums of each ticker before the day, from `seed_estimates` or from the day before.
-- `g`: The growth rate of each ticker on the day (1/yr), in the order of `sums`. `NaN` marks a ticker without a
+- `g`: The growth rate of each ticker on the day (1/yr), in the order of `sums`. A `NaN` marks a ticker without a
   growth rate that day, such as a ticker that has not listed yet.
 - `g_m`: The growth rate of the market (SPY) on the day (1/yr).
-- `settings`: The graded settings. The update reads `half_life`.
+- `settings`: The settings from `config/defaults.toml`. The update reads `half_life`.
 
 ### Returns
 

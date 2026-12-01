@@ -59,7 +59,7 @@ Run both funds with the chosen test. A thrown run, an error note, or a dropped E
 
 ### Arguments
 
-funds holds both fund settings. settings holds the graded settings. mode chooses the backtest or quick stress test.
+funds holds both fund settings. settings holds the settings from config/defaults.toml. mode chooses the backtest or quick stress test.
 
 ### Returns
 
@@ -74,7 +74,7 @@ Use the configured test for each fund and read the engine notes.
 None.
 """
 function check_both_funds(funds::NamedTuple, settings::NamedTuple, mode::String)::Bool
-    # Run both funds using the graded settings -
+    # Run both funds with the settings from config/defaults.toml -
     for k ∈ 1:length(funds.funds)
         fund = funds.funds[k];
         if mode == "backtest"
@@ -223,7 +223,8 @@ function write_check_report(root::String, track::String, checks::Vector{NamedTup
         println(io, "checks: ", passed, "/", length(checks));
         println(io, "score: ", score, "\n");
         if defaults_changed
-            println(io, "The graded settings differ from the supplied copy. Grading uses the supplied defaults.\n");
+            println(io, "Your `config/defaults.toml` differs from the supplied copy, and grading uses the " *
+                "supplied copy.\n");
         end
         if !tests_ran
             println(io, "Setup error: ", replace(setup_error, root * "/" => ""), "\n");

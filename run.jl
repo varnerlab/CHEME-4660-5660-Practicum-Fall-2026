@@ -12,7 +12,7 @@
 #
 # Names used in this file:
 #   funds      the two fund settings and the name of the fund to deploy, from load_funds
-#   settings   the graded settings
+#   settings   the settings from config/defaults.toml
 #   results    the saved results, one entry per fund name
 #
 # Julia notes for this file:
@@ -61,7 +61,7 @@ end
 ### Arguments
 
 - `funds`: The two funds and their deployment choice from `load_funds`.
-- `settings`: The graded settings.
+- `settings`: The settings from `config/defaults.toml`.
 
 ### Returns
 
@@ -94,7 +94,7 @@ end
 ### Arguments
 
 - `funds`: The two funds and their deployment choice from `load_funds`.
-- `settings`: The graded settings, including the number of paths per fund.
+- `settings`: The settings from `config/defaults.toml`, including the number of paths per fund.
 
 ### Returns
 
@@ -163,7 +163,7 @@ end
 ### Arguments
 
 - `funds`: The two funds and their deployment choice from `load_funds`.
-- `settings`: The graded settings used to evaluate the deployment gates.
+- `settings`: The settings from `config/defaults.toml`, including the deployment gates.
 
 ### Returns
 
