@@ -1319,8 +1319,9 @@ Build the protective puts to buy today.
    itself), its close, the moneyness, and the strike step to your `protective_put_order`.
 2. With `"spy"`, pass the value of the equity sleeve, its market sensitivity (the value-weighted `β` of its stocks),
    the close of SPY, the moneyness, and the strike step to your `protective_put_order`.
-3. The premium comes from the option sleeve cash (`option_sleeve_cash`): when the cash left does not pay for every
-   contract, the fund buys the contracts it can pay for.
+3. The premium comes from the option sleeve cash (`option_sleeve_cash`), at the price a buy fills at: the model value
+   plus the half-spread. When the cash left does not pay for every contract, the fund buys the contracts it can pay
+   for.
 
 ### Course references
 
@@ -1379,9 +1380,15 @@ function protective_put_sleeve(fund::NamedTuple, view::MarketView, plan::Book, e
             continue;
         end
 
-        # The premium of one contract, at the model value without the half-spread. A positive premium limits the
-        # contracts to those the cash left pays for, and the underlyings earlier in the list spend the cash first -
-        premium = 100.0 * view_option_value(underlyings[k], :put, result.strike, expiration, view, settings);
+        # The premium of one contract: the model value plus the half-spread, the price that a buy fills at. A positive
+        # premium limits the contracts to those the cash left pays for, and the underlyings earlier in the list spend
+        # the cash first -
+        value = view_option_value(underlyings[k], :put, result.strike, expiration, view, settings);
+        premium = 0.0;
+        if value > 0.0
+            half_spread = max(settings.option_half_spread * value, settings.option_min_half_spread);
+            premium = 100.0 * (value + half_spread);
+        end
         if premium > 0.0
             contracts = min(contracts, floor(Int, max(available, 0.0) / premium));
         end

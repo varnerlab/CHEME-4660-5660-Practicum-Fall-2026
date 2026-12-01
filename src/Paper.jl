@@ -2564,13 +2564,17 @@ function next_ticket(dir::String, date::Date)::NamedTuple
         name = files[k];
 
         # The number of the ticket: 1 for ticket-YYYY-MM-DD.toml, and K for ticket-YYYY-MM-DD-K.toml -
+        # A file whose name has no ticket number, such as a renamed copy of a ticket, is skipped -
         number = 0;
         if name == stem * ".toml"
             number = 1;
         elseif startswith(name, stem * "-") && endswith(name, ".toml")
-            number = parse(Int, name[(length(stem) + 2):(length(name) - 5)]);
+            parsed = tryparse(Int, name[(length(stem) + 2):(length(name) - 5)]);
+            if parsed !== nothing
+                number = parsed;
+            end
         end
-        if number == 0
+        if number <= 0
             continue;
         end
         if number > last_ticket
@@ -2580,9 +2584,9 @@ function next_ticket(dir::String, date::Date)::NamedTuple
         # The order number is the last part of each tag -
         entries = get(TOML.parsefile(joinpath(dir, name)), "orders", []);
         for i ∈ 1:length(entries)
-            parts = split(entries[i]["tag"], "-");
-            order_number = parse(Int, parts[end]);
-            if order_number > last_order
+            parts = split(string(get(entries[i], "tag", "")), "-");
+            order_number = tryparse(Int, parts[end]);
+            if order_number !== nothing && order_number > last_order
                 last_order = order_number;
             end
         end

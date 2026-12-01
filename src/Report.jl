@@ -1330,9 +1330,14 @@ function stress_html(entry::NamedTuple, settings::NamedTuple)::String
     # The notes of the stress test. Stress results without a notes field count as having no notes -
     notes = get(stress, :notes, String[]);
     if !isempty(notes)
-        push!(parts, """<p class="note">The stress test recorded $(count_text(length(notes), "note", "notes")).</p>""");
+        # The lead counts every note, and says when the list shows only the first 8 -
+        lead = "The stress test recorded " * count_text(length(notes), "note", "notes") * ":";
+        if length(notes) > 8
+            lead = "The stress test recorded " * count_text(length(notes), "note", "notes") * ". The first 8 notes are:";
+        end
+        push!(parts, """<p class="note">$(lead)</p>""");
 
-        # The list stops after the 8th note, though the lead counts every note -
+        # The list stops after the 8th note -
         push!(parts, """<ul class="notes">""");
         for k ∈ 1:min(8, length(notes))
             push!(parts, "<li>" * xml_escape(notes[k]) * "</li>");
@@ -1922,30 +1927,38 @@ function paper_html(results::NamedTuple)::String
     if nrow(ledger) == 0
         push!(parts, """<p class="empty">The ledger has no payment yet.</p>""");
     else
-        # The four kinds of payment and their names in the table. The ledger can also hold rows that reverse a
-        # payment, such as margin interest reversed, and this table leaves those rows out of its totals -
+        # The four kinds of payment and their names in the table. A row of the kind "<kind> reversed" takes back a
+        # payment that the ledger booked, once Alpaca makes the same payment -
         kinds = ["distribution", "dividend owed", "usdg reward", "margin interest"];
         kind_labels = ["Distributions on the positions the fund holds", "Dividends owed on short positions",
             "USDG reward", "Margin interest"];
         rows = Vector{String}[];
         for j ∈ 1:length(kinds)
             count = 0;
+            reversals = 0;
             total = 0.0;
 
-            # The number of payments of this kind, and their total -
+            # The number of payments of this kind, the number of reversals, and the total of both, which the fund's
+            # wealth includes -
             for k ∈ 1:nrow(ledger)
                 if ledger.kind[k] == kinds[j]
                     count = count + 1;
                     total = total + Float64(ledger.amount[k]);
+                elseif ledger.kind[k] == kinds[j] * " reversed"
+                    reversals = reversals + 1;
+                    total = total + Float64(ledger.amount[k]);
                 end
             end
 
-            # A kind without payments gets no row -
-            if count > 0
-                push!(rows, [kind_labels[j], string(count), money_text(total, 2)]);
+            # A kind without payments or reversals gets no row -
+            if count > 0 || reversals > 0
+                push!(rows, [kind_labels[j], string(count), string(reversals), money_text(total, 2)]);
             end
         end
-        push!(parts, table_html(["Kind", "Payments", "Total"], [false, true, true], rows));
+        push!(parts, """<p class="note">A reversal takes back a payment that the ledger booked, once Alpaca makes """ *
+            """the same payment, so that the fund counts the payment once. Each total includes its reversals, as """ *
+            """the fund's wealth does.</p>""");
+        push!(parts, table_html(["Kind", "Payments", "Reversals", "Total"], [false, true, true, true], rows));
     end
     push!(parts, "</div></section>");
     return join(parts, "\n");
