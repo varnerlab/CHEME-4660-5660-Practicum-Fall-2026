@@ -156,7 +156,8 @@ leverage = 1.0
 # design = "expert"
 
 # The settings the engine passes to your decide function, one per line. The example design holds spy_weight of the
-# equity in SPY and the rest in TLT, and trades back to those weights on the first trading day of each month.
+# equity in SPY and the rest in TLT, trades back to those weights on the first trading day of each month, and sells
+# covered calls on its TLT shares.
 # [fund_a.expert_settings]
 # spy_weight = 0.60
 

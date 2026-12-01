@@ -190,6 +190,37 @@ end
     state["last_rebalance"] = Date(2026, 12, 1);
     ref.decide(next_december, book, settings, state);
     @test state["last_rebalance"] == Date(2027, 12, 1)
+
+    # With listed expirations, the first day also sells one TLT call for each 100 TLT shares, after the purchases.
+    # TLT closes at USD 90, so the strike is USD 94.50 rounded up to the next USD 1 strike, USD 95. The listed
+    # expiration closest to 30 days after December 1 is December 31 -
+    base = ref.test_view(["SPY", "TLT", "SGOV"], [600.0, 90.0, 100.0]; date = Date(2026, 12, 1));
+    listed = [Date(2026, 12, 18), Date(2026, 12, 31), Date(2027, 1, 15)];
+    first_day = ref.MarketView(base.date, base.tickers, base.close, base.history, base.sector, base.tbill, listed,
+        base.α, base.β, base.σ_ε, base.g̃_M, base.ξ);
+    state = Dict{String,Any}();
+    orders = ref.decide(first_day, ref.new_book(100_000.0), settings, state);
+    @test length(orders) == 3
+    @test orders[2].symbol == "TLT" && orders[2].side == :buy && orders[2].quantity == 444.0
+    @test orders[3].asset == :option && orders[3].symbol == "TLT" && orders[3].quantity == 4.0
+    @test length(orders[3].legs) == 1
+    @test orders[3].legs[1] == ref.Leg("TLT", :call, 95.0, Date(2026, 12, 31), :sell, 1)
+
+    # With four TLT calls open, the January rebalance keeps 400 TLT shares, 100 for each call, in place of the target
+    # of 395 shares, and sells no new call -
+    book = ref.new_book(100_000.0);
+    book.shares["SPY"] = 100.0;
+    book.shares["TLT"] = 444.0;
+    book.cash = 100_000.0 - 60_000.0 - 39_960.0;
+    push!(book.options, ref.OptionPosition("TLT", :call, 95.0, Date(2027, 1, 15), -4));
+    base = ref.test_view(["SPY", "TLT", "SGOV"], [600.0, 110.0, 100.0]; date = Date(2027, 1, 4));
+    january = ref.MarketView(base.date, base.tickers, base.close, base.history, base.sector, base.tbill,
+        [Date(2027, 1, 15), Date(2027, 2, 5)], base.α, base.β, base.σ_ε, base.g̃_M, base.ξ);
+    state = Dict{String,Any}("last_rebalance" => Date(2026, 12, 1));
+    orders = ref.decide(january, book, settings, state);
+    @test length(orders) == 2
+    @test orders[1].symbol == "TLT" && orders[1].side == :sell && orders[1].quantity == 444.0 - 400.0
+    @test orders[2].symbol == "SPY" && orders[2].side == :buy && orders[2].quantity == 108.0 - 100.0
 end
 
 @testset "the example decide through the backtest" begin
@@ -200,9 +231,14 @@ end
     for k ∈ 1:2
         result = ref.backtest(funds[k], s);
         push!(results, result);
-        @test isempty(result.notes)
 
-        # The fund trades only SPY and TLT, and only on the first trading day of each month -
+        # The notes record only the expirations and the assignments of the calls. No order was dropped -
+        for note ∈ result.notes
+            @test occursin("expired worthless", note) || occursin("was called away", note)
+        end
+
+        # The fund trades SPY and TLT shares only on the first trading day of each month, and sells TLT calls on
+        # any day with no TLT call open -
         first_days = Date[];
         for t ∈ 1:length(result.records)
             if t == 1 || month(result.records[t].date) != month(result.records[t - 1].date)
@@ -210,15 +246,23 @@ end
             end
         end
         @test nrow(result.trades) > 0
+        calls = 0;
         for i ∈ 1:nrow(result.trades)
             @test result.trades.symbol[i] in ("SPY", "TLT")
-            @test result.trades.date[i] in first_days
+            if result.trades.asset[i] == "stock"
+                @test result.trades.date[i] in first_days
+            else
+                @test result.trades.asset[i] == "option" && result.trades.reason[i] == "covered call"
+                calls = calls + 1;
+            end
         end
+        @test calls > 0
+
         # The example has no margin calls -
         @test result.metrics.margin_calls == 0
     end
 
-    # Fund A holds 60% SPY and 40% TLT, so it ends close to the 60/40 benchmark -
+    # Fund A holds 60% SPY and 40% TLT, and the calls add a little income, so it ends close to the 60/40 benchmark -
     benchmark = ref.benchmarks_real(funds[1], s)["60/40"];
     @test abs(results[1].metrics.terminal / benchmark[end] - 1.0) < 0.01
 

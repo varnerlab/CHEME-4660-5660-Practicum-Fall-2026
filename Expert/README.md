@@ -22,7 +22,7 @@ Every test calls `decide` on each trading day with the market view, the fund's b
 
 `decide` can use any picking rule, which chooses the stocks to hold, and any weighting rule, which splits the money among them. The market view holds the single-index estimates of each ticker, and two supplied functions build on them. `gamma_scores` gives the preference weight of each ticker, and `gamma_basket` picks the stocks with the highest preference weights in each sector. `gamma_scores` also takes the graded setting `β_floor`, which is `0.1` in `config/defaults.toml`. See `gamma_scores` and `gamma_basket` in [`src/Menu.jl`](../src/Menu.jl).
 
-The fund you deploy to the paper test must trade all three sleeves, because the paper test needs a fill in each sleeve. The supplied example holds only SPY, the exchange-traded fund that tracks the S&P 500, and TLT, which holds long-term US Treasury bonds, so add an option position to the fund you deploy.
+The fund you deploy to the paper test must trade all three sleeves, because the paper test needs a fill in each sleeve. The supplied example trades all three: it holds SPY, the exchange-traded fund that tracks the S&P 500, and TLT, which holds long-term US Treasury bonds, and it sells covered calls on its TLT shares.
 
 | Sleeve | What your strategy can trade |
 |:--|:--|

@@ -529,6 +529,11 @@ end
         basket = grading_test_body("γ = gamma_scores([0.1, 0.2], [1.0, 0.5], 0.08, 0.0, 0.1);\n" *
             "    q = length(gamma_basket(γ, [\"Energy\", \"Energy\"]; N = 1))");
         @test grading_test_lint(work, "expert", expert * basket, lint_names; funds = expert_funds) == ""
+
+        # The strike grid and the expiration choice of the supplied pricing code pass, as the Expert example uses them -
+        pricing = grading_test_body("q = strike_step(90.0) + length(string(nearest_expiration([Date(2026, 12, 18)], " *
+            "Date(2026, 12, 1), 30)))");
+        @test grading_test_lint(work, "expert", expert * pricing, lint_names; funds = expert_funds) == ""
     finally
         rm(work; recursive = true, force = true);
     end
