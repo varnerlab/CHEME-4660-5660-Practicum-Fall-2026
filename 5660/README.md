@@ -18,7 +18,7 @@ An angel investor has put USD 100,000 into your new proprietary trading firm. Be
 
 ## Design two funds
 
-A fund can hold three **sleeves**: an equity sleeve, an options sleeve, and a fixed income sleeve. You choose each sleeve from the Advanced menu, which adds betting against beta, updated estimates, and the wheel to the Standard menu.
+A fund can hold one, two, or three **sleeves**: an equity sleeve, an options sleeve, and a fixed income sleeve. You choose each sleeve from the Advanced menu, which adds betting against beta, updated estimates, and the wheel to the Standard menu. To leave out a sleeve, change its lines in that fund's table in `config/funds.toml`: for the equity sleeve, set `equity = "none"`, `equity_weight = 0.0`, and `tickers = []`; for the options sleeve, set `options = "none"`; and for the fixed income sleeve, set `fixed_income_weight = 0.0`.
 
 | Sleeve | Choices |
 |:--|:--|
@@ -33,7 +33,7 @@ A fund can hold three **sleeves**: an equity sleeve, an options sleeve, and a fi
 
 See the list of [available tickers](../data/universe.csv) and the [Standard menu](../4660/README.md#design-two-funds).
 
-Choose two funds that differ in the settings you want to test. The fund you deploy to the paper test needs all three sleeves, because the paper test needs a fill in each sleeve.
+Choose two funds that differ in the settings you want to test.
 
 1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Advanced.md).
 2. Complete the nine functions in [`src/Advanced.jl`](../src/Advanced.jl): the six Standard functions, `ewls_update` for updated estimates, `bab_weights` for betting against beta, and `wheel_next` for the wheel. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments.
@@ -81,7 +81,7 @@ Both tests use past or synthetic prices. Before the firm trades the USD 100,000,
 
 Pick one of your two funds. How does that fund do when its orders fill at live market prices?
 
-An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled order in each of the equity, fixed income, and options sleeves. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
+An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled order, in any sleeve of the fund. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
 
 Each run writes a ticket, the day's orders. You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 

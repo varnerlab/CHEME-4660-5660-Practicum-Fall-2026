@@ -636,24 +636,23 @@ end
 end
 
 @testset "Paper evidence needs the tags of a submitted ticket" begin
-    fund =(name = "fund_a", design = "menu", tickers = ["AAPL", "APH"], fixed_income = "SGOV");
     work = mktempdir();
     try
         # The log that run.jl paper writes passes -
         honest = joinpath(work, "honest");
         grading_test_paper(honest, "standard");
-        @test check_paper_sleeves(honest, fund);
+        @test check_paper_fills(honest);
 
         # Fills copied from a fixture carry fixture tags, and the check stops with a message that names the tag -
         for tags ∈ (["proof-0", "proof-1", "proof-2"], ["stock-fixture", "bond-fixture", "call-fixture"],
             ["prac-20261201-01", "prac-20261201-02", "prac-20261201-09"])
             copied = joinpath(work, "copied-" * tags[3]);
             grading_test_paper(copied, "standard"; tags = tags);
-            @test_throws ArgumentError check_paper_sleeves(copied, fund);
+            @test_throws ArgumentError check_paper_fills(copied);
         end
         message = "";
         try
-            check_paper_sleeves(joinpath(work, "copied-proof-2"), fund);
+            check_paper_fills(joinpath(work, "copied-proof-2"));
         catch err
             message = sprint(showerror, err);
         end
@@ -661,7 +660,7 @@ end
 
         # A log without its ticket fails too -
         rm(joinpath(honest, "ticket-2026-12-01.toml"));
-        @test_throws ArgumentError check_paper_sleeves(honest, fund);
+        @test_throws ArgumentError check_paper_fills(honest);
     finally
         rm(work; recursive = true, force = true);
     end
@@ -678,7 +677,6 @@ function grading_check_message(check::Function, arguments...)::String
 end
 
 @testset "A paper check that fails says what the log still needs" begin
-    fund =(name = "fund_a", design = "menu", tickers = ["AAPL", "APH"], fixed_income = "SGOV");
     work = mktempdir();
     try
         # Five trading days pass. Two days give the count so far and the days still needed -
@@ -692,14 +690,14 @@ end
         write(joinpath(log, "books.csv"), "date,alpaca_equity,income,interest,fund_value\n");
         @test occursin("on 0 of the 5", grading_check_message(check_paper_days, log));
 
-        # A log without the option fill names the options sleeve, and a log without fills names all three -
+        # A log with one filled ticket order passes, in any one sleeve, and a log without fills says so -
         lines = split(read(joinpath(log, "fills.csv"), String), "\n"; keepempty = false);
-        write(joinpath(log, "fills.csv"), join(lines[1:3], "\n") * "\n");
-        @test occursin("no filled ticket order yet in the options sleeve.",
-            grading_check_message(check_paper_sleeves, log, fund));
+        for k ∈ 2:length(lines)
+            write(joinpath(log, "fills.csv"), lines[1] * "\n" * lines[k] * "\n");
+            @test check_paper_fills(log);
+        end
         write(joinpath(log, "fills.csv"), lines[1] * "\n");
-        @test occursin("in the equity, fixed income, and options sleeves.",
-            grading_check_message(check_paper_sleeves, log, fund));
+        @test occursin("fills.csv has no filled ticket order yet.", grading_check_message(check_paper_fills, log));
     finally
         rm(work; recursive = true, force = true);
     end

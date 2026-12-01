@@ -2,7 +2,7 @@
 
 > **How does the fund you design perform in a backtest, a stress test, and a live market?**
 
-An angel investor has put USD 100,000 into your new proprietary trading firm. Before the firm trades the USD 100,000, the investor wants to know how your fund would have done on past prices, how it could do on markets we have not seen, and how it does when its orders fill at live prices. You will design one strategy and run it as two funds with different settings, backtest and stress test both funds, and then choose one fund to trade in an Alpaca paper account. This track is open to both courses.
+An angel investor has put USD 100,000 into your new proprietary trading firm. Before the firm trades the USD 100,000, the investor wants to know how your fund would have done on past prices, how it could do on markets we have not seen, and how it does when its orders fill at live prices. You will write one strategy, the `decide(...)` function, and run it as two funds that differ only in the settings they pass to that function. You will backtest and stress test both funds, and then choose one fund to trade in an Alpaca paper account. This track is open to both courses.
 
 ## Logistics
 
@@ -29,7 +29,7 @@ You will write one function, `decide(...)`, which the backtest, the stress test,
 
 The function returns the day's orders, a list of `Order` objects. See the `MarketView`, `Book`, and `Order` types in [`src/Types.jl`](../src/Types.jl).
 
-The fund you deploy to the paper test must trade all three sleeves, because the paper test needs a fill in each sleeve. The supplied example trades all three: it holds SPY, the exchange-traded fund that tracks the S&P 500, and TLT, which holds long-term US Treasury bonds, and it sells covered calls on its TLT shares.
+A fund can trade one, two, or all three sleeves. The supplied example trades all three: it holds SPY, the exchange-traded fund that tracks the S&P 500, and TLT, which holds long-term US Treasury bonds, and it sells covered calls on its TLT shares.
 
 | Sleeve | What your strategy can trade |
 |:--|:--|
@@ -92,7 +92,7 @@ Both tests use past or synthetic prices. Before the firm trades the USD 100,000,
 
 Pick one of your two funds. How does that fund do when its orders fill at live market prices?
 
-An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled order in each of the equity, fixed income, and options sleeves. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
+An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled order, in any sleeve of the fund. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
 
 Each run writes a ticket, the day's orders. You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 

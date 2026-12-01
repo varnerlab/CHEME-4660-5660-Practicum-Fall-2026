@@ -1,0 +1,145 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{vnslides}
+
+\newcommand{\practicumrelease}{https://github.com/varnerlab/CHEME-4660-5660-Practicum-Fall-2026/releases/tag/practicum-cheme-4660-5660-2026.1}
+\newcommand{\practicumfiles}{https://github.com/varnerlab/CHEME-4660-5660-Practicum-Fall-2026/blob/practicum-cheme-4660-5660-2026.1}
+
+\title{\texorpdfstring{{\vnheavy Practicum}\\Testing a Trading Strategy}{Practicum: Testing a Trading Strategy}}
+\subtitle{CHEME 4660/5660 Cornell University, Fall 2026}
+\author{Copyright Jeffrey Varner 2026. All Rights Reserved}
+
+\begin{document}
+
+\vntitlepage
+
+\begin{frame}{Disclaimer and Risks}
+  \vspace{0.6em}
+  \textbf{\ink{Training only.}} This content is for training and informational
+  purposes only. The teaching team does not make, give, or endorse any offer or
+  solicitation to buy or sell securities or derivative products, or provide
+  investment or trading advice or strategy.
+
+  \vspace{1.1em}
+  \textbf{\ink{Risk.}} Trading involves risk and is generally not recommended for
+  those with limited resources, experience, or a low risk tolerance. Past
+  performance does not guarantee future success.
+
+  \vspace{1.1em}
+  \textbf{\ink{Responsibility.}} You are responsible for your investment decisions
+  based on your financial circumstances, objectives, risk tolerance, and
+  liquidity needs.
+\end{frame}
+
+\begin{frame}{Two Fund Designs}
+  An angel investor puts USD 100,000 into your firm. Compare two funds, each
+  splitting that capital among one, two, or three \textbf{\ink{sleeves}}: equity,
+  options, and fixed income.
+
+  \vspace{0.35em}
+  \begin{itemize}\setlength{\itemsep}{0.25em}
+    \item \hilite{Standard (CHEME 4660).} Complete six functions and choose
+      each sleeve from the Standard menu.
+    \item \hilite{Advanced (CHEME 5660).} Complete nine functions. The Advanced
+      menu adds betting against beta, updated estimates, and the wheel.
+    \item \hilite{Expert (either course).} Write one function, \texttt{decide(...)},
+      with any strategy, from the course or your own. Each day, both funds call
+      that function, each with its own settings, such as 60\% or 80\% of the fund in SPY.
+  \end{itemize}
+
+  \vspace{0.3em}
+  \textbf{\ink{Question 1.}} Before you write code, predict which fund will pass
+  more of the five deployment gates, and explain how the settings that differ
+  lead to your prediction.
+\end{frame}
+
+\begin{frame}{Backtest and Stress Test}
+  Run both funds through both tests.
+
+  \vspace{0.85em}
+  \textbf{\ink{Backtest.}} How would each fund have done on past prices?
+  Compare the two funds with benchmarks such as the portfolio that rebalances
+  monthly to 60\% U.S. stocks (SPY) and 40\% long-term Treasuries (TLT).
+
+  \vspace{0.85em}
+  \textbf{\ink{Stress test.}} How much do the results vary across simulated markets?
+  Run both funds on the same 200 synthetic markets, each one year long.
+  The five deployment gates use the median Sharpe ratio, the median maximum
+  drawdown, the failure rate, the median terminal wealth, and the conditional
+  value at risk.
+
+  \vspace{0.85em}
+  \textbf{\ink{Question 2.}} Use the fund report to show which gates each fund
+  passed or failed. Explain what the results say about your prediction.
+\end{frame}
+
+\begin{frame}{Paper Test}
+  Pick one of your two funds and trade it in your own fresh Alpaca paper account,
+  with no positions and no open orders. Each paper run writes a ticket, the
+  day's orders. Alpaca fills the orders with simulated money at live prices.
+
+  \vspace{0.6em}
+  \begin{itemize}\setlength{\itemsep}{0.55em}
+    \item \hilite{At least five distinct trading days.} Run after 10:00 AM ET
+      while the market is open.
+    \item \hilite{At least one filled ticket order.} An order in any sleeve of
+      the fund counts.
+    \item \hilite{One final run.} After the orders of your last ticket fill, run
+      the paper command once more to record those fills, and do not place the
+      orders of the new ticket.
+  \end{itemize}
+
+  \vspace{0.6em}
+  \textbf{\ink{Question 3.}} Use the gates to explain your fund choice.
+  Cite the wealth at your first and last paper runs from the fund report.
+  Report the change and explain one cause.
+\end{frame}
+
+\begin{frame}{Expectations}
+  \vspace{0.55em}
+  \textbf{\ink{Grading.}} All tracks earn up to four points. For full credit,
+  pass every check and complete all three answers. A fund can lose money or miss
+  a gate and still earn full credit.
+
+  \vspace{0.95em}
+  \textbf{\ink{Collaboration and AI.}} Work in groups and use AI tools as much as
+  you like. \hilite{You use it, you own it:} you own every line of code and text
+  you submit, including what an AI tool writes for you. Submit your own work, and
+  do not share code or solutions.
+
+  \vspace{0.95em}
+  \textbf{\ink{Checks and submission.}} Run the checker, then read
+  \texttt{results/Report.md}:
+
+  \vspace{0.3em}
+  \hspace*{1.5em}\texttt{julia -{}-project=. -{}-startup-file=no check\_submission.jl}
+
+  \vspace{0.5em}
+  Build your ZIP:
+
+  \vspace{0.3em}
+  \hspace*{1.5em}\texttt{julia -{}-project=. -{}-startup-file=no submit.jl}
+\end{frame}
+
+\begin{frame}{Summary}
+  Test two funds and make the case for the one you choose to paper trade.
+
+  \vspace{0.55em}
+  {\large\textbf{\ink{Key dates}}}
+  \begin{itemize}\setlength{\itemsep}{0.45em}
+    \item \hilite{Tuesday, December 1.} Download
+      \href{\practicumrelease}{Source code (zip)} and start with
+      \href{\practicumfiles/README.md}{the practicum README}.
+    \item \hilite{Monday, December 14.} Start the paper test by this day,
+      because the paper test needs five trading days, and Friday, December 18 is
+      the last trading day before the deadline.
+    \item \hilite{Saturday, December 19, at 11:59 PM ET.}
+      Upload \texttt{dist/practicum-submission.zip} to Canvas.
+  \end{itemize}
+
+  \vspace{0.55em}
+  Submit early for nightly feedback. Use \textbf{New Attempt} to revise before
+  the deadline. The teaching team keeps the highest score. A missing submission
+  receives a Frozen Zero.
+\end{frame}
+
+\end{document}

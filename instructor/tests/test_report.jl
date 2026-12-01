@@ -227,6 +227,5 @@ end
     @test log.tickets.limit_price[log.tickets.tag .== "prac-20261130-06"] == [0.9998]
 
     # Every matched fill of the fixture's log is an order of its ticket, so the checker's paper check passes -
-    fund =(name = "fund_a", design = "menu", tickers = ["AAPL", "APH", "XOM"], fixed_income = "SGOV")
-    @test check_paper_sleeves(dir, fund)
+    @test check_paper_fills(dir)
 end

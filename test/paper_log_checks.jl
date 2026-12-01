@@ -3,7 +3,7 @@
 # Functions in this file:
 #   check_paper_files     finds books.csv and fills.csv in the paper log folder
 #   check_paper_days      counts the distinct trading days in books.csv
-#   check_paper_sleeves   finds a matched fill in each sleeve of the deployed fund
+#   check_paper_fills     finds at least one filled ticket order in fills.csv
 #   check_paper_value     reads the last fund value in books.csv
 #
 # Names used in this file:
@@ -81,38 +81,32 @@ function check_paper_days(dir::String)::Bool
 end
 
 """
-Return whether the deployed fund has a matched fill in each of its three sleeves.
+Return whether fills.csv holds at least one filled ticket order.
 
 ### Arguments
 
-dir is the paper log folder. fund contains the deployed fund settings.
+dir is the paper log folder.
 
 ### Returns
 
 True when the check passes. Stops with an error when a matched fill's tag is not an order of a ticket in `dir`, and
-with an error that names the sleeves without a matched fill.
+with an error when fills.csv holds no filled ticket order yet.
 
 ### Method
 
 Use the filled quantity and the match flag in fills.csv. Each matched fill carries the tag that `run.jl paper` wrote
-into a ticket, `prac-YYYYMMDD-NN`. Match the symbol to the type of sleeve.
+into a ticket, `prac-YYYYMMDD-NN`. A filled ticket order in any sleeve passes the check, because the fund you deploy
+can hold one, two, or three sleeves.
 
 ### Course references
 
 None.
 """
-function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
+function check_paper_fills(dir::String)::Bool
     # Read the fills and the tags of the ticket orders. run.jl paper tags each order prac-YYYYMMDD-NN -
     fills = read_log(joinpath(dir, "fills.csv"));
     ticket_tags = Set{String}(ticket_orders(dir).tag);
-    equity = false;
-    fixed_income = false;
-    option = false;
-    income_symbols = (fund.fixed_income,);
-    if fund.design == "expert"
-        income_symbols = ("SGOV", "TLT", "USDG");
-    end
-    universe = load_universe(joinpath(_ROOT, "data", "universe.csv"));
+    filled_orders = 0;
     for k ∈ 1:nrow(fills)
         # The fill must have reached Alpaca, match the ticket, and have a positive filled quantity -
         if fills.matched[k] !== true || ismissing(fills.filled[k]) || !(0.0 < fills.filled[k] < Inf)
@@ -129,54 +123,16 @@ function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
                 "an order of a ticket in logs/paper. Keep the ticket files that run.jl paper writes."));
         end
 
-        # The symbol of the fill names its sleeve -
-        symbol = String(fills.symbol[k]);
-        normalized = replace(symbol, "USDG/USD" => "USDG", "USDGUSD" => "USDG");
-        legs = split(symbol);
-
-        # An option fill lists one or more option contract symbols, separated by spaces -
-        contracts = !isempty(legs);
-        for j ∈ 1:length(legs)
-            contracts = contracts && occursin(r"^[A-Z][A-Z0-9.]*\d{6}[CP]\d{8}$", legs[j]);
-        end
-
-        # An option fill counts for the options sleeve, a fixed income symbol for the fixed income sleeve, and a fund
-        # ticker for the equity sleeve. An Expert fund counts any stock of the universe for the equity sleeve -
-        if contracts
-            option = true;
-        elseif normalized in income_symbols
-            fixed_income = true;
-        elseif fund.design == "expert" && normalized in universe.ticker
-            equity = true;
-        elseif normalized in fund.tickers
-            equity = true;
-        end
+        # Count the filled ticket order -
+        filled_orders = filled_orders + 1;
     end
 
-    # Name the sleeves without a matched fill: "a", "a and b", or "a, b, and c" -
-    missing_sleeves = String[];
-    if !equity
-        push!(missing_sleeves, "equity");
-    end
-    if !fixed_income
-        push!(missing_sleeves, "fixed income");
-    end
-    if !option
-        push!(missing_sleeves, "options");
-    end
-
-    # A fill in every sleeve passes the check. Otherwise the error names each sleeve without a fill -
-    if isempty(missing_sleeves)
+    # One filled ticket order, in any sleeve, passes the check -
+    if filled_orders >= 1
         return true;
     end
-    sleeve_text = missing_sleeves[1] * " sleeve";
-    if length(missing_sleeves) == 2
-        sleeve_text = missing_sleeves[1] * " and " * missing_sleeves[2] * " sleeves";
-    elseif length(missing_sleeves) == 3
-        sleeve_text = missing_sleeves[1] * ", " * missing_sleeves[2] * ", and " * missing_sleeves[3] * " sleeves";
-    end
-    throw(ArgumentError("fills.csv has no filled ticket order yet in the " * sleeve_text * ". Run julia --project=. " *
-        "--startup-file=no run.jl paper again after the ticket's orders fill."));
+    throw(ArgumentError("fills.csv has no filled ticket order yet. Run julia --project=. --startup-file=no run.jl " *
+        "paper again after the ticket's orders fill."));
 end
 
 """

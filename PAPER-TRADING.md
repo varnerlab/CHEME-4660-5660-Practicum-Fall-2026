@@ -55,7 +55,7 @@ Use one way to place a ticket. A second run on the same day asks Alpaca to cance
 
 ## Read the paper results
 
-Run the paper test on at least five distinct trading days. Your paper test needs a filled ticket order in each of the equity, fixed income, and options sleeves. A filled ticket order has a positive filled quantity, and its tag, symbol, side, and ordered quantity match an order of a ticket. A partial fill counts once Alpaca confirms the quantity. When the checker runs, `results/Report.md` says how many more trading days and which sleeves the paper test still needs.
+Run the paper test on at least five distinct trading days. Your paper test needs at least one filled ticket order, in any sleeve of the fund. A filled ticket order has a positive filled quantity, and its tag, symbol, side, and ordered quantity match an order of a ticket. A partial fill counts once Alpaca confirms the quantity. When the checker runs, `results/Report.md` says how many more trading days the paper test still needs, and whether it still needs a filled ticket order.
 
 Each run records the fills of the earlier tickets, so the fills of your last ticket count only after one more run. Wait for those orders to fill, run the paper command again, and do not place the orders of the new ticket.
 

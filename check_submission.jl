@@ -163,21 +163,16 @@ function submission_checks()::Vector{NamedTuple}
     dir = joinpath(_ROOT, "logs", "paper");
     if isnothing(funds) && occursin("Complete a function", problem)
         paper_names = ["Paper test files exist in logs/paper", "Five distinct paper trading days",
-            "A filled ticket order in each sleeve", "Wealth recorded at the last paper run"];
+            "At least one filled ticket order", "Wealth recorded at the last paper run"];
         for k ∈ 1:length(paper_names)
             push!(checks, (name = paper_names[k], passed = false, detail = problem));
         end
 
-    # The file and day checks read only the logs, and the sleeve check also needs the deployed fund -
+    # The paper checks read only the logs -
     else
         push!(checks, check_result("Paper test files exist in logs/paper", check_paper_files, dir));
         push!(checks, check_result("Five distinct paper trading days", check_paper_days, dir));
-        if isnothing(funds)
-            push!(checks, (name = "A filled ticket order in each sleeve", passed = false, detail = problem));
-        else
-            fund = deployed_fund(funds);
-            push!(checks, check_result("A filled ticket order in each sleeve", check_paper_sleeves, dir, fund));
-        end
+        push!(checks, check_result("At least one filled ticket order", check_paper_fills, dir));
         push!(checks, check_result("Wealth recorded at the last paper run", check_paper_value, dir));
     end
     return checks;

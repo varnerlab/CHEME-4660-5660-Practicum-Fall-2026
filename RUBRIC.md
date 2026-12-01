@@ -22,7 +22,7 @@ Every track has these seven checks:
 - Both funds run the quick stress test
 - Paper test files exist in logs/paper
 - Five distinct paper trading days
-- A filled ticket order in each sleeve
+- At least one filled ticket order
 - Wealth recorded at the last paper run
 
 The quick stress test runs both funds on 10 synthetic markets in place of 200.
