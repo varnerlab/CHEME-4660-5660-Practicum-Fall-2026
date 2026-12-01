@@ -320,6 +320,8 @@ function fixed_estimates(tickers::Vector{String}, estimates::DataFrame)::NamedTu
     β = fill(NaN, n);
     σ_ε = fill(NaN, n);
     for k ∈ 1:n
+
+        # A ticker with a row of fixed estimates reads its α, β, and σ_ε from that row -
         i = get(row_of, tickers[k], 0);
         if i > 0
             α[k] = estimates.α[i];
@@ -378,6 +380,8 @@ function seed_estimates(tickers::Vector{String}, estimates::DataFrame, settings:
     sums = Vector{Float64}[];
     for k ∈ 1:length(tickers)
         i = get(row_of, tickers[k], 0);
+
+        # The _market row holds the mean, the variance, and the gain G of the market, not the estimates of a ticker -
         if i > 0 && tickers[k] != "_market"
             push!(sums, ewls_start(estimates.α[i], estimates.β[i], estimates.σ_ε[i], market.market_mean,
                 market.market_variance, settings.prior_weight));
@@ -425,7 +429,7 @@ function update_estimates(sums::Vector{Vector{Float64}}, g::Vector{Float64}, g_m
 
     # The update calls your ewls_update, from the Advanced track file -
     if !isdefined(@__MODULE__, :ewls_update)
-        throw(ErrorException("The updated estimates call ewls_update, which only the Advanced track file defines. Set TRACK.txt to advanced, or use fixed estimates."));
+        throw(ErrorException("The updated estimates call ewls_update, which only the Advanced track file defines. Change the word in TRACK.txt to advanced, or use fixed estimates."));
     end
 
     # The weight that one day of old data keeps: half of it is left after half_life trading days -

@@ -20,16 +20,17 @@ Every track has these seven checks:
 - Two valid funds and a deployment choice
 - Both funds run the backtest
 - Both funds run the quick stress test
-- Paper log files exist
+- Paper test files exist in logs/paper
 - Five distinct paper trading days
-- Matched fills in all three sleeves
-- Last paper fund value recorded
+- A filled ticket order in each sleeve
+- Wealth recorded at the last paper run
 
 The quick stress test runs both funds on 10 synthetic markets in place of 200.
 
 The Standard track adds one check for each of its six functions, and the
 Advanced track adds one for each of its nine. The Expert track adds one check
-that `decide` returns valid orders. On the Expert track, a dropped order also
+that `decide` returns valid orders. On the Expert track, the backtest and the
+stress test drop any order that fails the order checks, and a dropped order also
 fails the backtest and quick stress test checks.
 
 The five deployment gates give evidence for your fund choice. A failed gate

@@ -233,6 +233,9 @@ function tbill_rate(tbill::DataFrame, date::Date)::Float64
     number_of_rows = nrow(tbill);
     for k ∈ 1:number_of_rows
         row_date = tbill.date[k];
+
+        # Every row is visited, so the rows can come in any order. A row on or before the date wins when its date is
+        # the latest so far -
         if row_date <= date && row_date >= best_date
             best_row = k;
             best_date = row_date;

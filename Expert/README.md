@@ -1,6 +1,6 @@
 # Expert practicum
 
-> **Does the fund you design hold up from the backtest to the stress test to a live market?**
+> **How does the fund you design perform in a backtest, a stress test, and a live market?**
 
 An angel investor has put USD 100,000 into your new proprietary trading firm. Before the firm trades the USD 100,000, the investor wants to know how your fund would have done on past prices, how it could do on markets we have not seen, and how it does when its orders fill at live prices. You will design one strategy and run it as two funds with different settings, backtest and stress test both funds, and then choose one fund to trade in an Alpaca paper account. This track is open to both courses.
 
@@ -14,27 +14,27 @@ An angel investor has put USD 100,000 into your new proprietary trading firm. Be
 ## Getting started
 
 1. Install the packages and open a terminal in the practicum folder. See the [setup instructions](../README.md#getting-started).
-2. Set [`TRACK.txt`](../TRACK.txt) to `expert`.
+2. Open [`TRACK.txt`](../TRACK.txt), replace `standard` with `expert`, and save the file.
 
 ## Design your strategy
 
-Every test calls the `decide(...)` function on each trading day with the market view, the fund's books, the fund's `expert_settings` table, and a state table that can keep values between trading days. Return a list of orders for that day. Set each fund's values in its `expert_settings` table, so both funds run the same function. See the [order, book, and market view types](../src/Types.jl).
+Every test calls the `decide(...)` function on each trading day with the market view, the fund's books, the fund's `expert_settings` table, and a `state` dictionary that keeps values from one trading day to the next. The market view holds today's prices, the price history, the T-bill rate, the listed option expirations, and the single-index estimates of each ticker. The fund's books are its record of cash, shares, USDG tokens, and option positions. Return a list of orders for that day. Set each fund's values in its `expert_settings` table in `config/funds.toml`, so both funds run the same function. See the `MarketView`, `Book`, and `Order` types in [`src/Types.jl`](../src/Types.jl).
 
-The `decide(...)` function can use any picking rule, which chooses the stocks to hold, and any weighting rule, which splits the money among them. The market view holds the single-index estimates of each ticker, and two supplied functions build on them. The `gamma_scores(...)` function gives the preference weight of each ticker, and the `gamma_basket(...)` function picks the stocks with the highest preference weights in each sector. The `gamma_scores(...)` function also takes `β_floor`, the lower bound on the magnitude of the market sensitivity β in the preference weight, and `config/defaults.toml` sets `β_floor` to `0.1`. See both functions in [`src/Menu.jl`](../src/Menu.jl).
+The `decide(...)` function can use any picking rule, which chooses the stocks to hold, and any weighting rule, which splits the money among them. Two supplied functions build on the single-index estimates in the market view. The `gamma_scores(...)` function gives the preference weight of each ticker, and the `gamma_basket(...)` function picks the stocks with the highest preference weights in each sector. The `gamma_scores(...)` function also takes `β_floor`, the lower bound on the magnitude of the market sensitivity β in the preference weight, and `config/defaults.toml` sets `β_floor` to `0.1`. See both functions in [`src/Menu.jl`](../src/Menu.jl).
 
 The fund you deploy to the paper test must trade all three sleeves, because the paper test needs a fill in each sleeve. The supplied example trades all three: it holds SPY, the exchange-traded fund that tracks the S&P 500, and TLT, which holds long-term US Treasury bonds, and it sells covered calls on its TLT shares.
 
 | Sleeve | What your strategy can trade |
 |:--|:--|
-| Equity | Stocks or exchange-traded funds from the supplied universe. Short stock positions use stocks that Alpaca marks shortable and easy to borrow. |
-| Options | Up to four legs in a structure on a ticker in the universe, with a listed expiration. Cover each short call and secure each short put. A long leg can cover a short leg of a spread, subject to the collateral check. |
+| Equity | Stocks or exchange-traded funds from the list of available tickers. Sell short only stocks with `true` in the `shortable` and `easy_to_borrow` columns of that list. |
+| Options | An option order of up to four legs on one ticker from the list, with a listed expiration. Cover each short call and secure each short put. A long option of the same kind and expiration can cover a short option, as in a spread, and the fund sets aside collateral for the most the spread can lose. |
 | Fixed income | TLT, SGOV, or USDG. |
 
-Use today's view and the history through today. Size positions to fit the fund's cash and collateral, with gross stock value at most `2.0` times the fund's equity. A fund that borrows or sells short follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income). A dropped order fails the checker's backtest and quick stress test checks, so `decide` must return only orders that pass the order checks. The report records each dropped order and its reason. See the list of [available tickers](../data/universe.csv). The `check_orders(...)` function in [`src/Menu.jl`](../src/Menu.jl) runs the order checks.
+Use only the prices through today. Size positions to fit the fund's cash and collateral, with gross stock value at most `2.0` times the fund's equity. A fund that borrows or sells short follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income). The `check_orders(...)` function in [`src/Menu.jl`](../src/Menu.jl) checks each order against these rules and the rules in the table. Each test drops any order that `check_orders(...)` rejects, and the report lists each dropped order with the reason. A dropped order fails the checker's backtest and stress test checks, so `decide` must return only orders that pass. See the list of [available tickers](../data/universe.csv).
 
 1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Expert.md).
-2. Start with the example in [`src/Expert.jl`](../src/Expert.jl). Replace `error("Complete decide: ...")` with the example block, then adapt `decide` to your strategy. Keep the function signature.
-3. Replace the two menu funds with the two Expert examples at the bottom of `config/funds.toml`. Keep `design = "expert"` and give the two funds different values in their `expert_settings` tables. See the [fund settings](../config/funds.toml).
+2. Start with the example in [`src/Expert.jl`](../src/Expert.jl). Replace the `error("Complete decide: ...")` line with the example code in the TODO comment above it, and delete the `#` at the start of each line of that code. Then adapt `decide` to your strategy. Keep the function signature.
+3. In [`config/funds.toml`](../config/funds.toml), delete fund A and fund B. At the bottom of the file, delete the `#` at the start of each table name and setting line of the two Expert example funds, such as `# [fund_a]` and `# spy_weight = 0.60`. Keep `design = "expert"` and give the two funds different values in their `expert_settings` tables.
 
 ## Step 1. Backtest both funds
 
@@ -68,7 +68,7 @@ The **Stress test** section of the report shows the range of each fund's wealth 
 | Median terminal wealth, the median value at the end of the paths | At least the median for the 60% SPY and 40% TLT benchmark |
 | Conditional value at risk (CVaR), the average loss on the worst 5% of paths, where a path's loss is minus its NPV | At most 20% of the starting capital |
 
-Answer Question 2 with numbers from the **Backtest** and **Stress test** sections. You can deploy a fund that fails a gate and make the case to the investor in Question 3.
+Answer Question 2 with the gate results in the **Stress test** section. You can deploy a fund that fails a gate and make the case to the investor in Question 3.
 
 Both tests use past or synthetic prices. Before the firm trades the USD 100,000, you will trade one fund in a paper account at live market prices.
 
@@ -76,7 +76,7 @@ Both tests use past or synthetic prices. Before the firm trades the USD 100,000,
 
 Pick one of your two funds. How does that fund do when its orders fill at live market prices?
 
-An Alpaca paper account fills each order with simulated money. Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
+An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled order in each of the equity, fixed income, and options sleeves. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
 
 Each run writes a ticket, the day's orders. You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
@@ -90,11 +90,11 @@ To place the orders with an AI assistant instead, write the ticket with this com
 julia --project=. --startup-file=no run.jl paper
 ```
 
-Each paper run reads the fills of the earlier tickets from Alpaca. After the last paper run, run `report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Paper test** section and another section of the report.
+Each paper run reads the fills of the earlier tickets from Alpaca. After the last paper run, run `julia --project=. --startup-file=no run.jl report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Stress test** and **Paper test** sections.
 
 ## Check and submit your work
 
-1. Run the checker. Open `results/Report.md` to see the checks and any unfinished answer blocks.
+1. Run the checker. Open `results/Report.md` to see the checks and any questions you have not answered yet.
 
    ```text
    julia --project=. --startup-file=no check_submission.jl

@@ -591,7 +591,7 @@ end
     ticket = TOML.parsefile(joinpath(dir, "ticket-$(pr_days[1]).toml"))
     md = read(joinpath(dir, "ticket-$(pr_days[1]).md"), String)
     expected = pr_expected(fund, dir, pr_client, Dict{String,Any}(), nothing)
-    @test any(n -> occursin("lists no option expiration after today", n), expected.fund_notes)
+    @test any(n -> occursin("no option expiration is listed after today", n), expected.fund_notes)
     @test !isempty(expected.check_notes) && all(n -> occursin("gross stock exposure", n), expected.check_notes)
     @test length(expected.checked) < length(expected.proposed)
     @test [pr_entry_text(e) for e ∈ ticket["orders"]] == [pr_order_text(o) for o ∈ expected.whole]

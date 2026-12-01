@@ -116,7 +116,7 @@ end
 
     # The paper test shows the partial fills, the orders with no fill, the order never placed, the order outside the
     # ticket, and the income. The four counts of the summary add up to the 9 orders of the log -
-    @test occursin("The fills log holds 9 orders: 3 matched orders filled in full, 2 filled in part, 2 did not fill, " *
+    @test occursin("The file logs/paper/fills.csv holds 9 orders: 3 matched orders filled in full, 2 filled in part, 2 did not fill, " *
         "and 2 orders are not matched.", html)
     @test count("<span class=\"pill warn\">! Partly filled</span>", html) == 2
     @test occursin("<span class=\"pill bad\">✗ Not filled (expired)</span>", html)
@@ -145,7 +145,7 @@ end
     @test occursin("Contract quotes", html)
 
     # A count takes the plural for two -
-    @test occursin("The engine wrote 2 notes in the backtest of fund_a:", html)
+    @test occursin("The backtest of fund_a recorded 2 notes:", html)
 
     # Growth rates, never the other name -
     @test !occursin("log return", lowercase(html))
@@ -161,7 +161,7 @@ end
     # Two backtest charts and one fan; fund_b has no stress test, and there is no paper log -
     @test count("<svg", html) == 3
     @test occursin("<code>julia --project=. --startup-file=no run.jl stress</code>", html)
-    @test occursin("<code>run.jl paper</code>", html)
+    @test occursin("<code>julia --project=. --startup-file=no run.jl paper</code>", html)
     @test report_parses_as_xml(html)
 end
 
@@ -199,7 +199,7 @@ end
         "stress columns of fund_b blank.", html)
 
     # A count takes the singular for one -
-    @test occursin("The engine wrote 1 note in the backtest of fund_a:", html)
+    @test occursin("The backtest of fund_a recorded 1 note:", html)
 end
 
 @testset "model-vs-market file" begin

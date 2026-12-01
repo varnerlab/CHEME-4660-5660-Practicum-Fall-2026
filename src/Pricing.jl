@@ -231,6 +231,8 @@ function strike_step(S::Float64)::Float64
     if S < 200.0
         return 1.0;
     end
+
+    # A stock from 200 USD per share up has strikes 2.5 apart below 500, and 5.0 apart from 500 up -
     if S < 500.0
         return 2.5;
     end

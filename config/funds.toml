@@ -1,18 +1,19 @@
 # Your two funds, and the fund you deploy to the paper test. You edit this file.
 # Each fund is a table that starts with its name in square brackets, such as [fund_a], and holds one setting per line.
-# A line that starts with # is a comment, and the engine skips it. To use an example line, delete its #.
+# A line that starts with # is a comment, and the code ignores it. To use an example line, delete its #.
 # A setting you leave out takes its default: moneyness = 0.05, width = 0.05, spread = "bull_put",
 # days_to_expiration = 30, put_kind = "each_stock", leverage = 1.0, basket_per_sector = 3, estimates = "fixed".
-# The engine checks every setting when it loads this file, and stops with a message that names the setting to fix.
+# Each run checks every setting when it loads this file, and stops with a message that names the setting to fix.
 
 # The name of the fund you deploy to the paper test: "fund_a" or "fund_b".
 deploy = "fund_a"
 
 # ------------------------------------------------------------------------------------------------------------------
 # Fund A, an example fund: a utility basket with covered calls, and SGOV.
-# The rule that chose it: the utility basket picks from every stock of the universe. The covered calls go on the two
-# stocks, from different sectors, with the highest R² against SPY over 2016-01-04 to 2024-12-31 among the stocks that
-# closed under USD 80 on 2026-11-24, so that the option sleeve's USD 10,000 per stock buys at least 100 shares.
+# The rule that chose it: the utility basket picks from every stock in data/universe.csv. The covered calls go on
+# the two stocks, from different sectors, with the highest R² against SPY over 2016-01-04 to 2024-12-31 among the
+# stocks that closed under USD 80 on 2026-11-24, so that the option sleeve's USD 10,000 per stock buys at least 100
+# shares.
 # The two stocks, with their R² and their close on 2026-11-24:
 #   APH 0.6398 (Information Technology, close USD 73.47), FTV 0.5089 (Industrials, close USD 65.77).
 # ------------------------------------------------------------------------------------------------------------------
@@ -27,7 +28,7 @@ equity = "utility_basket"
 # The equity sleeve holds 40% of the fund's equity.
 equity_weight = 0.40
 
-# The stocks the basket picks from. An empty list means every stock of the universe.
+# The stocks the basket picks from. An empty list means every stock in data/universe.csv.
 tickers = []
 
 # The basket picks the 3 stocks with the highest preference weights in each sector.
@@ -128,34 +129,35 @@ leverage = 1.0
 # leverage = 1.5
 
 # ------------------------------------------------------------------------------------------------------------------
-# Example lines for the Advanced track. Set TRACK.txt to advanced to use them.
+# Example lines for the Advanced track. They work only when TRACK.txt holds advanced.
 # ------------------------------------------------------------------------------------------------------------------
 
 # Betting against beta: a long basket of stocks with a low β and a short basket of stocks with a high β. An empty tickers
 # list picks from every stock that Alpaca marks shortable and easy to borrow.
 # equity = "betting_against_beta"
 
-# Estimates that the engine updates every trading day, in place of the fixed estimates.
+# Estimates that each test updates every trading day, in place of the fixed estimates.
 # estimates = "updated"
 
 # The wheel on the option tickers: sell a cash-secured put, sell covered calls on the shares an assignment buys, and
-# sell a put again after the calls take the shares away. A paper wheel needs tickers that list weekly options, and
-# the paper run stops and names any wheel ticker that does not.
+# sell a put again after the calls take the shares away. A wheel in the paper test needs tickers that list weekly
+# options, and the paper run stops and names any wheel ticker that does not.
 # options = "wheel"
 # days_to_expiration = 7
 
 # ------------------------------------------------------------------------------------------------------------------
 # Example funds for the Expert track: the example decide function of src/Expert.jl, with 60% and with 80% of the
-# equity in SPY. To use them, set TRACK.txt to expert, delete fund A and fund B above, and delete the # at the start
-# of each line below that holds a table name or a setting, such as # [fund_a] and # spy_weight = 0.60. Keep the #
-# of the comment sentences. The two Expert funds must differ in at least one of their expert_settings.
+# equity in SPY. To use them, replace standard with expert in TRACK.txt, delete fund A and fund B above, and delete
+# the # at the start of each line below that holds a table name or a setting, such as # [fund_a] and
+# # spy_weight = 0.60. Keep the # of the comment sentences. The two Expert funds must differ in at least one of
+# their expert_settings.
 # ------------------------------------------------------------------------------------------------------------------
 
-# Fund A of the Expert track. The engine runs your decide function in place of the menu.
+# Fund A of the Expert track. Each test runs your decide function in place of the menu.
 # [fund_a]
 # design = "expert"
 
-# The settings the engine passes to your decide function, one per line. The example design holds spy_weight of the
+# The settings that each test passes to your decide function, one per line. The example design holds spy_weight of the
 # equity in SPY and the rest in TLT, trades back to those weights on the first trading day of each month, and sells
 # covered calls on its TLT shares.
 # [fund_a.expert_settings]

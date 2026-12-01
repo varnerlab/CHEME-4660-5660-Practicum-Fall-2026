@@ -54,6 +54,8 @@ function submission_files(root::String, track::String)::Vector{String}
             push!(paths, path);
         end
     end
+
+    # The paper log files and the tickets, by name, from logs/paper -
     paper = joinpath(root, "logs", "paper");
     if isdir(paper)
         paper_files = readdir(paper);
@@ -119,6 +121,8 @@ function build_submission(root::String)::String
         for k ∈ 1:length(paths)
             path = paths[k];
             source = joinpath(root, path);
+
+            # A symbolic link anywhere on the path stops the build, so the ZIP holds only local files -
             cursor = source;
             while cursor != root
                 if islink(cursor)
@@ -129,10 +133,14 @@ function build_submission(root::String)::String
             if !isfile(source)
                 throw(ArgumentError("The submission path $(path) must be a file."));
             end
+
+            # Copy the file into the staging folder at the same path -
             destination = joinpath(staging, path);
             mkpath(dirname(destination));
             cp(source, destination);
         end
+
+        # Zip the staging folder, then move the finished ZIP over the old one -
         zipper = Pkg.PlatformEngines.exe7z();
         command = Cmd(`$zipper a -tzip $temporary_archive TRACK.txt config src responses results logs`; dir = staging);
         run(pipeline(command; stdout = devnull));

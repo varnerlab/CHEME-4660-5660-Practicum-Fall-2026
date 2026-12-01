@@ -24,17 +24,17 @@ You will run one of your two funds in your own Alpaca paper account. The `run.jl
    ```
 
 3. In the copy, replace the key and secret placeholders with the key and secret of your paper account, keep the paper endpoint as given, and save the file. Treat the key and secret like passwords. The `run.jl paper` command refuses a credentials file inside the practicum folder, so that a submission never carries your keys.
-4. Set `deploy` in [`config/funds.toml`](config/funds.toml) to the name of the fund you chose after comparing the backtest and stress test. Use the same fund settings throughout the paper test so the report describes one fund.
+4. Set `deploy` in [`config/funds.toml`](config/funds.toml) to the name of the fund you chose after comparing the backtest and stress test, `"fund_a"` or `"fund_b"`. Use the same fund settings throughout the paper test so the report describes one fund.
 
 ## Run and place a ticket
 
-On each trading day of the paper test, run `run.jl paper` from the practicum folder after 10:00 AM ET, while the market is open. Right after the 9:30 AM ET open, some stocks have not traded yet, and the run leaves them out. The first run checks for a fresh account. Each later run asks Alpaca to cancel open practicum orders, reads confirmed fills and positions, updates the fund's books, and writes a new ticket using the latest prices and quotes.
+On each trading day of the paper test, run one of the two paper commands below from the practicum folder after 10:00 AM ET, while the market is open. Right after the 9:30 AM ET open, some stocks have not traded yet, and the run leaves them out. The first run checks for a fresh account. Each later run asks Alpaca to cancel open practicum orders, reads confirmed fills and positions, and updates the fund's books, its record of cash, shares, USDG tokens, and option positions. The run then writes a new ticket using the latest prices and quotes.
 
-When Alpaca does not list the fund's strike or expiration, the ticket moves the option to the nearest listed contract and records the change, or explains why it dropped the order. Alpaca accepts the sale of a covered call only when the account already holds the shares, so a ticket that buys the shares of a covered call leaves out the call. Run `run.jl paper` again once those shares fill, and that run sells the call.
+When Alpaca does not list the fund's strike or expiration, the ticket moves the option to the nearest listed contract and records the change, or explains why it dropped the order. Alpaca accepts the sale of a covered call only when the account already holds the shares, so a ticket that buys the shares of a covered call leaves out the call. Run the paper command again once those shares fill, and that run sells the call.
 
 ### Place the ticket from the terminal
 
-This way needs no AI assistant. Run this command in place of `run.jl paper`. Open the Markdown ticket at the path printed in the terminal. Review each order and answer `y` to send the order or `n` to skip it.
+This way needs no AI assistant. Run the command below. Open the Markdown ticket at the path printed in the terminal. Review each order and answer `y` to send the order or `n` to skip it.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send
@@ -55,9 +55,9 @@ Use one way to place a ticket. A second run on the same day asks Alpaca to cance
 
 ## Read the paper results
 
-Run on at least five distinct trading days. Your paper log needs a matched fill with a positive quantity in each of the equity, fixed income, and options sleeves. When the checker runs, `results/Report.md` says how many more trading days and which sleeves the log still needs. A partial fill counts once Alpaca confirms the quantity. A fill whose tag, symbol, side, or ordered quantity differs from the ticket appears as unmatched.
+Run the paper test on at least five distinct trading days. Your paper test needs a filled ticket order in each of the equity, fixed income, and options sleeves. A filled ticket order has a positive filled quantity, and its tag, symbol, side, and ordered quantity match an order of a ticket. A partial fill counts once Alpaca confirms the quantity. When the checker runs, `results/Report.md` says how many more trading days and which sleeves the paper test still needs.
 
-Each run records the fills of the earlier tickets, so the fills of your last ticket count only after one more run. Wait for those orders to fill, run `run.jl paper` again, and do not place the orders of the new ticket.
+Each run records the fills of the earlier tickets, so the fills of your last ticket count only after one more run. Wait for those orders to fill, run the paper command again, and do not place the orders of the new ticket.
 
 ```text
 julia --project=. --startup-file=no run.jl report
@@ -67,6 +67,6 @@ Open `results/FundReport.html` in a web browser and compare the paper fills and 
 
 ## Margin and fixed income
 
-The books apply these rules in the backtest, the stress test, and the paper test. The stock maintenance requirement is 30% of the long stock value plus 30% of the short stock value. The books charge 6.50% per year on the margin loan, with a daily charge for each calendar day. The paper ticket puts margin-call orders before the fund's own orders. SGOV and TLT shares can secure short options. USDG is a stablecoin that cannot back a margin loan, so the maintenance requirement includes the full value of any USDG holding. The books credit USDG with a 7% annual reward. In the stress test, USDG can lose its USD 1.00 peg for part of a path.
+The backtest, the stress test, and the paper test apply these rules to the fund's books, its record of cash, shares, USDG tokens, and option positions. The stock maintenance requirement is 30% of the long stock value plus 30% of the short stock value. The books charge 6.50% per year on the margin loan, with a daily charge for each calendar day. The paper ticket puts margin-call orders before the fund's own orders. SGOV and TLT shares can secure short options. USDG is a stablecoin that cannot back a margin loan, so the maintenance requirement includes the full value of any USDG holding. The books credit USDG with a 7% annual reward. In the stress test, USDG can lose its USD 1.00 peg for part of a path.
 
-**A margin call after a 35% price fall.** A fund starts with USD 200,000 in stock and a USD 100,000 loan. The fund reaches the 30% maintenance line after the stock falls 28.6%. At a 35% fall, the stock is worth USD 130,000 and the fund's equity is USD 30,000. The fund must sell USD 30,000 in stock and use the proceeds to repay part of the loan. If the price then recovers fully, the fund ends near USD 84,000 before trading costs and interest. A fund that put USD 100,000 into the same stock with no loan ends at USD 100,000.
+**A margin call after a 35% price fall.** A fund starts with USD 200,000 in stock and a USD 100,000 loan. The fund reaches the 30% maintenance requirement after the stock falls 28.6%. At a 35% fall, the stock is worth USD 130,000 and the fund's equity is USD 30,000. The fund must sell USD 30,000 in stock and use the proceeds to repay part of the loan. If the price then recovers fully, the fund ends near USD 84,000 before trading costs and interest. A fund that put USD 100,000 into the same stock with no loan ends at USD 100,000.

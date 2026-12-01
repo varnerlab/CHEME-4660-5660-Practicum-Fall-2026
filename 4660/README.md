@@ -1,6 +1,6 @@
 # Standard practicum
 
-> **Does the fund you design hold up from the backtest to the stress test to a live market?**
+> **How does the fund you design perform in a backtest, a stress test, and a live market?**
 
 An angel investor has put USD 100,000 into your new proprietary trading firm. Before the firm trades the USD 100,000, the investor wants to know how your fund would have done on past prices, how it could do on markets we have not seen, and how it does when its orders fill at live prices. You will design two funds from the Standard menu, backtest and stress test both funds, and then choose one fund to trade in an Alpaca paper account.
 
@@ -14,7 +14,7 @@ An angel investor has put USD 100,000 into your new proprietary trading firm. Be
 ## Getting started
 
 1. Install the packages and open a terminal in the practicum folder. See the [setup instructions](../README.md#getting-started).
-2. Set [`TRACK.txt`](../TRACK.txt) to `standard`.
+2. Check that [`TRACK.txt`](../TRACK.txt) holds `standard`.
 
 ## Design two funds
 
@@ -24,15 +24,15 @@ A fund can hold three **sleeves**: an equity sleeve, an options sleeve, and a fi
 |:--|:--|
 | Equity | **Minimum variance** weights your list of tickers to give the sleeve the lowest variance. The **utility basket** holds the stocks with the highest preference weights in each sector. |
 | Options | **Covered calls** use shares to cover the calls the fund sells. **Cash-secured puts** set aside collateral for shares the fund may have to buy. **Protective puts** hedge individual stock positions, or hedge the whole equity sleeve with SPY puts sized to the sleeve's beta. SPY is the exchange-traded fund that tracks the S&P 500. **Vertical spreads** pair a bought option and a sold option of the same kind and expiration at different strikes. |
-| Fixed income | **TLT** holds long-term US Treasury bonds. **SGOV** holds short-term Treasury bills. **USDG** is a stablecoin that the fund's books credit with a daily reward. |
+| Fixed income | **TLT** holds long-term US Treasury bonds. **SGOV** holds short-term Treasury bills. **USDG** is a stablecoin that earns the fund a daily reward. |
 
-Both funds use fixed estimates of the single-index model fitted on the 2016–2024 prices. The `leverage` setting ranges from `1.0` to `2.0`. Above `1.0`, the fund borrows to buy more stock for the equity sleeve and follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income). See the list of [available tickers](../data/universe.csv).
+Both funds use fixed estimates of the single-index model fitted on the 2016–2024 prices. The `leverage` setting in each fund's table of `config/funds.toml` ranges from `1.0` to `2.0`. Above `1.0`, the fund borrows to buy more stock for the equity sleeve and follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income). See the list of [available tickers](../data/universe.csv).
 
-Choose two funds that differ in a setting you want to test. The fund you deploy to the paper test needs all three sleeves, because the paper test needs a fill in each sleeve.
+Choose two funds that differ in the settings you want to test. The fund you deploy to the paper test needs all three sleeves, because the paper test needs a fill in each sleeve.
 
 1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Standard.md).
 2. Complete the six functions in [`src/Standard.jl`](../src/Standard.jl). Two functions weight the equity sleeve, and four choose the strikes of the option orders. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments.
-3. Edit the two example funds to choose the sleeves, the tickers, and each sleeve's share of the fund. See the [fund settings](../config/funds.toml).
+3. Edit the two example funds in [`config/funds.toml`](../config/funds.toml) to choose the sleeves, the tickers, and each sleeve's share of the fund.
 
 ## Step 1. Backtest both funds
 
@@ -66,7 +66,7 @@ The **Stress test** section of the report shows the range of each fund's wealth 
 | Median terminal wealth, the median value at the end of the paths | At least the median for the 60% SPY and 40% TLT benchmark |
 | Conditional value at risk (CVaR), the average loss on the worst 5% of paths, where a path's loss is minus its NPV | At most 20% of the starting capital |
 
-Answer Question 2 with a number from each of the **Backtest** and **Stress test** sections. You can deploy a fund that fails a gate and make the case to the investor in Question 3.
+Answer Question 2 with the gate results in the **Stress test** section. You can deploy a fund that fails a gate and make the case to the investor in Question 3.
 
 Both tests use past or synthetic prices. Before the firm trades the USD 100,000, you will trade one fund in a paper account at live market prices.
 
@@ -74,7 +74,7 @@ Both tests use past or synthetic prices. Before the firm trades the USD 100,000,
 
 Pick one of your two funds. How does that fund do when its orders fill at live market prices?
 
-An Alpaca paper account fills each order with simulated money. Set `deploy` to the name of your chosen fund in `config/funds.toml`. Run on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper log needs a matched fill in each of the equity, fixed income, and options sleeves. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
+An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled order in each of the equity, fixed income, and options sleeves. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
 
 Each run writes a ticket, the day's orders. You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
@@ -88,11 +88,11 @@ To place the orders with an AI assistant instead, write the ticket with this com
 julia --project=. --startup-file=no run.jl paper
 ```
 
-Each paper run reads the fills of the earlier tickets from Alpaca. After the last paper run, run `report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Paper test** section and another section of the report.
+Each paper run reads the fills of the earlier tickets from Alpaca. After the last paper run, run `julia --project=. --startup-file=no run.jl report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Stress test** and **Paper test** sections.
 
 ## Check and submit your work
 
-1. Run the checker. Open `results/Report.md` to see the checks and any unfinished answer blocks.
+1. Run the checker. Open `results/Report.md` to see the checks and any questions you have not answered yet.
 
    ```text
    julia --project=. --startup-file=no check_submission.jl

@@ -54,7 +54,7 @@ include(joinpath(_ROOT, "src", "Pricing.jl"));
 # The readers of the data files: prices, universe, fixed estimates, and T-bill rates -
 include(joinpath(_ROOT, "src", "Data.jl"));
 
-# The types the engine passes between its steps: orders, option positions, the books, and the market view -
+# The types that the tests pass between their steps: orders, option positions, the fund's books, and the market view -
 include(joinpath(_ROOT, "src", "Types.jl"));
 
 # The books: fills, option settlement, income, margin interest, and margin calls. They price options with Pricing.jl -
@@ -69,24 +69,25 @@ include(joinpath(_ROOT, "src", "Generator.jl"));
 # The paper test: the market view and the books from Alpaca, the ticket, and the sender -
 include(joinpath(_ROOT, "src", "Paper.jl"));
 
-# The menu fund: the pick days, the sleeves, the orders of each day, and the checks of every order -
+# The Standard and Advanced funds: the days the equity sleeve picks its stocks, the sleeves, the orders of each day,
+# and the checks of every order -
 include(joinpath(_ROOT, "src", "Menu.jl"));
 
-# The daily engine: one trading day of a fund, and a run of a fund over a list of market views -
+# One trading day of a fund, and a run of a fund over a list of trading days -
 include(joinpath(_ROOT, "src", "Engine.jl"));
 
-# The backtest on real prices: the market views, the measures of a run, and the four benchmarks -
+# The backtest on real prices: the prices of each trading day, the measures of a run, and the four benchmarks -
 include(joinpath(_ROOT, "src", "Backtest.jl"));
 
-# The stress test: the synthetic market views, the runs of a fund on the synthetic paths, and the five deployment gates.
-# It draws the paths with Generator.jl and runs the fund with Engine.jl and Backtest.jl -
+# The stress test: the synthetic prices of each trading day, the runs of a fund on the synthetic paths, and the five
+# deployment gates. It draws the paths with Generator.jl and runs the fund with Engine.jl and Backtest.jl -
 include(joinpath(_ROOT, "src", "Stress.jl"));
 
 # The charts of the fund report, written as SVG text -
 include(joinpath(_ROOT, "src", "Svg.jl"));
 
 # The fund report: one HTML file with the backtest, the stress test, and the paper test of both funds. It reads the
-# paper logs with Paper.jl and draws its charts with Svg.jl -
+# files in logs/paper with Paper.jl and draws its charts with Svg.jl -
 include(joinpath(_ROOT, "src", "Report.jl"));
 
 # The track source: the starter in src/, or the instructor's reference with --solution. The track name picks the file -

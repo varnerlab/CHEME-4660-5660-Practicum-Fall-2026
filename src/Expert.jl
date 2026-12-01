@@ -1,8 +1,8 @@
 # Practicum Expert: write the decide function below.
-# The engine calls decide once each trading day of the backtest, the stress test, and the paper test. decide reads
-# today's market view, the fund's books, and the fund's expert_settings from config/funds.toml, and returns the fund's
-# orders for today. The engine drops each order that breaks a rule of the broker, with a note that says why, and
-# fills the others. check_orders in src/Menu.jl lists the rules.
+# The backtest, the stress test, and the paper test call the decide function once each trading day. The decide
+# function reads today's market view, the fund's books, and the fund's expert_settings from config/funds.toml, and
+# returns the fund's orders for today. Each test drops any order that breaks a rule of the broker, with a note that
+# says why, and fills the others. The check_orders function in src/Menu.jl lists the rules.
 #
 # The functions, in the order of this file:
 #   1. decide   the orders of an Expert fund for today
@@ -81,14 +81,14 @@ calls on its TLT shares, so that the example trades all three sleeves: equity, f
   the option positions (see `Book` in `src/Types.jl`).
 - `settings`: The fund's `expert_settings` table from `config/funds.toml`. The example reads `settings["spy_weight"]`,
   the share of the equity in SPY, from `0.0` to `1.0`.
-- `state`: What the function keeps from one day to the next. It starts empty on the first day of each run, and the
-  engine keeps its own entry `"margin_shortfall"` there. Each entry must be text, a whole number, a number, `true` or
+- `state`: What the function keeps from one day to the next. It starts empty on the first day of each run, and each
+  test keeps its own entry `"margin_shortfall"` there. Each entry must be text, a whole number, a number, `true` or
   `false`, or a date, or a list or a table of these, so that the paper test can keep the entry between runs. The
   example keeps `state["last_rebalance"]`, the date of its last rebalance.
 
 ### Returns
 
-- Today's orders, as a list of `Order` objects (see `src/Types.jl`), in the order the engine fills them. The
+- Today's orders, as a list of `Order` objects (see `src/Types.jl`), in the order the test fills them. The
   empty list `Order[]` trades nothing.
 
 ### Method
@@ -97,7 +97,7 @@ The example rebalances on the first trading day of each calendar month in the ru
 today's closes. The target of SPY is `floor(spy_weight × equity / price)` whole shares, and the target of TLT is
 `floor((1 - spy_weight) × equity / price)` whole shares, but at least 100 shares for each open TLT call. Each order
 trades the difference between the target and the shares in the books, and the sales come first, so that they bring
-in the cash the purchases use. The half-spreads on the fills can leave a small debit.
+in the cash the purchases use. The half-spreads on the fills can leave the cash slightly negative.
 
 On a day with no open TLT call, the example sells one call for each 100 TLT shares. The strike is 5% above today's
 close, rounded up to the next listed strike, and the expiration is the listed expiration closest to 30 days from

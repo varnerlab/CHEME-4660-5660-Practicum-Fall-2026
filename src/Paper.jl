@@ -351,11 +351,15 @@ function alpaca_call(action::Function, request::String, arguments...; options...
     error_type = "";
     status = 0;
     alpaca_message = "";
+    # The error itself is not kept, because the error of HTTP.jl shows the request it sent, with your key and secret in
+    # its headers -
     try
         result = action(arguments...; options...);
     catch e
         failed = true;
         error_type = string(nameof(typeof(e)));
+        # Ctrl-C is noted here and thrown again after the block, so that it stops the program instead of becoming a
+        # failed call -
         if e isa InterruptException
             interrupted = true;
         end
@@ -976,6 +980,7 @@ function weekly_expirations(dates::Vector{Date}, date::Date)::Vector{Date}
         if k == number_of_dates
             push!(expirations, day);
         else
+            # The Monday of each date's week. A later Monday for the next date means that this date ends its week -
             week_of_day = day - Day(dayofweek(day) - 1);
             week_of_next = listed[k + 1] - Day(dayofweek(listed[k + 1]) - 1);
             if week_of_next > week_of_day
@@ -1196,13 +1201,16 @@ function splice_view(prices::NamedTuple, universe::DataFrame, estimates::DataFra
     α = zeros(number_of_tickers);
     β = zeros(number_of_tickers);
     σ_ε = zeros(number_of_tickers);
+    # Each ticker starts as an ETF with estimates of 0, so USDG, which has no row in the data files, keeps them -
     for k ∈ 1:number_of_tickers
         closes[k] = panel[number_of_days, k];
+        # The sector of the ticker, from the table of tickers -
         for i ∈ 1:nrow(universe)
             if universe.ticker[i] == tickers[k]
                 sector[k] = universe.sector[i];
             end
         end
+        # The fixed α, β, and σ_ε of the ticker -
         for i ∈ 1:nrow(estimates)
             if estimates.ticker[i] == tickers[k]
                 α[k] = estimates.α[i];
@@ -1231,15 +1239,18 @@ function splice_view(prices::NamedTuple, universe::DataFrame, estimates::DataFra
             k_spy = k;
         end
     end
+    # The market signals need SPY's closes, so a view without SPY stops the run -
     if k_spy == 0
         throw(ArgumentError("The paper view needs SPY among its tickers, for the market signals."));
     end
+    # The gain G is the σ_ε entry of the _market row of the fixed estimates -
     G = 0.0;
     for i ∈ 1:nrow(estimates)
         if estimates.ticker[i] == "_market"
             G = estimates.σ_ε[i];
         end
     end
+    # SPY's column of the panel, from the first day of the history through today -
     spy_closes = zeros(number_of_days);
     for t ∈ 1:number_of_days
         spy_closes[t] = panel[t, k_spy];
@@ -1547,6 +1558,8 @@ function paper_estimates!(view::MarketView, dates::Vector{Date}, estimates::Data
     saved = get(state, "ewls_sums", Dict{String,Vector{Float64}}());
     through = get(state, "ewls_through", nothing);
     if last_run !== nothing && last_run <= view.date && saved isa Dict
+        # The first day to add is the day after the date saved with the sums. Earlier state without a date starts again
+        # on the day of the last run -
         next_day = searchsortedfirst(dates, last_run);
         if through isa Date
             next_day = searchsortedlast(dates, through) + 1;
@@ -1554,6 +1567,8 @@ function paper_estimates!(view::MarketView, dates::Vector{Date}, estimates::Data
         if next_day <= length(dates)
             for k ∈ 1:n
                 ticker_sums = get(saved, view.tickers[k], nothing);
+                # A ticker with seeded sums and six saved sums takes the saved sums and adds only the days after them.
+                # Any other ticker starts again after the fit window -
                 if !isempty(sums[k]) && ticker_sums isa Vector{Float64} && length(ticker_sums) == 6
                     sums[k] = ticker_sums;
                     first_update[k] = max(fit_day + 1, next_day);
@@ -1567,12 +1582,16 @@ function paper_estimates!(view::MarketView, dates::Vector{Date}, estimates::Data
     completed = sums;
     g = fill(NaN, n);
     for t ∈ minimum(first_update):length(dates)
+        # SPY's growth rate on day t, the market input. A missing or non-positive close gives no growth rate, and then
+        # no ticker updates that day -
         before = view.history[t - 1, k_spy];
         after = view.history[t, k_spy];
         g_m = NaN;
         if isfinite(before) && isfinite(after) && before > 0.0 && after > 0.0
             g_m = (1.0 / settings.Δt) * log(after / before);
         end
+        # Each ticker's growth rate on day t. A ticker before its first day to add, or without two positive closes, gets
+        # NaN and keeps its sums -
         for k ∈ 1:n
             g[k] = NaN;
             before = view.history[t - 1, k];
@@ -1581,6 +1600,7 @@ function paper_estimates!(view::MarketView, dates::Vector{Date}, estimates::Data
                 g[k] = (1.0 / settings.Δt) * log(after / before);
             end
         end
+        # Add day t to the sums. Each day before today is a completed bar, so its sums are the completed sums -
         sums = update_estimates(sums, g, g_m, settings);
         if t < length(dates)
             completed = sums;
@@ -1689,7 +1709,7 @@ function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::
         throw(ArgumentError("The estimates mode must be \"fixed\" or \"updated\", not \"$(estimates_mode)\"."));
     end
     if estimates_mode == "updated" && !isdefined(@__MODULE__, :ewls_update)
-        throw(ErrorException("The updated estimates call ewls_update, which only the Advanced track file defines. Set TRACK.txt to advanced, or use fixed estimates."));
+        throw(ErrorException("The updated estimates call ewls_update, which only the Advanced track file defines. Change the word in TRACK.txt to advanced, or use fixed estimates."));
     end
 
     # The tickers of the view, and the stored data files -
@@ -1760,6 +1780,7 @@ function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::
             throw(ArgumentError(needed_text(ticker) * ", but Alpaca refused the request for its daily bars. " *
                 failed[ticker]));
         end
+        # A needed ticker whose bars miss every stored day cannot be joined to the stored prices -
         if !haskey(failed, ticker) && !(ticker in joined) && ticker in needed
             throw(ArgumentError(needed_text(ticker) * ", but Alpaca returned no daily bar of $(ticker) on a day of " *
                 "the stored prices. Run julia --project=. --startup-file=no run.jl paper again later."));
@@ -1768,16 +1789,20 @@ function paper_view(client::AlpacaClient, settings::NamedTuple, estimates_mode::
             throw(ArgumentError(needed_text(ticker) * ", but Alpaca returned no latest trade of $(ticker) for " *
                 "$(view_date). Run julia --project=. --startup-file=no run.jl paper again later."));
         end
+        # Any other ticker that Alpaca refused, that has no bar on a stored day, or that did not trade today leaves the
+        # view -
         if haskey(failed, ticker) || !(ticker in joined) || !(ticker in traded)
             push!(left_out, ticker);
         end
     end
+    # The view keeps every other ticker in its order, USDG included -
     kept = String[];
     for k ∈ 1:length(view_list)
         if !(view_list[k] in left_out)
             push!(kept, view_list[k]);
         end
     end
+    # One note names the tickers that the view leaves out -
     if length(left_out) == 1
         push!(notes, "Alpaca returned no data for $(left_out[1]), so today's view leaves $(left_out[1]) out.");
     elseif length(left_out) > 1
@@ -1915,10 +1940,12 @@ function alpaca_book(account::DataFrame, positions::DataFrame, ledger::DataFrame
         if kind == "distribution" || kind == "dividend owed" || kind == "usdg reward"
             book.income = book.income + ledger.amount[k];
         elseif kind == "distribution reversed" || kind == "dividend owed reversed"
+            # A reversing row has the opposite sign of the row it reverses, so adding it takes the payment back out -
             book.income = book.income + ledger.amount[k];
         elseif kind == "margin interest" || kind == "margin interest reversed"
             book.interest = book.interest + ledger.amount[k];
         else
+            # A row of any other kind stops the run, because the books cannot tell whether it is income or interest -
             throw(ArgumentError("The ledger has a row of the kind \"$(kind)\". The kinds are distribution, dividend " *
                 "owed, usdg reward, margin interest, and the three reversed kinds: distribution reversed, dividend owed " *
                 "reversed, and margin interest reversed."));
@@ -2015,6 +2042,8 @@ function quote_table(stock_quotes::DataFrame, stock_trades::DataFrame, snapshots
         bid = coalesce(stock_quotes.bid_price[k], 0.0);
         ask = coalesce(stock_quotes.ask_price[k], 0.0);
         note = "";
+        # A bid or an ask of 0, or an ask below the bid, is no active quote on the IEX feed, so the stock takes its
+        # latest trade, or NaN without one -
         if bid <= 0.0 || ask <= 0.0 || ask < bid
             bid = get(trade_price, symbol, NaN);
             ask = bid;
@@ -2022,6 +2051,7 @@ function quote_table(stock_quotes::DataFrame, stock_trades::DataFrame, snapshots
                 note = "$(symbol) has no active bid and ask on the IEX feed, so its limit price is its latest trade.";
             end
         end
+        # One row of the table for each stock quote -
         push!(symbols, symbol);
         push!(bids, bid);
         push!(asks, ask);
@@ -2792,12 +2822,15 @@ function order_arguments(entry::Dict{String,Any})::String
         leg_texts = String[];
         for k ∈ 1:length(entry["legs"])
             leg = entry["legs"][k];
+            # The side of the leg and the intent of the order give the position_intent, such as buy_to_close for a leg
+            # that buys back a short contract -
             position_intent = leg["side"] * "_to_" * entry["intent"];
             push!(leg_texts, "    {\"symbol\": \"$(leg["symbol"])\", \"side\": \"$(leg["side"])\", \"ratio\": $(leg["ratio"]), " *
                 "\"position_intent\": \"$(position_intent)\"}");
         end
         push!(lines, "  \"legs\": [\n" * join(leg_texts, ",\n") * "\n  ]");
     else
+        # A stock or USDG order names its symbol and its side -
         push!(lines, "  \"symbol\": \"$(entry["symbol"])\"");
         push!(lines, "  \"side\": \"$(entry["side"])\"");
     end
@@ -2844,6 +2877,7 @@ function ticket_markdown(entries::Vector{Dict{String,Any}}, date::Date, number::
     io = IOBuffer();
     println(io, "# Ticket of $(date)");
     println(io);
+    # A later ticket of the day says that its tags continue the day's order numbers -
     if number > 1
         println(io, "This is ticket $(number) of $(date). Its tags continue the order numbers of the earlier tickets of the day.");
         println(io);
@@ -2853,11 +2887,13 @@ function ticket_markdown(entries::Vector{Dict{String,Any}}, date::Date, number::
         "place any other order. Each `client_order_id` is the tag of its order: the next `run.jl paper` reads " *
         "the tags to match each fill to this ticket.");
     println(io);
+    # How to read a limit price: its units, and the sign of the net price of a structure -
     println(io, "A `limit_price` is in USD per share for a stock or ETF, in USD per token for USDG, and in USD per share " *
         "of the underlying for an option (one contract covers 100 shares). For an option order with two to four legs, " *
         "the `limit_price` is the net price of one structure: a positive price is a debit (the account pays), and a " *
         "negative price is a credit (the account receives).");
     println(io);
+    # How each limit price was set: the mid of the quote, rounded to a price step -
     println(io, "Each limit price is the mid of the latest quote, rounded to a price step. The step is USD 0.01 for a " *
         "stock, an ETF, an option on SPY, QQQ, or IWM, and the net price of two to four legs. For one option leg on " *
         "any other underlying, the step is USD 0.05 below USD 3.00 and USD 0.10 at or above USD 3.00. The limit " *
@@ -3144,6 +3180,8 @@ function send_ticket(client::AlpacaClient, ticket_path::String; confirm::Bool = 
                 status = sent.status;
                 order_id = sent.order_id;
             catch e
+                # Ctrl-C stops the sender. A PaperRequestError with a status above 0 is Alpaca's refusal, and one with
+                # status 0 is an order that did not reach Alpaca -
                 if e isa InterruptException
                     rethrow();
                 elseif e isa PaperRequestError && e.status > 0
@@ -3153,11 +3191,13 @@ function send_ticket(client::AlpacaClient, ticket_path::String; confirm::Bool = 
                     status = "error";
                     message = e.msg;
                 else
+                    # Any other error, such as a field missing from the ticket, is recorded by its type name only -
                     status = "error";
                     message = "The order was not sent ($(nameof(typeof(e)))).";
                 end
             end
         end
+        # Print the result under the order's line, and add the order's row to the table -
         println("  ", status, " ", message);
         push!(results, (entry["tag"], entry["asset"], entry["symbol"], entry["side"], Float64(entry["qty"]),
             Float64(entry["limit_price"]), status, order_id, message));
@@ -3277,12 +3317,14 @@ function ticket_orders(dir::String)::DataFrame
     end
     for k ∈ 1:length(files)
         name = files[k];
+        # Only the TOML files of the tickets hold the orders. The Markdown files and the logs are skipped -
         if !startswith(name, "ticket-") || !endswith(name, ".toml")
             continue;
         end
         ticket = TOML.parsefile(joinpath(dir, name));
         entries = get(ticket, "orders", []);
         for i ∈ 1:length(entries)
+            # The symbol, the side, and the quantity of a stock, ETF, or USDG order, which an option order replaces -
             entry = entries[i];
             symbol = entry["symbol"];
             side = entry["side"];
@@ -3298,6 +3340,8 @@ function ticket_orders(dir::String)::DataFrame
                 end
                 symbol = join(symbols, " ");
                 side = join(sides, " ");
+                # Alpaca records one leg as an order of contracts, so its quantity is the structures times the ratio. A
+                # structure of two to four legs is one order of structures -
                 if length(entry["legs"]) == 1
                     ordered = ordered * entry["legs"][1]["ratio"];
                 end
@@ -3601,6 +3645,8 @@ function reconcile!(client::AlpacaClient, dir::String; today::Date = Dates.today
     open_orders = alpaca_orders(alpaca_call(api, "the open orders (MyOrdersEndpointModel)", client,
         MyOrdersEndpointModel(status = "open", limit = 500)));
     for k ∈ 1:nrow(open_orders)
+        # Cancel each practicum order, tagged prac-, so that it does not fill later at a stale price. An order with a
+        # cancel pending needs no second cancel -
         if !startswith(open_orders.tag[k], "prac-") || open_orders.status[k] == "pending_cancel"
             continue;
         end
@@ -3608,6 +3654,8 @@ function reconcile!(client::AlpacaClient, dir::String; today::Date = Dates.today
             alpaca_call(cancel, "the cancel of the order $(open_orders.tag[k]) (cancel, the orders endpoint)", client,
                 open_orders.id[k]);
         catch e
+            # A refused cancel, such as the cancel of an order that filled a moment before, is printed. Any other error
+            # stops the run -
             if !(e isa PaperRequestError)
                 rethrow();
             end
@@ -3805,6 +3853,7 @@ function interest_dates(activities::DataFrame)::Vector{Date}
         if ismissing(activities.date[k])
             continue;
         end
+        # The day is the first 10 characters of the activity's date, yyyy-mm-dd. A repeated day is kept once -
         day = Date(String(activities.date[k])[1:10]);
         if !(day in dates)
             push!(dates, day);
@@ -3891,6 +3940,7 @@ function paid_distributions(distributions::DataFrame, payments::DataFrame)::Vect
         best_date = Date(1900, 1, 1);
         for i ∈ 1:nrow(distributions)
             key = string(distributions.symbol[i], " ", distributions.date[i]);
+            # A payment pays only a distribution of its symbol, on or before its date, that no earlier payment paid -
             if distributions.symbol[i] != symbol || distributions.date[i] > payments.date[k] || key in paid
                 continue;
             end
@@ -3899,6 +3949,8 @@ function paid_distributions(distributions::DataFrame, payments::DataFrame)::Vect
                 best_date = distributions.date[i];
             end
         end
+        # A payment before every ex-date of its symbol pays a distribution from before the paper test, which the ledger
+        # never booked -
         if best != ""
             push!(paid, best);
         end
@@ -3946,6 +3998,7 @@ function distribution_guard(ledger::DataFrame, candidates::DataFrame, payments::
     reversals = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
     booked = DataFrame(date = Date[], kind = String[], symbol = String[], amount = Float64[]);
     reversed = String[];
+    # The distributions and dividends owed of the ledger, and the keys (symbol and ex-date) of its reversed rows -
     for k ∈ 1:nrow(ledger)
         kind = ledger.kind[k];
         if kind == "distribution" || kind == "dividend owed"
@@ -3954,6 +4007,7 @@ function distribution_guard(ledger::DataFrame, candidates::DataFrame, payments::
             push!(reversed, string(ledger.symbol[k], " ", ledger.date[k]));
         end
     end
+    # The new distributions follow the ledger's, and the payments are matched against both -
     number_in_ledger = nrow(booked);
     append!(booked, candidates);
     paid = paid_distributions(booked, payments);
@@ -4422,6 +4476,8 @@ function weekly_options_check(client::AlpacaClient, fund::NamedTuple, date::Date
     # Each option ticker must list a tradable contract that expires in the next 10 calendar days -
     for k ∈ 1:length(fund.option_tickers)
         ticker = fund.option_tickers[k];
+        # One page of the ticker's contracts that expire in the next 10 calendar days. A ticker with weekly options
+        # lists an expiration in any 10 calendar days, even in a week with a holiday -
         chain = alpaca_call(api, "the $(ticker) option contracts (MyOptionContractsEndpointModel)", client,
             MyOptionContractsEndpointModel(underlying_symbols = ticker, expiration_date_gte = date,
             expiration_date_lte = date + Day(10), limit = 100); max_pages = 1);
@@ -4431,6 +4487,7 @@ function weekly_options_check(client::AlpacaClient, fund::NamedTuple, date::Date
                 listed = true;
             end
         end
+        # The wheel in the paper test sells options that expire within a week, so a ticker without them stops the run -
         if !listed
             throw(ArgumentError("The wheel fund \"$(fund.name)\" sells options on $(ticker), but Alpaca lists no " *
                 "$(ticker) option that expires in the next 10 calendar days. The wheel in the paper test uses weekly " *
@@ -4512,6 +4569,7 @@ function drop_unheld_calls(orders::Vector{Order}, book::Book; notes::Vector{Stri
         if order.asset == :option && length(order.legs) == 1
             leg = order.legs[1];
             if leg.kind == :call && leg.side == :sell && leg_intent(leg, book) == "open"
+                # Each contract of the sale needs 100 free shares of the underlying -
                 needed = 100.0 * leg.ratio * order.quantity;
                 if get(free, leg.underlying, 0.0) + 1e-6 < needed
                     push!(notes, "Alpaca accepts the sale of a call only when the account already holds its shares, " *
@@ -4520,6 +4578,8 @@ function drop_unheld_calls(orders::Vector{Order}, book::Book; notes::Vector{Stri
                         "paper again once the $(leg.underlying) shares fill, and that run sells the call.");
                     continue;
                 end
+                # The call takes its shares from the free shares, so that a later call on the same ticker cannot use
+                # them again -
                 free[leg.underlying] = get(free, leg.underlying, 0.0) - needed;
             end
         end
@@ -4624,6 +4684,8 @@ function load_state(dir::String)::Dict{String,Any}
         name = entry_names[k];
         value = entries[name];
         type_name = get(type_names, name, "");
+        # A type name that state_types lists converts the entry back to that type. Any other entry keeps the value TOML
+        # read -
         if haskey(types, type_name)
             try
                 value = convert(types[type_name], value);
@@ -4631,6 +4693,7 @@ function load_state(dir::String)::Dict{String,Any}
                 if e isa InterruptException
                     rethrow();
                 end
+                # Keep the name of the first entry that does not fit its type, and read the rest -
                 if failed == ""
                     failed = name;
                 end
@@ -4638,6 +4701,7 @@ function load_state(dir::String)::Dict{String,Any}
         end
         state[name] = value;
     end
+    # An entry that does not fit its type stops the run, with the name of the entry -
     if failed != ""
         throw(ArgumentError("The entry \"$(failed)\" of state.toml does not fit its type, $(type_names[failed]). " *
             "Delete state.toml to start the fund's state over."));
@@ -4682,6 +4746,8 @@ function check_state(state::Dict{String,Any})::Dict{String,Any}
         type_name = string(typeof(state[name]));
         writable = haskey(types, type_name);
         if writable
+            # Each listed type is written once to a buffer, because a list or a table of mixed values can hold a value
+            # that TOML cannot write -
             try
                 TOML.print(IOBuffer(), Dict{String,Any}(name => state[name]));
             catch e
@@ -4691,6 +4757,7 @@ function check_state(state::Dict{String,Any})::Dict{String,Any}
                 writable = false;
             end
         end
+        # An entry that the file cannot keep stops the run, with its name and its type -
         if !writable
             throw(ArgumentError("The fund's state holds the entry \"$(name)\", a $(type_name), which the " *
                 "paper test cannot keep in state.toml. Each entry must be text, a whole number, a number, true or false, " *

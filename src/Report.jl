@@ -1045,6 +1045,8 @@ function cover_html(results::NamedTuple)::String
                 if entry.gates.passed[j]
                     kind = "good";
                 end
+
+            # The label holds the short name of the gate, such as Drawdown for Median maximum drawdown -
                 push!(parts, "<li>" * pill_html(kind, gate_short_name(gate)) * "</li>");
             end
             push!(parts, "</ul>");
@@ -1064,7 +1066,7 @@ end
 """
     backtest_html(entry::NamedTuple, settings::NamedTuple) -> String
 
-Write the backtest of one fund: its wealth versus the four benchmarks, its measures, and the notes of the engine.
+Write the backtest of one fund: its wealth versus the four benchmarks, its measures, and the notes of the backtest.
 
 ### Arguments
 
@@ -1082,7 +1084,7 @@ Write the backtest of one fund: its wealth versus the four benchmarks, its measu
 2. Draw the fund and each benchmark with `svg_lines`, each in its own color: the fund in the first series color,
    then SPY, T-bills, Equal weight, and 60/40 in the next four. A benchmark whose number of daily values differs from
    the number of records is left out of the chart and the table, with a line that says so.
-3. Write the measures of the backtest and the terminal wealth of each benchmark, then the first 8 notes of the engine.
+3. Write the measures of the backtest and the terminal wealth of each benchmark, then the first 8 notes of the backtest.
 
 ### Course references
 
@@ -1117,12 +1119,16 @@ function backtest_html(entry::NamedTuple, settings::NamedTuple)::String
     # day of the records joins the chart; any other benchmark is left out, with a line that says so -
     benchmark_names = ["SPY", "T-bills", "Equal weight", "60/40"];
     benchmark_colors = ["var(--s2, #eb6834)", "var(--s3, #1baf7a)", "var(--s4, #eda100)", "var(--s5, #e87ba4)"];
+
+    # The fund is the first series, in the first series color, so that svg_lines draws the fund on top and marks
+    # its last value -
     series = [equity];
     labels = [name];
     colors = ["var(--s1, #2a78d6)"];
     left_out = String[];
     if !isnothing(entry.benchmarks)
         for j ∈ 1:length(benchmark_names)
+            # A benchmark that the results do not hold is skipped, and the section adds no line for that benchmark -
             if !haskey(entry.benchmarks, benchmark_names[j])
                 continue;
             end
@@ -1132,6 +1138,8 @@ function backtest_html(entry::NamedTuple, settings::NamedTuple)::String
                 push!(labels, benchmark_names[j]);
                 push!(colors, benchmark_colors[j]);
             else
+                # A benchmark with another number of values does not line up with the dates of the records. The
+                # line that says so goes under the chart and the table -
                 push!(left_out, """<p class="empty">The benchmark $(benchmark_names[j]) holds """ *
                     count_text(length(values), "daily value", "daily values") * """ for the """ *
                     count_text(length(equity), "day", "days") * """ of the backtest, so the chart and the table """ *
@@ -1139,6 +1147,8 @@ function backtest_html(entry::NamedTuple, settings::NamedTuple)::String
             end
         end
     end
+
+    # The chart, with the dates of the backtest on the x axis and its first and last date in the title -
     title = "Wealth of $(name) and the benchmarks, " * Dates.format(dates[1], "yyyy-mm-dd") * " to " *
         Dates.format(dates[end], "yyyy-mm-dd");
     chart = svg_lines(series, labels, colors; title = title, ylabel = "Wealth at the close (USD)", dates = dates);
@@ -1152,26 +1162,31 @@ function backtest_html(entry::NamedTuple, settings::NamedTuple)::String
     push!(rows, ["Maximum drawdown (share of the peak wealth)", percent_text(Float64(metrics.max_drawdown), 1)]);
     push!(rows, ["Turnover (value traded per year ÷ average wealth)", @sprintf("%.2f", Float64(metrics.turnover))]);
     push!(rows, ["Margin calls", string(metrics.margin_calls)]);
+
+    # The terminal wealth of each benchmark on the chart. Series 1 is the fund, so the benchmarks start at series 2 -
     for k ∈ 2:length(series)
         push!(rows, ["Terminal wealth of " * xml_escape(labels[k]), money_text(Float64(series[k][end]), 0)]);
     end
+
+    # The chart sits beside the table, and the lines on any benchmark left out follow them -
     table = table_html(["Backtest measure", "Value"], [false, true], rows);
     push!(parts, """<div class="row"><figure class="chart">$(chart)</figure><div class="stack">$(table)</div></div>""");
     for k ∈ 1:length(left_out)
         push!(parts, left_out[k]);
     end
 
-    # The notes of the engine, such as the orders that check_orders dropped. More than 8 notes show the first 8 -
+    # The notes of the backtest, such as the orders that check_orders dropped. More than 8 notes show the first 8 -
     notes = entry.backtest.notes;
     if isempty(notes)
-        push!(parts, """<p class="note">The engine wrote no notes in the backtest of $(xml_escape(name)).</p>""");
+        push!(parts, """<p class="note">The backtest of $(xml_escape(name)) recorded no notes.</p>""");
     else
-        lead = "The engine wrote " * count_text(length(notes), "note", "notes") * " in the backtest of " *
-            xml_escape(name) * ":";
+        lead = "The backtest of " * xml_escape(name) * " recorded " * count_text(length(notes), "note", "notes") * ":";
         if length(notes) > 8
-            lead = "The engine wrote " * count_text(length(notes), "note", "notes") * " in the backtest of " *
-                xml_escape(name) * ". The first 8 notes are:";
+            lead = "The backtest of " * xml_escape(name) * " recorded " * count_text(length(notes), "note", "notes") *
+                ". The first 8 notes are:";
         end
+
+        # The lead, then the list of the notes, which stops after the 8th note -
         push!(parts, """<p class="note">$(lead)</p>""");
         push!(parts, """<ul class="notes">""");
         for k ∈ 1:min(8, length(notes))
@@ -1236,6 +1251,8 @@ function stress_html(entry::NamedTuple, settings::NamedTuple)::String
     if size(percentiles, 1) == 0 || size(percentiles, 2) != 5
         problem = "does not have one column for each of the 5th, 25th, 50th, 75th, and 95th percentiles";
     else
+        # The svg_fan function throws an error on a value that is not a number, so the report checks every value first
+        # and writes a line instead -
         for t ∈ 1:size(percentiles, 1)
             for j ∈ 1:5
                 if !isfinite(percentiles[t, j])
@@ -1244,8 +1261,13 @@ function stress_html(entry::NamedTuple, settings::NamedTuple)::String
             end
         end
     end
+
+    # The fan chart, with a line at the starting capital, when the table passed the checks, and otherwise a line
+    # that says what is wrong with the table -
     figure = "";
     if problem == ""
+        # The title counts the stress paths and the trading days. Row 1 of the table is day 0, so the paths have one
+        # trading day fewer than the table has rows -
         title = "Wealth of $(name) on " * count_text(length(stress.terminal), "stress path", "stress paths") *
             " of " * count_text(size(percentiles, 1) - 1, "trading day", "trading days");
         chart = svg_fan(percentiles; title = title, reference = Float64(settings.start_capital));
@@ -1260,6 +1282,7 @@ function stress_html(entry::NamedTuple, settings::NamedTuple)::String
     if isnothing(entry.gates)
         gates_part = """<p class="empty">The gates of $(xml_escape(name)) are not in the results.</p>""";
     else
+        # One row per gate, with a Pass or a Fail label -
         rows = Vector{String}[];
         for k ∈ 1:nrow(entry.gates)
             gate = string(entry.gates.gate[k]);
@@ -1267,6 +1290,9 @@ function stress_html(entry::NamedTuple, settings::NamedTuple)::String
             if entry.gates.passed[k]
                 result = pill_html("good", "Pass");
             end
+
+            # The value of the gate and its limit, each in the unit of the gate, and the limit with its direction,
+            # such as at most 25.0% -
             push!(rows, [xml_escape(gate), gate_value_text(gate, Float64(entry.gates.value[k])),
                 gate_limit_text(gate, Float64(entry.gates.limit[k])), result]);
         end
@@ -1278,23 +1304,35 @@ function stress_html(entry::NamedTuple, settings::NamedTuple)::String
     comparison = comparison_label(entry.gates);
     rows = Vector{String}[];
     push!(rows, [xml_escape(name), money_text(median(stress.terminal), 0)]);
+
+    # The row names the comparison fund, such as 60/40. Without a gate that names the comparison fund, the row
+    # reads The comparison fund -
     comparison_row = xml_escape(comparison) * " (the comparison fund)";
     if comparison == "the comparison fund"
         comparison_row = "The comparison fund";
     end
     push!(rows, [comparison_row, money_text(median(stress.comparison_terminal), 0)]);
+
+    # The median terminal wealth of each benchmark in the stress results, except the benchmark that is the
+    # comparison fund, which has its row above -
     benchmark_names = ["SPY", "T-bills", "Equal weight", "60/40"];
     for j ∈ 1:length(benchmark_names)
         if haskey(stress.benchmarks, benchmark_names[j]) && benchmark_names[j] != comparison
             push!(rows, [xml_escape(benchmark_names[j]), money_text(median(stress.benchmarks[benchmark_names[j]]), 0)]);
         end
     end
+
+    # The fan chart beside the medians, and the gates table below them -
     medians = table_html(["Median terminal wealth across the paths", "USD"], [false, true], rows);
     push!(parts, """<div class="row">$(figure)<div class="stack">$(medians)</div></div>""");
     push!(parts, gates_part);
+
+    # The notes of the stress test. Stress results without a notes field count as having no notes -
     notes = get(stress, :notes, String[]);
     if !isempty(notes)
         push!(parts, """<p class="note">The stress test recorded $(count_text(length(notes), "note", "notes")).</p>""");
+
+        # The list stops after the 8th note, though the lead counts every note -
         push!(parts, """<ul class="notes">""");
         for k ∈ 1:min(8, length(notes))
             push!(parts, "<li>" * xml_escape(notes[k]) * "</li>");
@@ -1338,10 +1376,11 @@ function margin_html(results::NamedTuple)::String
     push!(parts, """<p class="section-lead">A margin call happens when the fund's wealth falls below the maintenance """ *
         "requirement: " * percent_text(settings.maintenance, 0) * " of the value of its long stock plus " *
         percent_text(settings.maintenance, 0) * " of the value of its short stock. A fund with leverage above 1.0 " *
-        "borrows on margin and pays " * percent_text(settings.margin_rate, 2) * " a year on the loan. The engine fills " *
-        "the margin-call orders at the close of the next trading day, before the fund's own orders. These orders sell " *
-        "long shares and buy back short shares, just enough to meet the requirement again, and they buy back a short " *
-        "call first when the sale would leave the short call without the shares that cover it.</p>");
+        "borrows on margin and pays " * percent_text(settings.margin_rate, 2) * " a year on the loan. The backtest and " *
+        "the stress test fill the margin-call orders at the close of the next trading day, before the fund's own " *
+        "orders. These orders sell long shares and buy back short shares, just enough to meet the requirement again, " *
+        "and they buy back a short call first when the sale would leave the short call without the shares that cover " *
+        "it.</p>");
 
     # One row for each fund, and one line for each fund whose stress results hold no count -
     rows = Vector{String}[];
@@ -1355,12 +1394,15 @@ function margin_html(results::NamedTuple)::String
             push!(row, "not run");
             push!(row, "");
         else
+            # The days of the records with a margin call -
             call_days = String[];
             for t ∈ 1:length(entry.backtest.records)
                 if entry.backtest.records[t].margin_call
                     push!(call_days, Dates.format(entry.backtest.records[t].date, "yyyy-mm-dd"));
                 end
             end
+
+            # The cell lists the first three days with a margin call and the number of the days after them, or none -
             shown = "none";
             if !isempty(call_days)
                 shown = join(call_days[1:min(3, length(call_days))], ", ");
@@ -1368,6 +1410,9 @@ function margin_html(results::NamedTuple)::String
                     shown = shown * ", and $(length(call_days) - 3) more";
                 end
             end
+
+            # The backtest makes at most one margin call a day, so the number of the days is the number of the margin
+            # calls -
             push!(row, string(length(call_days)));
             push!(row, shown);
         end
@@ -1381,6 +1426,7 @@ function margin_html(results::NamedTuple)::String
             push!(row, "not in the results");
             push!(row, "");
             push!(row, "");
+            # A line under the table says why the stress columns of this fund are blank -
             push!(lines, """<p class="empty">The stress results of $(xml_escape(entry.fund.name)) hold no count of """ *
                 """margin calls per path, so the table leaves the stress columns of $(xml_escape(entry.fund.name)) """ *
                 """blank.</p>""");
@@ -1389,18 +1435,25 @@ function margin_html(results::NamedTuple)::String
             number_of_paths = length(calls);
             with_call = 0;
             counts = zeros(number_of_paths);
+
+            # Count the paths with at least one margin call, and copy the count of each path into counts for the median
+            # and the most -
             for p ∈ 1:number_of_paths
                 counts[p] = Float64(calls[p]);
                 if calls[p] > 0
                     with_call = with_call + 1;
                 end
             end
+
+            # The median per path keeps one decimal, because the median can fall halfway between two counts -
             push!(row, percent_text(with_call / number_of_paths, 1) * " ($(with_call) of $(number_of_paths))");
             push!(row, @sprintf("%.1f", median(counts)));
             push!(row, string(Int(maximum(counts))));
         end
         push!(rows, row);
     end
+
+    # One table for both funds, then the lines on the funds whose stress results hold no count -
     push!(parts, """<div class="fund-block">""" * table_html(["Fund", "Leverage", "Backtest margin calls",
         "First backtest margin calls", "Stress paths with a margin call", "Median per path", "Most on one path"],
         [false, true, true, false, true, true, true], rows) * "</div>");
@@ -1460,12 +1513,16 @@ function option_summary_html(entry::NamedTuple, gaps::DataFrame)::String
     for k ∈ 1:nrow(trades)
         if string(trades.asset[k]) == "option"
             push!(option_rows, k);
+
+            # The symbol of an option trade is its underlying, and each underlying is listed once -
             if !(string(trades.symbol[k]) in underlyings)
                 push!(underlyings, string(trades.symbol[k]));
             end
         end
     end
     sort!(underlyings);
+
+    # A fund without option trades gets a line that says so, and no table -
     if isempty(option_rows)
         push!(parts, """<p class="empty">$(xml_escape(name)) made no option trades in the backtest.</p></div>""");
         return join(parts, "\n");
@@ -1478,12 +1535,17 @@ function option_summary_html(entry::NamedTuple, gaps::DataFrame)::String
         option_trades = 0;
         received = 0.0;
         paid = 0.0;
+
+        # The option trades on this underlying, and the premium those trades received and paid -
         for j ∈ 1:length(option_rows)
             k = option_rows[j];
             if string(trades.symbol[k]) != ticker
                 continue;
             end
             option_trades = option_trades + 1;
+
+            # The cash of a trade is positive when cash came in, a premium received, and negative when cash went out, a
+            # premium paid -
             cash = Float64(trades.cash[k]);
             if cash > 0.0
                 received = received + cash;
@@ -1497,12 +1559,16 @@ function option_summary_html(entry::NamedTuple, gaps::DataFrame)::String
         (put_gap, put_contracts) = gap_entry(gaps, ticker, "put");
         call_text = "not in the archive";
         put_text = "not in the archive";
+
+        # A ticker and kind outside the archive come back from gap_entry with no contract quotes, and keep the note -
         if call_contracts > 0
             call_text = gap_text(call_gap);
         end
         if put_contracts > 0
             put_text = gap_text(put_gap);
         end
+
+        # The net premium is the premium received less the premium paid -
         push!(rows, [xml_escape(ticker), string(option_trades), money_text(received, 0), money_text(paid, 0),
             money_text(received - paid, 0), call_text, put_text]);
     end
@@ -1512,6 +1578,9 @@ function option_summary_html(entry::NamedTuple, gaps::DataFrame)::String
     # Step 3: the latest 8 option trades, newest first -
     latest = Vector{String}[];
     shown = 0;
+
+    # The trades table holds the fills in the order of the days, so the walk runs backward from the last option
+    # row and stops after 8 trades -
     for j ∈ length(option_rows):-1:1
         if shown == 8
             break;
@@ -1521,6 +1590,8 @@ function option_summary_html(entry::NamedTuple, gaps::DataFrame)::String
             "</code>", money_text(Float64(trades.cash[k]), 2), xml_escape(string(trades.reason[k]))]);
         shown = shown + 1;
     end
+
+    # A note on the sign of the cash, then the table of the latest option trades -
     push!(parts, """<p class="note">The latest option trades of $(xml_escape(name)), newest first. The cash is """ *
         """positive when the fund received a premium.</p>""");
     push!(parts, table_html(["Date", "Legs", "Cash", "Reason"], [false, false, true, false], latest));
@@ -1568,6 +1639,9 @@ function options_html(results::NamedTuple)::String
     tickers = String[];
     first_session = gaps.first_session[1];
     last_session = gaps.last_session[1];
+
+    # The table has one row per ticker and kind, so each ticker is listed once. The sessions run from the
+    # earliest first session to the latest last session -
     for k ∈ 1:nrow(gaps)
         if !(gaps.ticker[k] in tickers)
             push!(tickers, gaps.ticker[k]);
@@ -1576,6 +1650,8 @@ function options_html(results::NamedTuple)::String
         last_session = max(last_session, gaps.last_session[k]);
     end
     sort!(tickers);
+
+    # The lead of the section: how the model prices an option, and the tickers and the sessions of the archive -
     push!(parts, """<p class="section-lead">We price every option with the model: Black–Scholes for a call and the """ *
         "Leisen–Reimer tree for an American put, with the trailing $(settings.vol_window)-day realized volatility of " *
         "the stock (at least " * @sprintf("%.2f", settings.vol_floor) * ") and the 3-month T-bill rate. For the " *
@@ -1596,6 +1672,7 @@ function options_html(results::NamedTuple)::String
     put_high = -Inf;
     for k ∈ 1:nrow(gaps)
         gap = Float64(gaps.median_gap_pct[k]);
+        # Every row that is not a call is a put, because the table holds the two kinds only -
         if gaps.kind[k] == "call"
             call_low = min(call_low, gap);
             call_high = max(call_high, gap);
@@ -1610,12 +1687,17 @@ function options_html(results::NamedTuple)::String
     for i ∈ 1:length(tickers)
         ticker = tickers[i];
         traders = String[];
+
+        # The funds with at least one option trade on this ticker in the backtest. A fund without a backtest has no
+        # trades -
         for k ∈ 1:length(results.funds)
             entry = results.funds[k];
             if isnothing(entry.backtest)
                 continue;
             end
             trades = entry.backtest.trades;
+
+            # The first option trade on the ticker names the fund, and the search stops there -
             for j ∈ 1:nrow(trades)
                 if string(trades.asset[j]) == "option" && string(trades.symbol[j]) == ticker
                     push!(traders, entry.fund.name);
@@ -1623,6 +1705,9 @@ function options_html(results::NamedTuple)::String
                 end
             end
         end
+
+        # The median gap of the calls and of the puts, the contract quotes of the two kinds together, and a label on
+        # the ticker cell that names the funds that traded options on the ticker -
         (call_gap, call_contracts) = gap_entry(gaps, ticker, "call");
         (put_gap, put_contracts) = gap_entry(gaps, ticker, "put");
         ticker_cell = xml_escape(ticker);
@@ -1637,6 +1722,8 @@ function options_html(results::NamedTuple)::String
     half = div(length(rows) + 1, 2);
     first_rows = rows[1:half];
     second_rows = rows[(half + 1):end];
+
+    # The block of the archive tickers: its heading, and a note with the range of the ticker medians from Step 2 -
     push!(parts, """<div class="fund-block"><h3>The model price versus the market mid on the archive tickers</h3>""");
     push!(parts, """<p class="note">Each row gives the median gap of the calls and of the puts of a ticker, and the """ *
         """number of contract quotes, calls and puts together, behind the two medians. One contract quote is the """ *
@@ -1645,6 +1732,8 @@ function options_html(results::NamedTuple)::String
         """$(gap_text(put_high)) for the puts. The model holds no """ *
         """dividend, because the prices are total-return prices, so the model price of a put on a stock with a high """ *
         """dividend sits further below the market.</p>""");
+
+    # The two tables share the headers, and sit side by side -
     headers = ["Ticker", "Calls", "Puts", "Contract quotes"];
     numeric = [false, true, true, true];
     push!(parts, """<div class="split">""" * table_html(headers, numeric, first_rows) *
@@ -1670,8 +1759,9 @@ credited.
 
 ### Method
 
-1. Write four tiles: the runs, the latest wealth (`fund_value`), the income credited, and the margin interest
-   charged, from the last row of `books.csv`.
+1. Write four tiles from `books.csv`: the runs, the latest wealth (`fund_value`) with the wealth at the first run,
+   the income credited, and the margin interest charged. The tiles read the last row, and the wealth tile also
+   reads the first row.
 2. Draw the fund's wealth and Alpaca's equity at each run with `svg_lines`, beside the tiles.
 3. Write one row per order of `fills.csv`: what the ticket asked for, what Alpaca filled, and the status. The label
    of an order comes from its status and from its filled quantity: Not placed, Not filled (with Alpaca's status, such
@@ -1694,11 +1784,14 @@ function paper_html(results::NamedTuple)::String
     # Without a paper log, the paper test has not started -
     paper = results.paper;
     if isnothing(paper)
-        push!(parts, """<p class="empty">The paper log in logs/paper has no runs yet. The paper test of """ *
-            """$(xml_escape(results.deploy)) starts with the first run of <code>run.jl paper</code>.</p>""");
+        push!(parts, """<p class="empty">The folder logs/paper holds no paper runs yet. The paper test of """ *
+            """$(xml_escape(results.deploy)) starts with the first run of <code>julia --project=. --startup-file=no run.jl paper</code>.</p>""");
         push!(parts, "</section>");
         return join(parts, "\n");
     end
+
+    # The three logs and the row of the latest run in books.csv, then the lead, which says how the fund's wealth
+    # differs from Alpaca's equity -
     books = paper.books;
     fills = paper.fills;
     ledger = paper.ledger;
@@ -1717,7 +1810,11 @@ function paper_html(results::NamedTuple)::String
     push!(tiles, """<div class="tile"><p class="tile-label">Runs</p><p class="tile-value">$(last_row)</p>""" *
         """<p class="tile-note">$(first_day) to $(last_day)</p></div>""");
     push!(tiles, """<div class="tile"><p class="tile-label">Wealth</p><p class="tile-value">""" *
-        money_text(Float64(books.fund_value[last_row]), 2) * """</p><p class="tile-note">at the run of $(last_day)</p></div>""");
+        money_text(Float64(books.fund_value[last_row]), 2) * """</p><p class="tile-note">at the run of $(last_day), """ *
+        "from " * money_text(Float64(books.fund_value[1]), 2) * """ at the run of $(first_day)</p></div>""");
+
+    # The income and the interest columns of books.csv hold the totals since the first run, so the tiles read the
+    # last row -
     push!(tiles, """<div class="tile"><p class="tile-label">Income credited</p><p class="tile-value">""" *
         money_text(Float64(books.income[last_row]), 2) * """</p><p class="tile-note">distributions and the USDG """ *
         """reward, less the dividends owed on short positions</p></div>""");
@@ -1743,14 +1840,18 @@ function paper_html(results::NamedTuple)::String
     # Step 3: the fills versus the tickets -
     push!(parts, """<div class="fund-block"><h3>Fills versus the tickets</h3>""");
     if nrow(fills) == 0
-        push!(parts, """<p class="empty">No order has been matched to a ticket yet. The next run of """ *
-            """<code>run.jl paper</code> reads the fills from Alpaca.</p>""");
+        push!(parts, """<p class="empty">The file logs/paper/fills.csv holds no orders yet. The next run of """ *
+            """<code>julia --project=. --startup-file=no run.jl paper</code> reads the fills from Alpaca.</p>""");
     else
+        # The counts of the summary: the matched orders that filled in full, in part, or not at all, and the orders
+        # that are not matched -
         full = 0;
         partial = 0;
         not_filled = 0;
         unmatched = 0;
         rows = Vector{String}[];
+
+        # One row per order of fills.csv -
         for k ∈ 1:nrow(fills)
             tag = string(fills.tag[k]);
             status = string(fills.status[k]);
@@ -1805,7 +1906,7 @@ function paper_html(results::NamedTuple)::String
 
         # The four counts add up to the orders of the log -
         unmatched_text = count_text(unmatched, "order is", "orders are");
-        push!(parts, """<p class="note">The fills log holds """ * count_text(nrow(fills), "order", "orders") * ": " *
+        push!(parts, """<p class="note">The file logs/paper/fills.csv holds """ * count_text(nrow(fills), "order", "orders") * ": " *
             count_text(full, "matched order", "matched orders") * " filled in full, $(partial) filled in part, " *
             "$(not_filled) did not fill, and $(unmatched_text) not matched. A matched order has the tag, the symbol, " *
             "the side, and the quantity of its ticket order. An order is not matched when Alpaca never received it, " *
@@ -1821,6 +1922,8 @@ function paper_html(results::NamedTuple)::String
     if nrow(ledger) == 0
         push!(parts, """<p class="empty">The ledger has no payment yet.</p>""");
     else
+        # The four kinds of payment and their names in the table. The ledger can also hold rows that reverse a
+        # payment, such as margin interest reversed, and this table leaves those rows out of its totals -
         kinds = ["distribution", "dividend owed", "usdg reward", "margin interest"];
         kind_labels = ["Distributions on the positions the fund holds", "Dividends owed on short positions",
             "USDG reward", "Margin interest"];
@@ -1828,12 +1931,16 @@ function paper_html(results::NamedTuple)::String
         for j ∈ 1:length(kinds)
             count = 0;
             total = 0.0;
+
+            # The number of payments of this kind, and their total -
             for k ∈ 1:nrow(ledger)
                 if ledger.kind[k] == kinds[j]
                     count = count + 1;
                     total = total + Float64(ledger.amount[k]);
                 end
             end
+
+            # A kind without payments gets no row -
             if count > 0
                 push!(rows, [kind_labels[j], string(count), money_text(total, 2)]);
             end
@@ -1879,6 +1986,9 @@ function settings_html(results::NamedTuple)::String
     # One column per fund -
     headers = ["Fund setting"];
     numeric = [false];
+
+    # One row per setting, starting with the name of the setting. Each fund adds its name to the header and one
+    # cell to each row -
     design = ["Design"];
     equity = ["Equity sleeve"];
     options = ["Option sleeve"];
@@ -1888,6 +1998,8 @@ function settings_html(results::NamedTuple)::String
         fund = results.funds[k].fund;
         push!(headers, fund.name);
         push!(numeric, false);
+
+        # The choices in words, such as Covered calls for covered_calls, and the leverage with one decimal -
         push!(design, xml_escape(choice_text(fund.design)));
         push!(equity, xml_escape(choice_text(fund.equity)));
         push!(options, xml_escape(choice_text(fund.options)));
@@ -2043,11 +2155,14 @@ function write_report(path::String, results::NamedTuple)::String
     lead_dates = "";
     for k ∈ 1:length(results.funds)
         backtest = results.funds[k].backtest;
+        # The lead takes its dates from the first fund that has a backtest -
         if !isnothing(backtest) && lead_dates == ""
             lead_dates = " from " * Dates.format(backtest.records[1].date, "yyyy-mm-dd") * " to " *
                 Dates.format(backtest.records[end].date, "yyyy-mm-dd");
         end
     end
+
+    # The section, with a lead that names the dates and the four benchmarks, then the backtest of each fund -
     push!(parts, """<section id="backtest"><h2>Backtest</h2>""");
     push!(parts, """<p class="section-lead">We'll compare the wealth of each fund with four benchmarks on real """ *
         "prices$(lead_dates). SPY holds the S&amp;P 500 ETF, T-bills holds cash that earns the 3-month T-bill rate, " *

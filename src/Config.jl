@@ -483,11 +483,11 @@ function fund_settings(name::String, table::Dict, track::String, universe::DataF
     check_setting(design in ("menu", "expert"), "The design of the fund $(name) must be \"menu\" or \"expert\".");
     if design == "expert"
         check_setting(track == "expert",
-            "The fund $(name) sets design = \"expert\", which needs the Expert track. Set TRACK.txt to expert.");
+            "The fund $(name) sets design = \"expert\", which needs the Expert track. Change the word in TRACK.txt to expert.");
     end
     if track == "expert"
         check_setting(design == "expert",
-            "On the Expert track, each fund sets design = \"expert\", so that the engine runs your decide function.");
+            "On the Expert track, each fund sets design = \"expert\", so that each test runs your decide function.");
     end
 
     # A menu fund must choose its three sleeves. An Expert fund does not use them, so they have defaults there -
@@ -520,6 +520,9 @@ function fund_settings(name::String, table::Dict, track::String, universe::DataF
     fixed_income = fund_setting(table, name, "fixed_income", String, fixed_income_default);
     fixed_income_weight = fund_setting(table, name, "fixed_income_weight", Float64, fixed_income_weight_default);
     leverage = fund_setting(table, name, "leverage", Float64, 1.0);
+
+    # The expert_settings table holds the settings of an Expert fund's decide function, and it is empty when the
+    # fund does not set it -
     expert_settings = Dict{String,Any}();
     if haskey(table, "expert_settings")
         check_setting(table["expert_settings"] isa Dict,
@@ -543,11 +546,11 @@ function fund_settings(name::String, table::Dict, track::String, universe::DataF
     # Three choices need the Advanced track -
     if track == "standard"
         check_setting(equity != "betting_against_beta",
-            "The fund $(name) uses betting_against_beta, which needs the Advanced track. Set TRACK.txt to advanced, or choose another equity sleeve.");
+            "The fund $(name) uses betting_against_beta, which needs the Advanced track. Change the word in TRACK.txt to advanced, or choose another equity sleeve.");
         check_setting(options != "wheel",
-            "The fund $(name) uses the wheel, which needs the Advanced track. Set TRACK.txt to advanced, or choose another option sleeve.");
+            "The fund $(name) uses the wheel, which needs the Advanced track. Change the word in TRACK.txt to advanced, or choose another option sleeve.");
         check_setting(estimates != "updated",
-            "The fund $(name) uses updated estimates, which need the Advanced track. Set TRACK.txt to advanced, or use fixed estimates.");
+            "The fund $(name) uses updated estimates, which need the Advanced track. Change the word in TRACK.txt to advanced, or use fixed estimates.");
     end
 
     # The Expert track does not update the estimates, so an Expert fund uses the fixed estimates -
@@ -593,6 +596,9 @@ function fund_settings(name::String, table::Dict, track::String, universe::DataF
         check_setting(length(listed_tickers) >= 2,
             "The fund $(name) uses minimum_variance, so list at least two tickers in its tickers setting.");
     end
+
+    # Betting against beta sells its high β basket short, and any ticker can rank into that basket, so each listed
+    # ticker must be one that Alpaca marks shortable and easy to borrow -
     if equity == "betting_against_beta"
         for k ∈ 1:length(listed_tickers)
             i = universe_row(universe, listed_tickers[k]);
@@ -614,6 +620,9 @@ function fund_settings(name::String, table::Dict, track::String, universe::DataF
     tickers = listed_tickers;
     if isempty(listed_tickers) && (equity == "utility_basket" || equity == "betting_against_beta")
         tickers = String[];
+
+        # Keep the stocks of the universe, without its ETFs. Betting against beta also leaves out the stocks it
+        # cannot sell short -
         for i ∈ 1:nrow(universe)
             if universe.kind[i] != "stock"
                 continue;
@@ -621,6 +630,8 @@ function fund_settings(name::String, table::Dict, track::String, universe::DataF
             if equity == "betting_against_beta" && !(universe.shortable[i] && universe.easy_to_borrow[i])
                 continue;
             end
+
+            # The wheel's tickers stay out of the equity sleeve, because the wheel holds their shares -
             if options == "wheel" && (universe.ticker[i] in option_tickers)
                 continue;
             end

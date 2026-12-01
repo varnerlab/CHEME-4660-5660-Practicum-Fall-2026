@@ -481,7 +481,7 @@ function minimum_variance_targets(fund::NamedTuple, view::MarketView, sleeve_val
     columns = usable_columns(view, fund.tickers);
     n = length(columns);
     if n == 0
-        push!(notes, "$(view.date): the minimum variance sleeve has no ticker with a price and estimates today, so the equity sleeve holds cash until the next pick day.");
+        push!(notes, "$(view.date): the minimum variance sleeve has no ticker with a price and estimates today, so the equity sleeve holds cash until the sleeve picks its stocks again.");
         return targets;
     end
 
@@ -521,7 +521,7 @@ Find the target shares of the utility basket.
 ### Returns
 
 - The target shares of each stock of the basket. An empty table, when no stock of the basket has a positive preference
-  weight, puts the sleeve in cash until the next pick day.
+  weight, puts the sleeve in cash until the sleeve picks its stocks again.
 
 ### Method
 
@@ -543,7 +543,7 @@ function utility_basket_targets(fund::NamedTuple, view::MarketView, sleeve_value
     columns = usable_columns(view, fund.tickers);
     n = length(columns);
     if n == 0
-        push!(notes, "$(view.date): the utility basket has no ticker with a price and estimates today, so the equity sleeve holds cash until the next pick day.");
+        push!(notes, "$(view.date): the utility basket has no ticker with a price and estimates today, so the equity sleeve holds cash until the sleeve picks its stocks again.");
         return targets;
     end
 
@@ -573,7 +573,7 @@ function utility_basket_targets(fund::NamedTuple, view::MarketView, sleeve_value
         total = total + w[m];
     end
     if total <= 0.0
-        push!(notes, "$(view.date): no stock in the utility basket has a positive preference weight, so the equity sleeve holds cash until the next pick day.");
+        push!(notes, "$(view.date): no stock in the utility basket has a positive preference weight, so the equity sleeve holds cash until the sleeve picks its stocks again.");
         return targets;
     end
 
@@ -628,7 +628,7 @@ function bab_targets(fund::NamedTuple, view::MarketView, sleeve_value::Float64, 
     columns = usable_columns(view, fund.tickers);
     n = length(columns);
     if n < 2
-        push!(notes, "$(view.date): betting against beta needs at least two tickers with a price and estimates today, so the equity sleeve holds cash until the next pick day.");
+        push!(notes, "$(view.date): betting against beta needs at least two tickers with a price and estimates today, so the equity sleeve holds cash until the sleeve picks its stocks again.");
         return targets;
     end
 
@@ -1342,6 +1342,9 @@ function protective_put_sleeve(fund::NamedTuple, view::MarketView, plan::Book, e
         if isempty(tickers)
             tickers = sleeve_tickers(fund, plan);
         end
+
+        # A stock with long shares and no option open hedges its own value, with a market sensitivity of 1 because
+        # the put is on the stock itself -
         for k ∈ 1:length(tickers)
             shares = get(plan.shares, tickers[k], 0.0);
             if shares > 0.0 && !has_open_option(plan, tickers[k])
@@ -1375,6 +1378,9 @@ function protective_put_sleeve(fund::NamedTuple, view::MarketView, plan::Book, e
         if contracts < 1 || result.strike <= 0.0
             continue;
         end
+
+        # The premium of one contract, at the model value without the half-spread. A positive premium limits the
+        # contracts to those the cash left pays for, and the underlyings earlier in the list spend the cash first -
         premium = 100.0 * view_option_value(underlyings[k], :put, result.strike, expiration, view, settings);
         if premium > 0.0
             contracts = min(contracts, floor(Int, max(available, 0.0) / premium));
@@ -1382,6 +1388,8 @@ function protective_put_sleeve(fund::NamedTuple, view::MarketView, plan::Book, e
         if contracts >= 1
             available = available - contracts * premium;
             leg = Leg(underlyings[k], :put, result.strike, expiration, :buy, 1);
+
+            # The reason of the order names SPY when the put hedges the whole sleeve -
             reason = "protective put";
             if underlyings[k] == "SPY" && fund.put_kind == "spy"
                 reason = "protective put on SPY";
@@ -1606,7 +1614,7 @@ function option_orders(fund::NamedTuple, view::MarketView, plan::Book, equity::F
         end
     end
     if isempty(expirations)
-        push!(notes, "$(view.date): the market view lists no option expiration after today, so the option sleeve opens nothing.");
+        push!(notes, "$(view.date): no option expiration is listed after today, so the option sleeve opens nothing.");
         return Order[];
     end
     expiration = nearest_expiration(expirations, view.date, fund.days_to_expiration);
@@ -1618,6 +1626,8 @@ function option_orders(fund::NamedTuple, view::MarketView, plan::Book, equity::F
     if fund.options == "cash_secured_puts"
         return cash_secured_put_sleeve(fund, view, plan, expiration, fund.option_tickers, equity, "cash-secured put");
     end
+
+    # Protective puts and vertical spreads price their options at the model values, which read the settings -
     if fund.options == "protective_puts"
         return protective_put_sleeve(fund, view, plan, expiration, equity, settings);
     end
@@ -1627,6 +1637,9 @@ function option_orders(fund::NamedTuple, view::MarketView, plan::Book, equity::F
     if fund.options == "wheel"
         return wheel_sleeve(fund, view, plan, expiration, equity, state, notes);
     end
+
+    # The load_funds function rejects an option choice that is not on the menu, so this error stops only a fund whose
+    # settings did not come from load_funds -
     throw(ArgumentError("The option choice $(fund.options) of the fund $(fund.name) is not on the menu."));
 end
 
@@ -2039,7 +2052,7 @@ Keep the orders that follow the rules of the broker, and drop each of the others
 
 ### Arguments
 
-- `orders`: The fund's orders for today, in the order the engine fills them.
+- `orders`: The fund's orders for today, in the order the test fills them.
 - `view`: Today's market view.
 - `book`: The fund's books before the orders.
 - `fund`: The fund's settings.
@@ -2109,7 +2122,7 @@ function check_orders(orders::Vector{Order}, view::MarketView, book::Book, fund:
             problem = err.msg;
         end
         if problem != ""
-            push!(notes, "$(start), because the books cannot fill it: $(problem)");
+            push!(notes, "$(start), because the fund cannot fill it: $(problem)");
             continue;
         end
 
@@ -2120,6 +2133,9 @@ function check_orders(orders::Vector{Order}, view::MarketView, book::Book, fund:
                 push!(underlyings, order.legs[j].underlying);
             end
         end
+
+        # Drop the order when it raises the shortage of shares under the net short calls on a stock. An order that
+        # leaves an old shortage unchanged passes -
         for j ∈ 1:length(underlyings)
             if call_shortage(trial, underlyings[j]) > call_shortage(projected, underlyings[j]) + 1e-9
                 needed = 100 * net_short_calls(trial, underlyings[j]);

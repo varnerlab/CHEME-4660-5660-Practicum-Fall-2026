@@ -172,6 +172,9 @@ function load_beta_scales(tickers::Vector{String}, sector::Vector{String})::Vect
     for k ∈ 1:length(rows)
         ticker = rows[k].ticker;
         scale = rows[k].k_beta;
+
+        # A row without a ticker or with a missing, infinite, or negative scale stops the load, and so does a ticker
+        # that the table lists twice -
         if ismissing(ticker) || ismissing(scale) || !isfinite(scale) || scale < 0.0
             throw(ArgumentError("Each row of the stock drift scale table needs a ticker and a nonnegative finite scale."));
         end
@@ -256,6 +259,8 @@ function load_generator(path::String)::NamedTuple
        length(ψ) != number_of_tickers || length(start_close) != number_of_tickers
         throw(ArgumentError("The generator file holds a different number of values than tickers."));
     end
+
+    # The loadings Δ also need one row per sector, and the own parts U need one row for each day of Z -
     if size(Δ) != (length(sector_names), number_of_tickers)
         throw(ArgumentError("The sector loadings Δ must have one row per sector and one column per ticker."));
     end
@@ -288,6 +293,9 @@ function load_generator(path::String)::NamedTuple
             push!(stock_columns, i);
         end
     end
+
+    # Each stock keeps 62% of the difference between its fitted intercept and the average stock intercept. The ETFs
+    # keep their fitted intercepts -
     if !isempty(stock_columns)
         α_mean = mean(α[stock_columns]);
         for k ∈ 1:length(stock_columns)
@@ -311,6 +319,8 @@ function load_generator(path::String)::NamedTuple
                 push!(own_part, U[t, i]);
             end
         end
+
+        # A ticker with no finite own part, such as SPY, gets no own model -
         if length(own_part) > 0
             own_models[tickers[i]] = fit_jump_model(own_part, number_of_states, ν, ϵ, λ, Δt);
         end
@@ -322,6 +332,9 @@ function load_generator(path::String)::NamedTuple
             if !isfinite(own_variance) || own_variance <= 0.0
                 throw(ArgumentError("Stock $(tickers[i]) needs positive own variance for β drift."));
             end
+
+            # The β drift adds its stationary variance times the market variance. The new ψ keeps the rest of the old
+            # own variance, ψ² times the variance of the own part. A drift that fills that variance stops the load -
             drift_variance = JumpHMM.drift_variance(β_halflife, β_scale[i]) * market_variance;
             ψ[i] = JumpHMM.own_scale(ψ[i]^2 * own_variance, own_variance, drift_variance; ticker = tickers[i]);
         end

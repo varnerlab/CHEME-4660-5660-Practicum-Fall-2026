@@ -235,6 +235,8 @@ function day_growth_rates(panel::AbstractMatrix{Float64}, row::Int, Δt::Float64
     for k ∈ 1:number_of_tickers
         today = panel[row, k];
         before = panel[row - 1, k];
+
+        # A ticker without a positive close today or on the day before keeps the growth rate NaN -
         if isfinite(today) && isfinite(before) && today > 0.0 && before > 0.0
             g[k] = (1.0 / Δt) * log(today / before);
         end
@@ -342,6 +344,9 @@ function synthetic_views(generator::NamedTuple, real_prices::NamedTuple, setting
     in_generator = fill(false, number_of_tickers);
     for i ∈ 1:number_of_generated
         generator_column[i] = get(column_of, generator.tickers[i], 0);
+
+        # A generator ticker that the stored prices lack stops the build, because the generator needs a refit on the
+        # stored prices -
         if generator_column[i] == 0
             throw(ArgumentError("The generator ticker $(generator.tickers[i]) is not in the stored prices. Refit the generator on the stored prices."));
         end
@@ -367,6 +372,9 @@ function synthetic_views(generator::NamedTuple, real_prices::NamedTuple, setting
     for i ∈ 1:nrow(universe)
         row_of[universe.ticker[i]] = i;
     end
+
+    # Each ticker takes the sector of its row in the universe. A ticker with no row in the universe, such as USDG,
+    # keeps the sector "ETF" -
     sector = fill("ETF", number_of_tickers);
     for k ∈ 1:number_of_tickers
         i = get(row_of, tickers[k], 0);
@@ -428,6 +436,8 @@ function synthetic_views(generator::NamedTuple, real_prices::NamedTuple, setting
     # The updated estimates start from the fixed estimates on fit_stop, and take one update for each stored day after it -
     sums = Vector{Float64}[];
     if estimates_mode == "updated"
+
+        # The row of the last stored day on or before fit_stop -
         fit_day = 0;
         for t ∈ 1:number_of_real_days
             if real_prices.dates[t] <= settings.fit_stop
@@ -437,6 +447,9 @@ function synthetic_views(generator::NamedTuple, real_prices::NamedTuple, setting
         if fit_day == 0
             throw(ArgumentError("The stored prices have no day on or before fit_stop, $(settings.fit_stop), so the updated estimates cannot start."));
         end
+
+        # The six sums start from the fixed estimates, and the growth rates of each stored day after fit_stop update the
+        # sums before the first synthetic day -
         sums = seed_estimates(tickers, estimates, settings);
         for t ∈ (fit_day + 1):number_of_real_days
             g = day_growth_rates(panel, t, settings.Δt);
@@ -687,6 +700,8 @@ function stress(fund::NamedTuple, settings::NamedTuple; paths::Int)::NamedTuple
     npv = zeros(paths);
     margin_calls = zeros(Int, paths);
     comparison_terminal = zeros(paths);
+
+    # The wealth of each benchmark at the end of each path, by benchmark name, and the fund's wealth on each day -
     benchmark_names = ["SPY", "T-bills", "Equal weight", "60/40"];
     benchmarks = Dict{String,Vector{Float64}}();
     for j ∈ 1:length(benchmark_names)
@@ -709,6 +724,8 @@ function stress(fund::NamedTuple, settings::NamedTuple; paths::Int)::NamedTuple
             rates[t] = views[t].tbill;
         end
         metrics = fund_metrics(fund_run.records, fund_run.trades, rates, settings);
+
+        # Keep the measures of the path that the gates and the report read -
         terminal[p] = metrics.terminal;
         drawdown[p] = metrics.max_drawdown;
         sharpe[p] = metrics.sharpe;
@@ -725,6 +742,8 @@ function stress(fund::NamedTuple, settings::NamedTuple; paths::Int)::NamedTuple
             note = fund_run.notes[k];
             if startswith(note, "error")
                 push!(notes, "error: path $(p): " * chopprefix(note, "error: "));
+
+            # An Expert fund also keeps the notes of the orders that check_orders dropped -
             elseif fund.design == "expert" && occursin(": dropped the order to ", note)
                 push!(notes, "path $(p): " * note);
             end
@@ -747,6 +766,9 @@ function stress(fund::NamedTuple, settings::NamedTuple; paths::Int)::NamedTuple
                 estimates_mode = "fixed");
             fixed_run = run_fund(fixed_fund, fixed_views, settings);
             comparison_terminal[p] = fixed_run.records[days].equity;
+
+            # An error in the fixed comparison run goes into the notes and sets the comparison wealth of the path to
+            # NaN, so the fourth gate has no limit and fails -
             for k ∈ 1:length(fixed_run.notes)
                 if startswith(fixed_run.notes[k], "error")
                     push!(notes, "error: path $(p), fixed comparison: " * chopprefix(fixed_run.notes[k], "error: "));
@@ -878,6 +900,8 @@ function gates(result::NamedTuple, settings::NamedTuple)::DataFrame
             number_in_tail = number_in_tail + 1;
         end
     end
+
+    # The value of the fifth gate is the CVaR as a fraction of the starting capital -
     cvar = (total_loss / number_in_tail) / settings.start_capital;
 
     # The table of the five gates. The drawdown, the failure rate, and the CVaR pass at or below their limit, the

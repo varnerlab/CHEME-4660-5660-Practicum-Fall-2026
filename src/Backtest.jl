@@ -173,12 +173,16 @@ function real_views(prices::NamedTuple, universe::DataFrame, estimates::DataFram
     last_day = 0;
     for t ∈ 1:number_of_days
         if prices.dates[t] >= start && prices.dates[t] <= stop
+            # The first stored day in the range sets the row of the first view. Each stored day in the range resets the
+            # row of the last view, which ends at the last stored day in the range -
             if first_day == 0
                 first_day = t;
             end
             last_day = t;
         end
     end
+
+    # The views need at least one stored trading day from start to stop -
     if first_day == 0
         throw(ArgumentError("The stored prices have no trading day from $(start) to $(stop)."));
     end
@@ -211,6 +215,9 @@ function real_views(prices::NamedTuple, universe::DataFrame, estimates::DataFram
     for i ∈ 1:nrow(universe)
         row_of[universe.ticker[i]] = i;
     end
+
+    # Each ticker takes the sector of its row in the universe. A ticker with no row in the universe, such as USDG,
+    # keeps the sector "ETF" -
     sector = fill("ETF", number_of_tickers);
     for k ∈ 1:number_of_tickers
         i = get(row_of, tickers[k], 0);
@@ -246,6 +253,8 @@ function real_views(prices::NamedTuple, universe::DataFrame, estimates::DataFram
     fit_day = 0;
     loop_start = first_day;
     if estimates_mode == "updated"
+
+        # The row of the last stored day on or before fit_stop. The estimates update on each stored day after that row -
         for t ∈ 1:number_of_days
             if prices.dates[t] <= settings.fit_stop
                 fit_day = t;
@@ -254,6 +263,9 @@ function real_views(prices::NamedTuple, universe::DataFrame, estimates::DataFram
         if fit_day == 0
             throw(ArgumentError("The stored prices have no day on or before fit_stop, $(settings.fit_stop), so the updated estimates cannot start."));
         end
+
+        # The six sums start from the fixed estimates. When stored days fall between fit_stop and start, the walk starts
+        # on the day after fit_stop, so those days update the estimates and add no view -
         sums = seed_estimates(tickers, estimates, settings);
         if fit_day + 1 < first_day
             loop_start = fit_day + 1;
@@ -489,6 +501,8 @@ function fund_metrics(records::Vector{DayRecord}, trades::DataFrame, rates::Vect
         turnover = traded / years / average_equity;
     end
 
+    # The Sharpe ratio and the largest drawdown come from the equity at each close, with the starting capital before
+    # the first close -
     return (terminal = terminal, growth_rate = growth_rate, sharpe = sharpe_ratio(wealth, capital, rates, settings.Δt),
         max_drawdown = max_drawdown(wealth, capital), turnover = turnover, margin_calls = margin_calls);
 end
@@ -565,6 +579,9 @@ function rebalance_days(views::Vector{MarketView})::Vector{Bool}
     # The first day, and each day that starts a new month -
     n = length(views);
     rebalance = fill(false, n);
+
+    # The benchmarks start in cash, so the first day trades. A later day trades when its month differs from the month
+    # of the trading day before it -
     for t ∈ 1:n
         if t == 1
             rebalance[t] = true;
@@ -662,6 +679,9 @@ function rebalanced_wealth(views::Vector{MarketView}, tickers::Vector{String}, w
                     weight_sum = weight_sum + weights[j];
                 end
             end
+
+            # A ticker with a price today gets its weight divided by the sum of the weights of the tickers with a price
+            # today, so the fractions add to 1.0. A ticker with no price today gets no fraction -
             for j ∈ 1:n
                 if weight_sum > 0.0 && isfinite(close[columns[j]]) && close[columns[j]] > 0.0
                     fractions[j] = weights[j] / weight_sum;

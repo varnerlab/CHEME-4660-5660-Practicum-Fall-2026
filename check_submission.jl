@@ -63,11 +63,11 @@ funds holds both fund settings. settings holds the settings from config/defaults
 
 ### Returns
 
-True when both runs finish without an engine error or a dropped Expert order.
+True when both runs finish without an error or a dropped Expert order.
 
 ### Method
 
-Use the configured test for each fund and read the engine notes.
+Use the configured test for each fund and read the notes of each run.
 
 ### Course references
 
@@ -82,6 +82,8 @@ function check_both_funds(funds::NamedTuple, settings::NamedTuple, mode::String)
         else
             result = stress(fund, settings; paths = settings.check_paths);
         end
+
+        # A note that starts with "error", or a dropped order of an Expert fund, fails the check with that note -
         for j ∈ 1:length(result.notes)
             note = result.notes[j];
             if startswith(note, "error") || (fund.design == "expert" && occursin(": dropped the order to ", note))
@@ -106,7 +108,7 @@ One result for each public check, in report order.
 ### Method
 
 Check the parts on fixed inputs. Read the two funds once and check their runs and the available paper evidence.
-An untouched starter earns zero because the engine has no completed student functions to check.
+An untouched starter earns zero because none of its functions is complete.
 
 ### Course references
 
@@ -143,6 +145,8 @@ function submission_checks()::Vector{NamedTuple}
     if _TRACK == "expert"
         pushfirst!(run_names, "Expert decisions return valid orders");
     end
+
+    # Funds that could not load fail every run check with the load error -
     if isnothing(funds)
         for k ∈ 1:length(run_names)
             push!(checks, (name = run_names[k], passed = false, detail = problem));
@@ -158,27 +162,29 @@ function submission_checks()::Vector{NamedTuple}
     # Grade the paper evidence from the local logs, without contacting the broker -
     dir = joinpath(_ROOT, "logs", "paper");
     if isnothing(funds) && occursin("Complete a function", problem)
-        paper_names = ["Paper log files exist", "Five distinct paper trading days",
-            "Matched fills in all three sleeves", "Last paper fund value recorded"];
+        paper_names = ["Paper test files exist in logs/paper", "Five distinct paper trading days",
+            "A filled ticket order in each sleeve", "Wealth recorded at the last paper run"];
         for k ∈ 1:length(paper_names)
             push!(checks, (name = paper_names[k], passed = false, detail = problem));
         end
+
+    # The file and day checks read only the logs, and the sleeve check also needs the deployed fund -
     else
-        push!(checks, check_result("Paper log files exist", check_paper_files, dir));
+        push!(checks, check_result("Paper test files exist in logs/paper", check_paper_files, dir));
         push!(checks, check_result("Five distinct paper trading days", check_paper_days, dir));
         if isnothing(funds)
-            push!(checks, (name = "Matched fills in all three sleeves", passed = false, detail = problem));
+            push!(checks, (name = "A filled ticket order in each sleeve", passed = false, detail = problem));
         else
             fund = deployed_fund(funds);
-            push!(checks, check_result("Matched fills in all three sleeves", check_paper_sleeves, dir, fund));
+            push!(checks, check_result("A filled ticket order in each sleeve", check_paper_sleeves, dir, fund));
         end
-        push!(checks, check_result("Last paper fund value recorded", check_paper_value, dir));
+        push!(checks, check_result("Wealth recorded at the last paper run", check_paper_value, dir));
     end
     return checks;
 end
 
 """
-Write and print the check results, the rubric score, and the remaining answer blocks.
+Write and print the check results, the rubric score, and the answers that are still missing.
 
 ### Arguments
 
@@ -197,7 +203,7 @@ Calculate the local score and list checks, missing answers, and any setup error.
 None.
 """
 function write_check_report(root::String, track::String, checks::Vector{NamedTuple}, setup_error::String)::Nothing
-    # Calculate the score and locate incomplete answer blocks -
+    # Calculate the score and find the answers that are still missing -
     tests_ran = isempty(setup_error);
     passed = number_passed(checks);
     score = string(rubric_score(checks; tests_ran = tests_ran, completion = false));
@@ -222,6 +228,8 @@ function write_check_report(root::String, track::String, checks::Vector{NamedTup
         println(io, "track: ", track);
         println(io, "checks: ", passed, "/", length(checks));
         println(io, "score: ", score, "\n");
+
+        # A note on changed defaults or a setup error comes before the list of checks -
         if defaults_changed
             println(io, "Your `config/defaults.toml` differs from the supplied copy, and grading uses the " *
                 "supplied copy.\n");
@@ -229,6 +237,8 @@ function write_check_report(root::String, track::String, checks::Vector{NamedTup
         if !tests_ran
             println(io, "Setup error: ", replace(setup_error, root * "/" => ""), "\n");
         end
+
+        # One PASS or FAIL line for each check, with the workspace path cut from each detail -
         for k ∈ 1:length(checks)
             check = checks[k];
             if check.passed
@@ -238,6 +248,8 @@ function write_check_report(root::String, track::String, checks::Vector{NamedTup
                 println(io, "- FAIL ", check.name, " — ", detail);
             end
         end
+
+        # The problems of the response file, under a heading of their own -
         if !isempty(issues)
             println(io, "\n## Responses\n");
             for k ∈ 1:length(issues)
@@ -284,6 +296,8 @@ function practicum_check(root::String)::Nothing
     catch err
         problem = sprint(showerror, err);
     end
+
+    # The report names the track when Include.jl loaded it -
     track = "unavailable";
     if isdefined(@__MODULE__, :_TRACK)
         track = Base.invokelatest(getglobal, @__MODULE__, :_TRACK);

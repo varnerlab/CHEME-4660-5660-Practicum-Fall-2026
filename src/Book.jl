@@ -144,7 +144,7 @@ function ticker_index(view::MarketView, ticker::String)::Int
     end
 
     # The view does not hold the ticker -
-    throw(ArgumentError("The market view on $(view.date) has no ticker $(ticker)."));
+    throw(ArgumentError("The prices on $(view.date) have no ticker $(ticker)."));
 end
 
 """
@@ -675,6 +675,8 @@ function fill_option!(book::Book, order::Order, view::MarketView, settings::Name
     cash_moved = 0.0;
     for k ∈ 1:number_of_legs
         leg = order.legs[k];
+
+        # Each structure trades the leg's ratio of contracts -
         contracts = structures * leg.ratio;
         if leg.side == :buy
             cash_moved = cash_moved - 100.0 * prices[k] * contracts;
@@ -735,6 +737,8 @@ function fill_order!(book::Book, order::Order, view::MarketView, settings::Named
     if order.asset == :option
         return fill_option!(book, order, view, settings);
     end
+
+    # The books fill no other asset -
     throw(ArgumentError("The asset of the order for $(order.symbol) must be :stock, :crypto, or :option."));
 end
 
@@ -783,6 +787,9 @@ function settle_expirations!(book::Book, view::MarketView)::Vector{String}
         p = book.options[i];
         for j ∈ 1:number_of_positions
             q = book.options[j];
+
+            # Any long option of the same kind, underlying, and expiration marks the short option as a spread leg,
+            # whatever the strikes and the numbers of contracts -
             if p.contracts < 0 && q.contracts > 0 && p.kind == q.kind && p.underlying == q.underlying &&
                p.expiration == q.expiration
                 spread_leg[i] = true;
@@ -1089,6 +1096,9 @@ function net_short_contracts(book::Book, underlying::String, kind::Symbol, expir
     for k ∈ 1:length(book.options)
         p = book.options[k];
         if p.underlying == underlying && p.kind == kind && p.expiration == expiration
+
+            # A short position has negative contracts, so its size adds to the short count. A long position adds to
+            # the long count -
             if p.contracts < 0
                 short = short - p.contracts;
             else
@@ -1223,12 +1233,21 @@ function margin_call_orders(book::Book, view::MarketView, settings::NamedTuple):
         # first, position by position, and only from the expirations that have net short calls -
         shares_left = shares - quantity;
         calls_to_buy = short_calls - floor(Int, shares_left / 100.0);
+
+        # The contracts bought back so far at each expiration, so that two short call positions of one expiration do
+        # not buy back the same net short contracts twice -
         bought = Dict{Date,Int}();
         for k ∈ 1:length(book.options)
             p = book.options[k];
             if calls_to_buy > 0 && p.underlying == ticker && p.kind == :call && p.contracts < 0
+
+                # A position buys back no more than the calls still to buy, its own short contracts, and the net short
+                # contracts of its expiration that the earlier buy-backs left -
                 uncovered = net_short_contracts(book, ticker, :call, p.expiration) - get(bought, p.expiration, 0);
                 contracts = min(calls_to_buy, -p.contracts, uncovered);
+
+                # Buy back those contracts at the position's strike, in an order that fills before the sale of the
+                # shares -
                 if contracts > 0
                     leg = Leg(ticker, :call, p.strike, p.expiration, :buy, 1);
                     push!(orders, Order(:option, ticker, :buy, Float64(contracts), [leg], "", "margin call: buy back covered call"));

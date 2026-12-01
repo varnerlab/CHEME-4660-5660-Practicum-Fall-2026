@@ -1,29 +1,29 @@
 # Practicum Standard responses
 
-Answer each question in one or two short paragraphs. In Questions 2 and 3, cite
-numbers from your fund report, `results/FundReport.html`. Replace each `TODO`
+Answer each question in one or two short paragraphs. In Questions 2 and 3, use
+the results in your fund report, `results/FundReport.html`. Replace each `TODO`
 line with your answer. Keep the marker lines around each answer, because the
 checker reads those lines.
 
-## 1. Which fund do you expect to hold up under stress?
+## 1. Which fund do you expect to pass more deployment gates?
 
-Answer before you write any code. Which fund do you expect to fare better across the synthetic markets? Name the sleeve you expect to lose the most on the worst paths and explain why.
+Answer before you write any code. Name the settings that differ between your two funds. Predict which fund will pass more of the five deployment gates in the stress test, and explain how those settings lead to your prediction.
 
 <!-- answer-1:start -->
 TODO: Answer Question 1.
 <!-- answer-1:end -->
 
-## 2. How did the two funds hold up?
+## 2. Was your prediction right?
 
-Compare your two funds with a number from each of the **Backtest** and **Stress test** sections. Which gates did each fund pass or fail, and what design choice accounts for one difference?
+Cite the gates that each fund passed or failed in the **Stress test** section. Did the fund you predicted in Question 1 pass more gates? If it did, explain how the settings that differ led to the result. If it did not, explain what your prediction missed.
 
 <!-- answer-2:start -->
 TODO: Answer Question 2.
 <!-- answer-2:end -->
 
-## 3. Which fund did you deploy?
+## 3. Which fund did you deploy, and how did it do?
 
-Explain your choice using the deployment gates. Cite numbers from the **Paper test** and another section of the report. Explain one difference between the paper test and that section, such as an order that did not fill, a partial fill, a changed strike, an option price away from the model's price, or a distribution credit.
+Explain your choice with the gate results in the **Stress test** section. Then cite the fund's wealth at the first and the last paper run from the **Paper test** section, and the change between them. Explain one reason for the change, such as a price move in one of the fund's holdings or an order that did not fill.
 
 <!-- answer-3:start -->
 TODO: Answer Question 3.

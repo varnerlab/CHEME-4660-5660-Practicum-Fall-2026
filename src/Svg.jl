@@ -481,6 +481,8 @@ function date_ticks(dates::Vector{Date})::Tuple{Vector{Int},Vector{String}}
     labels = String[];
     n = length(dates);
     if Dates.value(dates[n] - dates[1]) > 180
+        # The first date counts as the start of a month, so an axis that begins inside the first month of a quarter
+        # gets a tick at its first date -
         for k ∈ 1:n
             new_month = false;
             if k == 1
@@ -488,6 +490,8 @@ function date_ticks(dates::Vector{Date})::Tuple{Vector{Int},Vector{String}}
             elseif month(dates[k]) != month(dates[k - 1])
                 new_month = true;
             end
+
+            # A new month in January, April, July, or October starts a quarter -
             if new_month && month(dates[k]) in (1, 4, 7, 10)
                 push!(indices, k);
                 push!(labels, Dates.format(dates[k], "u yyyy"));
@@ -767,6 +771,7 @@ function svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colo
     tick_points = Int[];
     tick_labels = String[];
     if isempty(dates)
+        # Point 1 of a series is trading day 0, so the tick of day d sits at point d + 1 -
         days = day_ticks(n - 1);
         for k ∈ 1:length(days)
             push!(tick_points, days[k] + 1);
@@ -775,6 +780,8 @@ function svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colo
     else
         (tick_points, tick_labels) = date_ticks(dates);
     end
+
+    # A short tick under the axis and a label at each point that gets a tick -
     for k ∈ 1:length(tick_points)
         x = x_position(tick_points[k], n, left, right);
         push!(parts, "<line class=\"chart-axis\" x1=\"$(coordinate_text(x))\" y1=\"$(coordinate_text(bottom))\" " *
@@ -782,6 +789,8 @@ function svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colo
         push!(parts, "<text class=\"chart-tick\" x=\"$(coordinate_text(x))\" y=\"$(coordinate_text(bottom + 19.0))\" " *
             "text-anchor=\"middle\">" * xml_escape(tick_labels[k]) * "</text>");
     end
+
+    # An axis of dates needs no label, because its ticks are dates -
     if isempty(dates)
         push!(parts, "<text class=\"chart-text\" x=\"$(coordinate_text((left + right) / 2.0))\" " *
             "y=\"$(coordinate_text(bottom + 38.0))\" text-anchor=\"middle\">" * xml_escape(xlabel) * "</text>");
@@ -798,6 +807,8 @@ function svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colo
                 pen_down = false;
                 continue;
             end
+
+        # The first point of a piece moves the pen there (M), and every later point draws a line to that point (L) -
             x = coordinate_text(x_position(t, n, left, right));
             y = coordinate_text(y_position(value, low, high, top, bottom));
             if pen_down
@@ -807,6 +818,8 @@ function svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colo
                 pen_down = true;
             end
         end
+
+        # One path holds every piece of the line of this series -
         push!(parts, "<path d=\"$(join(pieces, " "))\" fill=\"none\" stroke-width=\"2\" stroke-linejoin=\"round\" " *
             "stroke-linecap=\"round\" style=\"stroke: $(xml_escape(colors[i]))\"/>");
     end
@@ -829,6 +842,8 @@ function svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colo
 
     # Step 4: one invisible column per point. Its title lists the date and the value of every series -
     column_width = right - left;
+    # The columns are as wide as the gap between two points, so that they sit side by side without overlap. A
+    # single point gets a column as wide as the plot -
     if n > 1
         column_width = (right - left) / (n - 1);
     end
@@ -838,6 +853,8 @@ function svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colo
         if !isempty(dates)
             heading = Dates.format(dates[t], "yyyy-mm-dd");
         end
+
+        # The readout gives the label and the value of each series, with the decimals of the value at the last point -
         readout = heading * ":";
         for i ∈ 1:number_of_series
             readout = readout * " " * labels[i] * " " * grouped_text(series[i][t], digits);
@@ -845,6 +862,9 @@ function svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colo
                 readout = readout * ";";
             end
         end
+
+        # The browser shows the title of the group when the pointer rests on the column. The box is transparent but
+        # catches the pointer, and the line turns visible on hover (chart_style) -
         push!(parts, "<g class=\"chart-hover\"><title>" * xml_escape(readout) * "</title>" *
             "<rect x=\"$(coordinate_text(x - column_width / 2.0))\" y=\"$(coordinate_text(top))\" " *
             "width=\"$(coordinate_text(column_width))\" height=\"$(coordinate_text(bottom - top))\"/>" *
@@ -915,11 +935,15 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
     if m != length(levels) || m == 0
         throw(ArgumentError("svg_fan needs one column of percentiles for each level: $(length(levels)) columns."));
     end
+
+    # The lowest and the highest percentile, for the y axis -
     lowest = Inf;
     highest = -Inf;
     for t ∈ 1:n
         for j ∈ 1:m
             value = percentiles[t, j];
+            # A value that is not a finite number stops the chart with an error, because the bands and the median line
+            # have no way to leave a gap -
             if !isfinite(value)
                 throw(ArgumentError("The percentiles of svg_fan must be finite numbers."));
             end
@@ -949,11 +973,16 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
     if mod(m, 2) == 1
         middle = div(m + 1, 2);
     end
+
+    # The legend entries, and the opacity of each band, which the paths of the bands in Step 3 use again -
     legend_labels = String[];
     legend_colors = String[];
     kinds = String[];
     opacities = String[];
     band_opacity = String[];
+
+    # Band j pairs column j with column m + 1 - j, from the outside in. Its opacity reads the token
+    # --chart-band-j, with a fallback of 0.14 that grows by 0.16 for each band further in -
     for j ∈ 1:number_of_bands
         push!(band_opacity, "var(--chart-band-$(j), " * @sprintf("%.2f", 0.14 + 0.16 * (j - 1)) * ")");
         push!(legend_labels, ordinal_text(levels[j]) * " to " * ordinal_text(levels[m + 1 - j]) * " percentile");
@@ -961,8 +990,11 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
         push!(kinds, "band");
         push!(opacities, band_opacity[j]);
     end
+
+    # An odd number of columns leaves a middle column, drawn as a line -
     if middle > 0
         middle_label = ordinal_text(levels[middle]) * " percentile";
+        # The 50th percentile reads Median in the legend -
         if levels[middle] == 50
             middle_label = "Median";
         end
@@ -996,6 +1028,8 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
     push!(parts, legend);
     push!(parts, "<text class=\"chart-text\" x=\"16\" y=\"$(coordinate_text(ylabel_y))\">" * xml_escape(ylabel) *
         "</text>");
+
+    # One gridline and one label per y tick -
     for k ∈ 1:length(ticks)
         y = y_position(ticks[k], low, high, top, bottom);
         push!(parts, "<line class=\"chart-grid\" x1=\"$(coordinate_text(left))\" y1=\"$(coordinate_text(y))\" " *
@@ -1030,6 +1064,8 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
         lower = j;
         upper = m + 1 - j;
         path = "";
+        # The upper edge, from day 0 to the last day. The first point moves the pen (M), and each later point draws
+        # a line (L) -
         for t ∈ 1:n
             x = coordinate_text(x_position(t, n, left, right));
             y = coordinate_text(y_position(percentiles[t, upper], low, high, top, bottom));
@@ -1039,6 +1075,9 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
                 path = path * " L" * x * " " * y;
             end
         end
+
+        # The lower edge, from the last day back to day 0. The Z command closes the band, and the fill takes the
+        # opacity of the band -
         for t ∈ n:-1:1
             x = coordinate_text(x_position(t, n, left, right));
             y = coordinate_text(y_position(percentiles[t, lower], low, high, top, bottom));
@@ -1050,6 +1089,8 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
     # The middle column is the median line, with a dot and its value at the last day -
     if middle > 0
         path = "";
+        # The path through the middle column on each day: the first point moves the pen (M), and each later point
+        # draws a line (L) -
         for t ∈ 1:n
             x = coordinate_text(x_position(t, n, left, right));
             y = coordinate_text(y_position(percentiles[t, middle], low, high, top, bottom));
@@ -1059,6 +1100,9 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
                 path = path * " L" * x * " " * y;
             end
         end
+
+        # The line goes after the bands, so that the line sits on top of them, and the dot with its value marks the
+        # last day -
         push!(parts, "<path d=\"$(path)\" fill=\"none\" stroke-width=\"2\" stroke-linejoin=\"round\" " *
             "stroke-linecap=\"round\" style=\"stroke: var(--s1, #2a78d6)\"/>");
         x = x_position(n, n, left, right);
@@ -1080,11 +1124,15 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
 
     # One invisible column per day. Its title lists the value of every percentile -
     column_width = right - left;
+    # The columns are as wide as the gap between two points, so that they sit side by side without overlap. A
+    # single point gets a column as wide as the plot -
     if n > 1
         column_width = (right - left) / (n - 1);
     end
     for t ∈ 1:n
         x = x_position(t, n, left, right);
+        # The readout names the day, from day 0, then the value of every percentile with the decimals of the value at
+        # the last day -
         readout = "Day " * string(t - 1) * ":";
         for j ∈ 1:m
             readout = readout * " " * ordinal_text(levels[j]) * " " * grouped_text(percentiles[t, j], digits);
@@ -1092,6 +1140,9 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
                 readout = readout * ";";
             end
         end
+
+        # The browser shows the title of the group when the pointer rests on the column. The box is transparent but
+        # catches the pointer, and the line turns visible on hover (chart_style) -
         push!(parts, "<g class=\"chart-hover\"><title>" * xml_escape(readout) * "</title>" *
             "<rect x=\"$(coordinate_text(x - column_width / 2.0))\" y=\"$(coordinate_text(top))\" " *
             "width=\"$(coordinate_text(column_width))\" height=\"$(coordinate_text(bottom - top))\"/>" *

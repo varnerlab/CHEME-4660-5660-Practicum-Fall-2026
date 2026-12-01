@@ -200,6 +200,9 @@ function run_report(funds::NamedTuple, settings::NamedTuple)::String
         stress_result = get(saved_stress, fund.name, nothing);
         check_saved_fund(saved, fund, "backtest");
         check_saved_fund(stress_result, fund, "stress");
+
+        # A fund without a saved backtest gets empty backtest and benchmark entries, and a saved stress test adds the
+        # table of the five deployment gates -
         if isnothing(saved)
             saved = (backtest = nothing, benchmarks = nothing);
         end

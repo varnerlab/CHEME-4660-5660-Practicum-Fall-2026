@@ -1,6 +1,6 @@
 # CHEME 4660/5660 Fall 2026 Practicum
 
-**Does the fund you design hold up from the backtest to the stress test to a live market?**
+**How does the fund you design perform in a backtest, a stress test, and a live market?**
 
 Download **Source code (zip)** under **Assets** and extract the archive. In
 VS Code, open the extracted folder, which contains `Project.toml`,

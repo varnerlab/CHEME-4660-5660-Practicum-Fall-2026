@@ -1,6 +1,6 @@
 # CHEME 4660/5660 Fall 2026 Practicum
 
-> **Does the fund you design hold up from the backtest to the stress test to a live market?**
+> **How does the fund you design perform in a backtest, a stress test, and a live market?**
 
 An angel investor has put USD 100,000 into your new proprietary trading firm. You will compare two funds on historical prices and synthetic markets, then choose one to trade in an Alpaca paper account. A fund's **sleeves** are the parts that hold equities, options, and fixed income. You will read the results of the backtest, the stress test, and the paper test in one fund report.
 
@@ -32,4 +32,4 @@ An angel investor has put USD 100,000 into your new proprietary trading firm. Yo
 
 ## Optional notebooks
 
-The notebooks use the same fund settings as the terminal commands. Check and submit your work with the commands in your track handout. The paper notebook writes a ticket for an AI assistant to place. Without an assistant, run `run.jl paper --send` in a terminal in place of the paper notebook, as the paper-trading guide shows. See the [backtest](notebooks/Backtest.ipynb), [stress test](notebooks/StressTest.ipynb), and [paper test](notebooks/PaperTest.ipynb) notebooks.
+The notebooks use the same fund settings as the terminal commands. Check and submit your work with the commands in your track handout. The paper notebook writes a ticket for an AI assistant to place. Without an assistant, run `julia --project=. --startup-file=no run.jl paper --send` in a terminal in place of the paper notebook, as the paper-trading guide shows. See the [backtest](notebooks/Backtest.ipynb), [stress test](notebooks/StressTest.ipynb), and [paper test](notebooks/PaperTest.ipynb) notebooks.

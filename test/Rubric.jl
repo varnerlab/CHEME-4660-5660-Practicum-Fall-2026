@@ -4,7 +4,7 @@
 #   check_result      runs one check and records its result
 #   number_passed     counts the checks that pass
 #   rubric_score      turns the check results into a score from 0 to 4
-#   response_issues   finds the answer blocks that are missing, empty, or still hold a TODO
+#   response_issues   finds the answers that are missing, empty, or still hold a TODO
 #
 # Names: checks holds one record per check with name, passed, and detail.
 # Julia notes: try/catch records a failed call and lets the checker continue to the next one.
@@ -113,7 +113,7 @@ function rubric_score(checks::AbstractVector{<:NamedTuple}; tests_ran::Bool, com
 end
 
 """
-Find answer blocks that are missing, empty, or still contain a TODO.
+Find the answers that are missing, empty, or still contain a TODO.
 
 ### Arguments
 
@@ -125,7 +125,7 @@ A list of messages describing unfinished answers.
 
 ### Method
 
-Read each marked answer and check for text and remaining placeholders.
+Read the text between the marker lines of each answer, and check for text and a remaining TODO.
 
 ### Course references
 
@@ -134,18 +134,20 @@ None.
 function response_issues(path::String)::Vector{String}
     # A missing response file has no answers -
     if !isfile(path)
-        return ["Restore the response file for this track."];
+        return ["Restore the response file responses/$(basename(path)) from the practicum release."];
     end
 
-    # Check the marked answer block of each of the three questions -
+    # Check the answer between the marker lines of each of the three questions -
     text = read(path, String);
     issues = String[];
     for question ∈ 1:3
         start = "<!-- answer-$(question):start -->";
         stop = "<!-- answer-$(question):end -->";
         block = match(Regex(start * "(.*?)" * stop, "s"), text);
+
+        # Each question needs one start line, one end line, and an answer with a letter or a digit and no TODO -
         if count(start, text) != 1 || count(stop, text) != 1 || isnothing(block)
-            push!(issues, "Question $(question) needs one marked answer block.");
+            push!(issues, "Question $(question) needs one answer between the lines $(start) and $(stop).");
         else
             answer = replace(block.captures[1], r"<!--.*?-->"s => "");
             if !occursin(r"[\p{L}\p{N}]", answer) || occursin(r"\bTODO\b"i, answer)

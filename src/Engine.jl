@@ -135,6 +135,8 @@ function legs_text(order::Order)::String
         leg = order.legs[k];
         contracts = Int(order.quantity) * leg.ratio;
         part = "$(leg.side) $(contracts) $(leg.underlying) $(leg.kind) $(leg.strike) $(leg.expiration)";
+
+        # The first leg starts the text, and each later leg follows a "; " -
         if k == 1
             text = part;
         else
@@ -182,13 +184,16 @@ function fill_and_record!(book::Book, order::Order, view::MarketView, settings::
     try
         cash_moved = fill_order!(book, order, view, settings);
     catch err
+        # Any other error stops the run. The message of an ArgumentError says why the books refused the order -
         if !(err isa ArgumentError)
             rethrow();
         end
         problem = err.msg;
     end
+
+    # A refused order adds a note that starts with "error", and adds no row to the table of fills -
     if problem != ""
-        push!(notes, "error: $(view.date): the books could not fill the order to $(order_label(order)): $(problem)");
+        push!(notes, "error: $(view.date): the fund could not fill the order to $(order_label(order)): $(problem)");
         return false;
     end
 
@@ -306,17 +311,22 @@ function step!(book::Book, fund::NamedTuple, view::MarketView, state::Dict{Strin
     margin_call = false;
     shortfall = get(state, "margin_shortfall", 0.0);
     if shortfall > MARGIN_CALL_THRESHOLD
+
+        # The margin call orders come from today's closes. A day with no margin call order is not a margin call -
         margin_orders = margin_call_orders(book, view, settings);
         if !isempty(margin_orders)
             margin_call = true;
             book.margin_calls = book.margin_calls + 1;
             push!(notes, "$(view.date): margin call: the last close left the fund USD $(round(shortfall; digits = 2)) " *
-                "below the maintenance rule, so the engine fills $(length(margin_orders)) margin call orders before the fund's orders.");
+                "below the maintenance rule, so $(length(margin_orders)) margin call orders fill before the fund's orders.");
             for k ∈ 1:length(margin_orders)
                 fill_and_record!(book, margin_orders[k], view, settings, trades, notes);
             end
+
+        # With no margin call orders, a note records a fund that is still below the maintenance rule at today's closes,
+        # because the fund holds no stock to sell -
         elseif margin_shortfall(book, view, settings) > MARGIN_CALL_THRESHOLD
-            push!(notes, "$(view.date): the fund is below the maintenance rule and holds no stock to sell, so the engine places no margin call orders.");
+            push!(notes, "$(view.date): the fund is below the maintenance rule and holds no stock to sell, so no margin call order fills.");
         end
     end
 
@@ -328,11 +338,14 @@ function step!(book::Book, fund::NamedTuple, view::MarketView, state::Dict{Strin
         orders = fund_orders(fund, view, book, state, settings; notes = notes);
         checked = check_orders(orders, view, book, fund, settings; notes = notes);
     catch err
+        # Any other error, such as the starter's "Complete <name>: ...", stops the run -
         if !(err isa ArgumentError)
             rethrow();
         end
         problem = err.msg;
     end
+
+    # A day whose orders stopped adds a note that starts with "error", and the fund fills none of its own orders today -
     if problem != ""
         push!(notes, "error: $(view.date): the fund's orders stopped with this message, so the fund trades nothing today: $(problem)");
     end
@@ -382,7 +395,7 @@ function run_fund(fund::NamedTuple, views::Vector{MarketView}, settings::NamedTu
 
     # A run needs at least one trading day -
     if isempty(views)
-        throw(ArgumentError("The run of the fund $(fund.name) needs at least one market view."));
+        throw(ArgumentError("The run of the fund $(fund.name) needs at least one trading day."));
     end
 
     # The books start with the starting capital in cash, and the fund keeps nothing yet -

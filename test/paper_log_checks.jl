@@ -133,10 +133,15 @@ function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
         symbol = String(fills.symbol[k]);
         normalized = replace(symbol, "USDG/USD" => "USDG", "USDGUSD" => "USDG");
         legs = split(symbol);
+
+        # An option fill lists one or more option contract symbols, separated by spaces -
         contracts = !isempty(legs);
         for j ∈ 1:length(legs)
             contracts = contracts && occursin(r"^[A-Z][A-Z0-9.]*\d{6}[CP]\d{8}$", legs[j]);
         end
+
+        # An option fill counts for the options sleeve, a fixed income symbol for the fixed income sleeve, and a fund
+        # ticker for the equity sleeve. An Expert fund counts any stock of the universe for the equity sleeve -
         if contracts
             option = true;
         elseif normalized in income_symbols
@@ -159,6 +164,8 @@ function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
     if !option
         push!(missing_sleeves, "options");
     end
+
+    # A fill in every sleeve passes the check. Otherwise the error names each sleeve without a fill -
     if isempty(missing_sleeves)
         return true;
     end
@@ -168,7 +175,7 @@ function check_paper_sleeves(dir::String, fund::NamedTuple)::Bool
     elseif length(missing_sleeves) == 3
         sleeve_text = missing_sleeves[1] * ", " * missing_sleeves[2] * ", and " * missing_sleeves[3] * " sleeves";
     end
-    throw(ArgumentError("fills.csv has no matched fill yet in the " * sleeve_text * ". Run julia --project=. " *
+    throw(ArgumentError("fills.csv has no filled ticket order yet in the " * sleeve_text * ". Run julia --project=. " *
         "--startup-file=no run.jl paper again after the ticket's orders fill."));
 end
 

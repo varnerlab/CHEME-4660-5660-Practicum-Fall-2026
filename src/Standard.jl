@@ -1,6 +1,6 @@
 # Practicum Standard: complete the 6 functions below.
-# The fund composer and the engine call these functions. The weights of the stock sleeves come from
-# minimum_variance_weights and utility_weights, and the option sleeves send their orders through
+# The backtest, the stress test, and the paper test call these functions. The weights of the equity sleeve come
+# from minimum_variance_weights and utility_weights, and the option sleeve builds its orders with
 # covered_call_order, cash_secured_put_order, protective_put_order, and vertical_spread_order.
 #
 # The functions, in the order of this file:
@@ -34,7 +34,7 @@
 #   max(a, b)            the larger of a and b
 #   floor(x), ceil(x)    round x down, or up, to a whole number
 #   round(x, digits = 8) rounds x to 8 digits after the decimal point
-#   Int(x)               turns the whole number x into an Int
+#   Int(x)               turns the whole number x, such as 3.0, into the integer 3
 #   (a = 1, b = 2)       a named tuple; the entry a is read with t.a
 #   :call, :put          symbols, which are names that stand for themselves
 #   throw(ArgumentError(text))   stops the function with the message text
@@ -228,8 +228,8 @@ of the price, rounded up to the next listed strike.
 
 The expression `floor(shares / 100.0)` is the number of whole groups of 100 shares, and `Int(...)` turns that number
 into an integer. The strike is `price * (1 + moneyness)` divided by `step`, rounded up with `ceil`, and multiplied by
-`step`. The `round(..., digits = 8)` removes the tiny error of decimal numbers, so that a price times 1.1 of exactly
-`110` does not become `110.00000000000001` and round up to `111`.
+`step`. The `round(..., digits = 8)` removes the tiny error of decimal numbers, so that `100 * 1.1`, which is exactly
+`110`, does not become `110.00000000000001` and round up to `111`.
 
 ### Course references
 
@@ -357,7 +357,8 @@ end
     vertical_spread_order(price::Float64, width::Float64, spread::String, step::Float64) -> NamedTuple
 
 Find the two strikes of a vertical spread. One leg sits at the money, which is the listed strike nearest the
-price. The other leg sits on the strike grid, about `width` of the price away. The spread buys one option and sells the other.
+price. The other leg sits at a listed strike about `width` of the price away. The spread buys one option and sells
+the other.
 
 ### Arguments
 
@@ -380,8 +381,8 @@ price. The other leg sits on the strike grid, about `width` of the price away. T
 A bull call spread buys the at-the-money call and sells a call above it. A bear put spread buys the
 at-the-money put and sells a put below it. A bull put spread sells the at-the-money put and buys a put below
 it. A bear call spread sells the at-the-money call and buys a call above it. The at-the-money strike is
-`round(price / step) * step`, and the distance between the strikes is `max(1, round(width * price / step)) * step`: the width in dollars,
-rounded to a whole number of steps, and at least one step.
+`round(price / step) * step`, and the distance between the strikes is `max(1, round(width * price / step)) * step`:
+the width in dollars, rounded to a whole number of steps, and at least one step.
 
 ### Course references
 
@@ -389,7 +390,7 @@ rounded to a whole number of steps, and at least one step.
 """
 function vertical_spread_order(price::Float64, width::Float64, spread::String, step::Float64)::NamedTuple
 
-    # Find the at-the-money strike and the distance between the strikes, both on the strike grid -
+    # Find the at-the-money strike and the distance between the strikes, both whole multiples of step -
     # TODO 1: Round the price to the nearest listed strike.
     # Replace the error line below with this line:
     #     at_the_money = round(price / step) * step;

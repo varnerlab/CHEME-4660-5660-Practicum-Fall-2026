@@ -281,9 +281,9 @@ end
         # A report with the track's own count is read -
         write(report, "track: advanced\nchecks: 16/16\nscore: 3 or 4\n");
         @test read_nightly_report(work, "advanced").check_score == "4-eligible";
-        write(report, "track: expert\nchecks: 3/8\nscore: 1\n\n- FAIL Paper log files exist — The check did not pass.\n");
+        write(report, "track: expert\nchecks: 3/8\nscore: 1\n\n- FAIL Paper test files exist in logs/paper — The check did not pass.\n");
         row = read_nightly_report(work, "expert");
-        @test row.checks_passed == 3 && row.checks_total == 8 && row.failing_checks == "Paper log files exist";
+        @test row.checks_passed == 3 && row.checks_total == 8 && row.failing_checks == "Paper test files exist in logs/paper";
 
         # A setup error writes no checks and scores 0 -
         write(report, "track: standard\nchecks: 0/0\nscore: 0\n\nSetup error: syntax error\n");
@@ -695,7 +695,7 @@ end
         # A log without the option fill names the options sleeve, and a log without fills names all three -
         lines = split(read(joinpath(log, "fills.csv"), String), "\n"; keepempty = false);
         write(joinpath(log, "fills.csv"), join(lines[1:3], "\n") * "\n");
-        @test occursin("no matched fill yet in the options sleeve.",
+        @test occursin("no filled ticket order yet in the options sleeve.",
             grading_check_message(check_paper_sleeves, log, fund));
         write(joinpath(log, "fills.csv"), lines[1] * "\n");
         @test occursin("in the equity, fixed income, and options sleeves.",
