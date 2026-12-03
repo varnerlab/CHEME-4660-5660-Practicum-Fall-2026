@@ -5378,6 +5378,16 @@ function state_types()::Dict{String,Type}
     return types;
 end
 
+# The lookup table of state types, built once when the code loads. Building it takes about 10 ms, and the backtest and
+# the stress test check an Expert fund's state on every day of every path -
+const STATE_TYPES = state_types();
+
+# The name of each state type, found from the type itself, because writing a type's name as text is also slow -
+const STATE_TYPE_NAMES = Dict{Type,String}();
+for type_name ∈ keys(STATE_TYPES)
+    STATE_TYPE_NAMES[STATE_TYPES[type_name]] = type_name;
+end
+
 """
     typed_state_entries(entries::Dict{String,Any}, type_names::Dict{String,Any}) -> Dict{String,Any}
 
@@ -5408,7 +5418,7 @@ None. This function reads a file and uses no method from the lectures.
 function typed_state_entries(entries::Dict{String,Any}, type_names::Dict{String,Any})::Dict{String,Any}
 
     # Each entry, in its own type -
-    types = state_types();
+    types = STATE_TYPES;
     state = Dict{String,Any}();
     entry_names = sort(collect(keys(entries)));
     failed = "";
@@ -5561,14 +5571,14 @@ None. This function checks data types and uses no method from the lectures.
 function check_state(state::Dict{String,Any})::Dict{String,Any}
 
     # Check each entry, and keep the name of its type -
-    types = state_types();
     entry_names = sort(collect(keys(state)));
     type_names = Dict{String,Any}();
     for k ∈ 1:length(entry_names)
         name = entry_names[k];
-        type_name = string(typeof(state[name]));
-        writable = haskey(types, type_name);
+        writable = haskey(STATE_TYPE_NAMES, typeof(state[name]));
+        type_name = "";
         if writable
+            type_name = STATE_TYPE_NAMES[typeof(state[name])];
             # Each listed type is written once to a buffer, because a list or a table of mixed values can hold a value
             # that TOML cannot write -
             try
@@ -5582,6 +5592,7 @@ function check_state(state::Dict{String,Any})::Dict{String,Any}
         end
         # An entry that the file cannot keep stops the run, with its name and its type -
         if !writable
+            type_name = string(typeof(state[name]));
             throw(ArgumentError("The fund's state holds the entry \"$(name)\", a $(type_name), which the " *
                 "paper test cannot keep in state.toml. Each entry must be text, a whole number, a number, true or false, " *
                 "or a date, or a list or a table of these."));
