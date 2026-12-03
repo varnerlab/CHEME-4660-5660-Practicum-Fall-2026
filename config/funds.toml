@@ -6,8 +6,9 @@
 # setting makes each command that reads this file stop with an error.
 # A setting you leave out takes its default: design = "menu", tickers = [], basket_per_sector = 3,
 # estimates = "fixed", option_tickers = [], put_kind = "each_stock", moneyness = 0.05, width = 0.05,
-# spread = "bull_put", days_to_expiration = 30, leverage = 1.0. A menu fund has no default for equity,
-# equity_weight, options, fixed_income, or fixed_income_weight, so each menu fund sets all five.
+# spread = "bull_put", days_to_expiration = 30, leverage = 1.0. A menu fund, a fund with design = "menu" on the
+# Standard or Advanced track, has no default for equity, equity_weight, options, fixed_income, or
+# fixed_income_weight, so each menu fund sets all five.
 # Each menu fund holds at least one sleeve, and the two funds differ in at least one setting.
 # Each command of run.jl that loads this file checks every setting, and stops with a message that names the
 # setting to fix. After you change this file, run the backtest and the stress test again before the report.

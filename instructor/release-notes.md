@@ -53,12 +53,12 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
 - The backtest and the stress test stop when the `state` dictionary holds an entry that `logs/paper/state.toml` cannot hold, such as a `Float32`.
 
 **The checks and the submission**
-- Loading `config/funds.toml` stops when a menu fund holds no sleeve, or when the two menu funds have the same settings.
+- Loading `config/funds.toml` stops when a Standard or Advanced fund holds no sleeve, or when the two funds have the same settings.
 - The `julia --project=. --startup-file=no submit.jl` command stops when `results/FundReport.html` is missing, and adds `logs/paper/sent.csv` to the ZIP.
 - The checker accepts the `config/defaults.toml` of both releases.
 
 **The docs**
-- The comments of `config/funds.toml` and the [fund settings](4660/README.md#fund-settings) table list every setting of a fund's table, its default, and its allowed values.
+- The comments of `config/funds.toml` and the [fund settings](4660/README.md#fund-settings) table list every setting of a Standard or Advanced fund's table, its default, and its allowed values.
 - The comments of `config/defaults.toml` give the allowed values of each setting.
 - The paper-trading guide, `PAPER-TRADING.md`, describes every file and column in `logs/paper`.
 
