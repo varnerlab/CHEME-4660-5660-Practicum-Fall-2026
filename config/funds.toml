@@ -1,12 +1,26 @@
 # Your two funds, and the fund you deploy to the paper test. You edit this file.
-# Each fund is a table that starts with its name in square brackets, such as [fund_a], and holds one setting per line.
-# A line that starts with # is a comment, and the code ignores it. To use an example line, delete its #.
-# A setting you leave out takes its default: moneyness = 0.05, width = 0.05, spread = "bull_put",
-# days_to_expiration = 30, put_kind = "each_stock", leverage = 1.0, basket_per_sector = 3, estimates = "fixed".
-# Each run checks every setting when it loads this file, and stops with a message that names the setting to fix.
+# The file holds exactly two funds. Each fund is a table that starts with its name in square brackets, such as
+# [fund_a], and holds one setting per line. Name each fund with letters, digits, and underscores.
+# A line that starts with # is a comment, and the code ignores it.
+# A fund's table holds each setting once. To change a setting, edit its line, because a second line for the same
+# setting stops every command with an error.
+# A setting you leave out takes its default: design = "menu", tickers = [], basket_per_sector = 3,
+# estimates = "fixed", option_tickers = [], put_kind = "each_stock", moneyness = 0.05, width = 0.05,
+# spread = "bull_put", days_to_expiration = 30, leverage = 1.0. A menu fund has no default for equity,
+# equity_weight, options, fixed_income, or fixed_income_weight, so each menu fund sets all five.
+# Each menu fund holds at least one sleeve, and the two funds differ in at least one setting.
+# Each command of run.jl checks every setting when it loads this file, and stops with a message that names the
+# setting to fix. After you change this file, run the backtest and the stress test again before the report.
+# The comments of fund A give the allowed values of each setting.
 
-# The name of the fund you deploy to the paper test: "fund_a" or "fund_b".
+# The name of the fund you deploy to the paper test: the name of one of the two funds, such as "fund_a".
+# Keep this line and the order_type line above the first fund.
 deploy = "fund_a"
+
+# The type of every order on a paper ticket: "limit" or "market". A file without this line uses "limit".
+# A limit order fills only at its limit price or better, and the ticket sets each limit price at the middle of the
+# bid and the ask. A market order fills at the best price available when the order reaches the market.
+order_type = "limit"
 
 # ------------------------------------------------------------------------------------------------------------------
 # Fund A, an example fund: a utility basket with covered calls, and SGOV.
@@ -19,43 +33,63 @@ deploy = "fund_a"
 # ------------------------------------------------------------------------------------------------------------------
 [fund_a]
 
-# The fund uses the menu of sleeves (Standard and Advanced tracks).
+# The fund uses the menu of sleeves (Standard and Advanced tracks). On the Expert track, each fund sets
+# design = "expert".
 design = "menu"
 
-# The equity sleeve holds the utility basket: the stocks with the highest preference weights in each sector, weighted by your utility_weights function.
+# The equity sleeve holds the utility basket: the stocks with the highest preference weights in each sector, weighted
+# by your utility_weights function. The choices are "minimum_variance", "utility_basket", "none", and, on the
+# Advanced track, "betting_against_beta".
 equity = "utility_basket"
 
-# The equity sleeve holds 40% of the fund's equity.
+# The equity sleeve holds 40% of the fund's equity. The weight is from 0.0 to 1.0, and it is 0.0 when
+# equity = "none". The equity_weight and the fixed_income_weight add up to at most 1.0, and the rest of the fund's
+# equity is the option sleeve's budget.
 equity_weight = 0.40
 
-# The stocks the basket picks from. An empty list means every stock in data/universe.csv.
+# The stocks the basket picks from. An empty list means every stock in data/universe.csv, without its ETFs.
+# A listed ticker must be in data/universe.csv, written in capitals, and listed once. Minimum variance and betting
+# against beta need at least two tickers, and equity = "none" needs an empty list.
 tickers = []
 
-# The basket picks the 3 stocks with the highest preference weights in each sector.
+# The basket picks the 3 stocks with the highest preference weights in each sector. The number is a whole number of
+# at least 1, written without a decimal point, and only the utility basket reads it.
 basket_per_sector = 3
 
-# The fund uses the fixed estimates, fitted on 2016 to 2024.
+# The fund uses the fixed estimates, fitted on 2016 to 2024. The choices are "fixed" and, on the Advanced track,
+# "updated".
 estimates = "fixed"
 
-# The option sleeve buys shares of each option ticker in lots of 100, and sells 1 call for each 100 shares the fund holds.
+# The option sleeve buys shares of each option ticker in lots of 100, and sells 1 call for each 100 shares the fund
+# holds. The choices are "none", "covered_calls", "cash_secured_puts", "protective_puts", "vertical_spreads", and,
+# on the Advanced track, "wheel".
 options = "covered_calls"
 
-# The stocks to sell calls on.
+# The stocks to sell calls on. Each option ticker must be in data/universe.csv and listed once. Covered calls,
+# cash-secured puts, vertical spreads, and the wheel need at least one option ticker.
 option_tickers = ["APH", "FTV"]
 
-# Each call's strike is 5% above the stock's price.
+# Each call's strike is 5% above the stock's price. The moneyness is from 0.0 to less than 1.0. Covered calls,
+# cash-secured puts, protective puts, and the wheel read it.
 moneyness = 0.05
 
-# Each call expires on the listed expiration nearest to 30 calendar days from the day the fund sells it.
+# Each call expires on the listed expiration nearest to 30 calendar days from the day the fund sells it. The number
+# is a whole number of at least 1, written without a decimal point, and every option sleeve reads it. A ticker with
+# false in the weekly_options column of data/universe.csv lists one expiration each month: the third Friday, or the
+# trading day before it when the market is closed that Friday.
 days_to_expiration = 30
 
-# The fixed income sleeve holds SGOV, a fund of short-term Treasury bills.
+# The fixed income sleeve holds SGOV, a fund of short-term Treasury bills. The choices are "TLT", "SGOV", and
+# "USDG". A menu fund keeps this line when its fixed_income_weight is 0.0. The fixed income ticker cannot also be
+# one of the fund's tickers or option tickers.
 fixed_income = "SGOV"
 
 # The fixed income sleeve holds 40% of the fund's equity. The other 20% buys the shares of the covered calls.
+# The weight is from 0.0 to 1.0, and a weight of 0.0 leaves out the fixed income sleeve.
 fixed_income_weight = 0.40
 
-# The fund does not borrow to buy stock: the equity sleeve holds 1.0 times its share of the equity.
+# The fund does not borrow to buy stock: the equity sleeve holds 1.0 times its share of the equity. The leverage is
+# from 1.0 to 2.0, and only the equity sleeve reads it. With leverage = 1.0, the fund never buys more than its cash.
 leverage = 1.0
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -68,6 +102,7 @@ leverage = 1.0
 #   GOOGL 0.5385 (Communication Services), LIN 0.5130 (Materials), HD 0.5130 (Consumer Discretionary),
 #   IQV 0.5057 (Health Care), CBRE 0.4679 (Real Estate), COST 0.3501 (Consumer Staples), KMI 0.3332 (Energy).
 #   The 11th sector, Utilities, has AES at 0.3089, so fund B leaves it out.
+# The comments of fund A give the allowed values of each setting.
 # ------------------------------------------------------------------------------------------------------------------
 [fund_b]
 
@@ -108,10 +143,14 @@ fixed_income_weight = 0.40
 leverage = 1.0
 
 # ------------------------------------------------------------------------------------------------------------------
-# Example lines for the other menu choices. Copy a line into a fund above and delete its #.
+# Example lines for the other menu choices. To use an example line, replace the line of the same setting in a fund
+# above with it, and delete its #. Add a line only when the fund has no line for that setting yet.
 # ------------------------------------------------------------------------------------------------------------------
 
-# Protective puts: buy 1 put for each 100 shares of each stock ("each_stock"), or SPY puts that hedge the whole sleeve ("spy").
+# Protective puts: buy 1 put for each 100 shares of each stock ("each_stock"), or SPY puts that hedge the whole
+# sleeve ("spy"). Protective puts need an equity sleeve. With "each_stock", each option ticker must be one of the
+# fund's tickers, and an empty option_tickers list buys puts on every stock the sleeve holds. With "spy", the fund
+# does not read option_tickers, so set option_tickers = [].
 # options = "protective_puts"
 # put_kind = "spy"
 
@@ -119,7 +158,8 @@ leverage = 1.0
 # options = "vertical_spreads"
 # spread = "bull_put"
 
-# The distance between the two strikes of a vertical spread: 5% of the stock's price.
+# The distance between the two strikes of a vertical spread: 5% of the stock's price. The width is more than 0.0
+# and less than 1.0.
 # width = 0.05
 
 # USDG, a stablecoin that earns a reward, in place of SGOV or TLT.
@@ -132,16 +172,19 @@ leverage = 1.0
 # Example lines for the Advanced track. They work only when TRACK.txt holds advanced.
 # ------------------------------------------------------------------------------------------------------------------
 
-# Betting against beta: a long basket of stocks with a low β and a short basket of stocks with a high β. An empty tickers
-# list picks from every stock that Alpaca marks shortable and easy to borrow.
+# Betting against beta: a long basket of stocks with a low β and a short basket of stocks with a high β. It needs
+# at least two tickers, each with true in the shortable and the easy_to_borrow columns of data/universe.csv. An
+# empty tickers list picks from every stock that Alpaca marks shortable and easy to borrow.
 # equity = "betting_against_beta"
 
 # Estimates that each test updates every trading day, in place of the fixed estimates.
 # estimates = "updated"
 
 # The wheel on the option tickers: sell a cash-secured put, sell covered calls on the shares an assignment buys, and
-# sell a put again after the calls take the shares away. A wheel in the paper test needs tickers with true in the
-# weekly_options column of data/universe.csv, and the paper run stops and names any wheel ticker without weekly options.
+# sell a put again after the calls take the shares away. The wheel sells options that expire within a week, so
+# replace the fund's line days_to_expiration = 30 with the line days_to_expiration = 7 below. A wheel ticker cannot
+# also be one of the fund's tickers. A wheel in the paper test needs tickers with true in the weekly_options column
+# of data/universe.csv, and the paper command stops and names any wheel ticker without weekly options.
 # options = "wheel"
 # days_to_expiration = 7
 
@@ -149,8 +192,9 @@ leverage = 1.0
 # Example funds for the Expert track: the example decide function of src/Expert.jl, with 60% and with 80% of the
 # equity in SPY. To use them, replace standard with expert in TRACK.txt, delete fund A and fund B above, and delete
 # the # at the start of each line below that holds a table name or a setting, such as # [fund_a] and
-# # spy_weight = 0.60. Keep the # of the comment sentences. The two Expert funds must differ in at least one of
-# their expert_settings.
+# # spy_weight = 0.60. Keep the # of the comment sentences. The two Expert funds must differ in a setting of
+# expert_settings that your decide function reads. Your decide function does not see the menu settings of a fund.
+# The tickers setting still sets the equal-weight benchmark, and an Expert fund cannot set estimates = "updated".
 # ------------------------------------------------------------------------------------------------------------------
 
 # Fund A of the Expert track. Each test runs your decide function in place of the menu.
