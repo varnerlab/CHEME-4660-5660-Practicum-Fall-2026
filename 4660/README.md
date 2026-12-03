@@ -32,7 +32,7 @@ Choose two funds that differ in the settings you want to test.
 
 1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Standard.md).
 2. Complete the six functions in [`src/Standard.jl`](../src/Standard.jl). Two functions weight the equity sleeve, and four choose the strikes of the option orders. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments, and add no other functions, because the teaching team's nightly check runs a file that holds only these six functions.
-3. Edit the two example funds in [`config/funds.toml`](../config/funds.toml) to choose the sleeves, the tickers, and each sleeve's share of the fund. The table below lists every setting.
+3. Edit the two example funds in [`config/funds.toml`](../config/funds.toml) to choose the sleeves, the tickers, and each sleeve's share of the fund. The table below lists every setting of a fund's table.
 
 ### Fund settings
 
@@ -43,7 +43,7 @@ Each fund is a table in `config/funds.toml` that starts with its name in square 
 | `design` | `"menu"`; `"expert"` on the Expert track | `"menu"` | every fund |
 | `equity` | `"minimum_variance"`, `"utility_basket"`, `"none"`; `"betting_against_beta"` on the Advanced track | required | the equity sleeve |
 | `equity_weight` | `0.0` to `1.0`; `0.0` when `equity = "none"` | required | the equity sleeve |
-| `tickers` | tickers from the [list of available tickers](../data/universe.csv), in capitals, each listed once; at least two for minimum variance and betting against beta; empty when `equity = "none"` | `[]`, which gives the utility basket every stock in the list without its ETFs | the equity sleeve |
+| `tickers` | tickers from the [list of available tickers](../data/universe.csv), in capitals, each listed once; at least two for minimum variance; for betting against beta, at least two, each with `true` in the `shortable` and `easy_to_borrow` columns; empty when `equity = "none"` | `[]`. With `[]`, the utility basket picks from every stock in the list, without its ETFs and the wheel's tickers, and betting against beta picks from those stocks with `true` in the `shortable` and `easy_to_borrow` columns. | the equity sleeve |
 | `basket_per_sector` | a whole number of at least `1` | `3` | the utility basket |
 | `estimates` | `"fixed"`; `"updated"` on the Advanced track | `"fixed"` | every fund |
 | `options` | `"none"`, `"covered_calls"`, `"cash_secured_puts"`, `"protective_puts"`, `"vertical_spreads"`; `"wheel"` on the Advanced track | required | the options sleeve |
@@ -57,7 +57,7 @@ Each fund is a table in `config/funds.toml` that starts with its name in square 
 | `fixed_income_weight` | `0.0` to `1.0` | required | the fixed income sleeve |
 | `leverage` | `1.0` to `2.0` | `1.0` | the equity sleeve, and at `1.0`, every purchase of shares or USDG |
 
-The `equity_weight` and `fixed_income_weight` settings set the fractions of the fund's equity in the equity and fixed income sleeves, and the two weights add up to at most `1.0`. The equity sleeve holds `equity_weight` times `leverage` of the fund's equity. The rest of the fund's equity stays in cash for the options sleeve. Covered calls buy their shares with that cash, protective puts and vertical spreads pay for their options with it, and cash-secured puts hold it as collateral, together with the fund's SGOV and TLT shares. With `leverage = 1.0`, the fund buys shares and USDG tokens only with its cash. A put that is assigned can still buy shares with a margin loan, because SGOV and TLT shares also secure short puts.
+The `equity_weight` and `fixed_income_weight` settings set the fractions of the fund's equity in the equity and fixed income sleeves, and the two weights add up to at most `1.0`. The equity sleeve holds `equity_weight` times `leverage` of the fund's equity. The rest of the fund's equity stays in cash for the options sleeve. Covered calls buy their shares with that cash, protective puts and vertical spreads pay for their options with it, and cash-secured puts hold it as collateral, together with the fund's SGOV and TLT shares. With `leverage = 1.0`, the fund sizes each purchase of shares or USDG tokens to the cash it holds. A put that is assigned can still buy shares with a margin loan, because SGOV and TLT shares also secure short puts.
 
 Each option expires on the listed expiration nearest to `days_to_expiration` calendar days after the day the fund opens it. A ticker with `false` in the `weekly_options` column of the [list of available tickers](../data/universe.csv) lists one expiration each month: the third Friday, or the trading day before it when the market is closed that Friday.
 
@@ -72,7 +72,7 @@ julia --project=. --startup-file=no run.jl backtest
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html` in a web browser and read the **Backtest** section. To open the report, double-click the file in Finder or File Explorer. The report compares each fund with four benchmarks: SPY, cash earning the 3-month Treasury bill rate, the fund's equity tickers in equal weights, and a fund that rebalances to 60% SPY and 40% TLT each month.
+Open `results/FundReport.html` in a web browser and read the **Backtest** section. To open the report, double-click the file in Finder or File Explorer. The report compares each fund with four benchmarks: SPY, cash earning the 3-month Treasury bill rate, the fund's equity tickers in equal weights (every stock in the list of available tickers, for a fund with no equity tickers), and a fund that rebalances to 60% SPY and 40% TLT each month.
 
 A backtest runs on the one price history we have. With different prices, the same fund could end with more or less wealth. We'll explore that uncertainty with a stress test.
 

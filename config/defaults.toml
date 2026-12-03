@@ -26,7 +26,8 @@ backtest_start = 2025-01-02
 # It must be 0 or more.
 margin_rate = 0.065
 
-# Maintenance requirement: the fraction of the long stock value, and of the short stock value, the account must hold as equity (fraction).
+# Maintenance requirement: the fraction of the long stock value, and of the short stock value, that the account
+# must hold as equity (fraction). The account must also hold the full value of its USDG tokens as equity.
 # It must be more than 0 and less than 1.
 maintenance = 0.30
 
@@ -110,12 +111,12 @@ stress_paths = 200
 # It must be a whole number of at least 1.
 check_paths = 10
 
-# Seed of the random numbers, so that each backtest and stress test draws the same paths (integer).
+# Seed of the random numbers, so that each stress test draws the same paths (integer).
 seed = 5660
 
 # Number of days between two scheduled picks of the stocks in a sleeve: trading days in the backtest and the
-# stress test, and in the paper test, the trading days on which you run the paper command (days). It must be a whole
-# number of at least 1.
+# stress test, and in the paper test, the trading days on which the paper command writes a ticket (days). It must be
+# a whole number of at least 1.
 repick_interval = 21
 
 # Half-life of the weights on past days when the estimates are updated (trading days).

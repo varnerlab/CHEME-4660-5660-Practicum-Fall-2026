@@ -27,11 +27,11 @@ A fund can hold one, two, or three **sleeves**: an equity sleeve, an options sle
 | Fixed income | **TLT** holds long-term US Treasury bonds. **SGOV** holds short-term Treasury bills. **USDG** is a stablecoin that earns the fund a daily reward. |
 
 - Choose fixed estimates fitted on the 2016–2024 prices or updated estimates of the single-index model. Updated estimates use exponentially weighted least squares to give recent trading days more weight. To give a fund updated estimates, change the line `estimates = "fixed"` to `estimates = "updated"` in that fund's table in `config/funds.toml`.
-- Betting against beta sells stocks short, so list only stocks with `true` in the `shortable` and `easy_to_borrow` columns of the [list of available tickers](../data/universe.csv). Betting against beta needs at least two tickers, and an empty `tickers` list uses every stock with `true` in both columns.
-- The wheel sells options that expire in about a week, so change the line `days_to_expiration = 30` to `days_to_expiration = 7` in that fund's table. A wheel ticker cannot also be one of the fund's tickers. Choose wheel tickers with `true` in the `weekly_options` column of the [list of available tickers](../data/universe.csv), because the paper command stops on a day when a wheel ticker has no option that expires within 10 days.
+- Betting against beta sells stocks short, so list only stocks with `true` in the `shortable` and `easy_to_borrow` columns of the [list of available tickers](../data/universe.csv). Betting against beta needs at least two tickers, and an empty `tickers` list uses every stock with `true` in both columns, except the wheel's tickers.
+- The wheel sells options that expire in about a week, so change the line `days_to_expiration = 30` to `days_to_expiration = 7` in that fund's table. A wheel ticker cannot also be one of the fund's tickers. Choose wheel tickers with `true` in the `weekly_options` column of the [list of available tickers](../data/universe.csv), because the paper command stops on a day when a wheel ticker has no tradable option that expires within 10 days.
 - The `leverage` setting in each fund's table of `config/funds.toml` ranges from `1.0` to `2.0` and multiplies the equity sleeve's share of the fund. A fund that borrows or sells short follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income).
 
-See the list of [available tickers](../data/universe.csv), the [Standard menu](../4660/README.md#design-two-funds), and the [fund settings](../4660/README.md#fund-settings), which list every setting, its allowed values, and the pick days of the equity and fixed income sleeves.
+See the list of [available tickers](../data/universe.csv), the [Standard menu](../4660/README.md#design-two-funds), and the [fund settings](../4660/README.md#fund-settings), which list every setting of a fund's table, its allowed values, and the pick days of the equity and fixed income sleeves.
 
 Choose two funds that differ in the settings you want to test.
 
@@ -48,7 +48,7 @@ julia --project=. --startup-file=no run.jl backtest
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html` in a web browser and read the **Backtest** section. To open the report, double-click the file in Finder or File Explorer. The report compares each fund with four benchmarks: SPY, the exchange-traded fund that tracks the S&P 500; cash earning the 3-month Treasury bill rate; the fund's equity tickers in equal weights; and a fund that rebalances to 60% SPY and 40% TLT each month.
+Open `results/FundReport.html` in a web browser and read the **Backtest** section. To open the report, double-click the file in Finder or File Explorer. The report compares each fund with four benchmarks: SPY, the exchange-traded fund that tracks the S&P 500; cash earning the 3-month Treasury bill rate; the fund's equity tickers in equal weights (every stock in the list of available tickers, for a fund with no equity tickers); and a fund that rebalances to 60% SPY and 40% TLT each month.
 
 A backtest runs on the one price history we have. With different prices, the same fund could end with more or less wealth. We'll explore that uncertainty with a stress test.
 

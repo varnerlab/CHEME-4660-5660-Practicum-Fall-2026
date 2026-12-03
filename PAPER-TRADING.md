@@ -23,10 +23,10 @@ You will run one of your two funds in your own Alpaca paper account. The `run.jl
    code $HOME\.alpaca\apidata.toml
    ```
 
-3. In the copy, replace the key and secret placeholders with the key and secret of your paper account, keep the paper endpoint as given, and save the file. Treat the key and secret like passwords. The `run.jl paper` command refuses a credentials file inside the practicum folder, so that a submission never carries your keys. To keep the file somewhere else, set the environment variable `ALPACA_CREDENTIALS` to the absolute path of the file. Without the variable, the paper command reads `~/.alpaca/apidata.toml`. With the variable set to an empty value, the paper command stops.
+3. In the copy, replace the key and secret placeholders with the key and secret of your paper account, keep the paper endpoint as given, and save the file. Treat the key and secret like passwords. The `run.jl paper` command refuses a credentials file inside the practicum folder, so that a submission never carries your keys. To keep the file somewhere else, set the environment variable `ALPACA_CREDENTIALS` to the absolute path of the file. When the variable is not set, or is set to an empty value, the paper command and the Alpaca server read `~/.alpaca/apidata.toml`.
 4. Set `deploy` in [`config/funds.toml`](config/funds.toml) to the name of the fund you chose after comparing the backtest and stress test, such as `"fund_a"`. In the paper test, the fund's equity is the equity of the whole paper account, so the fund's weights split the whole account. Use the same fund settings throughout the paper test so the report describes one fund.
 5. Choose the type of the orders with the `order_type` line of `config/funds.toml`, above the first fund. The type applies to every order of every ticket, from the terminal and with an AI assistant.
-   - The line `order_type = "limit"`, the default, makes each order a limit order, with its limit price at the middle of the bid and the ask, or USD 1.00 for USDG. A limit order fills only at its limit price or better, so it may not fill.
+   - The line `order_type = "limit"`, the default, makes each order a limit order. A limit order fills only at its limit price or better, so it may not fill. The limit price of a stock or an ETF is the middle of its bid and ask, rounded to the cent, or its latest trade when the stock has no bid and ask. The limit price of a one-leg option is the middle of its bid and ask, rounded to the option's price step in [Change or cancel an open order](#change-or-cancel-an-open-order), and at least one step. The limit price of an option order with two to four legs is the net of its legs' middle prices, rounded to the cent, and the limit price of USDG is USD 1.00.
    - The line `order_type = "market"` makes each order a market order. A market order fills at the best price available when the order reaches the market, which can be far from the middle of the bid and the ask for an option.
 
    A `config/funds.toml` without the `order_type` line uses limit orders.
@@ -35,11 +35,11 @@ You will run one of your two funds in your own Alpaca paper account. The `run.jl
 
 On each trading day of the paper test, run one of the two paper commands below from the practicum folder after 10:00 AM ET, while the market is open. The first time, the command checks for a fresh account.
 
-Each later time, the command asks Alpaca to cancel the open orders of earlier tickets and waits up to 20 seconds for the cancels to finish. When a cancel has not finished by then, the command stops and asks you to run it again in a minute. Otherwise, the command reads the fills and the positions, and updates the fund's books, its record of cash, shares, USDG tokens, and option positions. Last, the command writes a new ticket using the latest prices and quotes.
+Each later time, the command asks Alpaca to cancel the open orders of earlier tickets, waits up to 20 seconds for the cancels to finish, and records the fills of the orders that have finished. When a cancel has not finished by then, the command stops and asks you to run it again in a minute. Otherwise, the command reads the positions, updates the fund's books, its record of cash, shares, USDG tokens, and option positions, and writes a new ticket using the latest prices and quotes.
 
 Right after the 9:30 AM ET open, some stocks have not traded yet. When the fund trades or holds a stock with no trade yet that day, the command stops and asks you to run it again later.
 
-A Standard or Advanced fund trades its equity and fixed income sleeves only on pick days (see the [fund settings](4660/README.md#fund-settings)). The paper test counts only the trading days on which you run the paper command. Its pick days are the first of those days, each of those days on which the market turns from rising to falling or back, and the day that comes `repick_interval` of those days after the last pick (`21` in `config/defaults.toml`). On the other days, the fund trades only its options sleeve and the shares that its covered calls need. Place every order of the first ticket, because the fund buys its stocks and bonds on that day.
+A Standard or Advanced fund trades its equity and fixed income sleeves only on pick days (see the [fund settings](4660/README.md#fund-settings)). The paper test counts only the trading days on which the paper command writes a ticket. Its pick days are the first of those days, each of those days on which the market turns from rising to falling or back, and the day that comes `repick_interval` of those days after the last pick (`21` in `config/defaults.toml`). On the other days, the fund trades only its options sleeve and the shares that its covered calls need. Place every order of the first ticket, because the fund buys its stocks and bonds on that day.
 
 When you run the paper command a second time on the same trading day, the new ticket holds the orders that take the account from its current positions to the fund's targets for that day, the stock and bond orders of a pick day included. An option order that filled in part keeps only its filled contracts, because a Standard or Advanced fund opens no new option on a ticker while it holds an option on that ticker.
 
@@ -57,7 +57,7 @@ This way needs no AI assistant. The command below writes the ticket and then ask
 julia --project=. --startup-file=no run.jl paper --send
 ```
 
-To send a ticket that `run.jl paper` already wrote, add the ticket's path to the command, as the paper command prints it. This command writes no new ticket. It sends only the newest ticket in `logs/paper`, and only on that ticket's trading day.
+To send a ticket that `run.jl paper` already wrote, add the ticket's path to the command, as the paper command prints it. This command writes no new ticket. It sends only the newest ticket in `logs/paper`, and only until SPY first trades on the next trading day.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send logs/paper/ticket-2026-12-03.md
@@ -114,7 +114,7 @@ Open `results/FundReport.html` in a web browser and compare the paper fills and 
 
 The files in `logs/paper` belong to one fund and one paper account. Keep the `deploy` line, the deployed fund's table in `config/funds.toml`, and the credentials file the same for the whole paper test. To continue the paper test in a new practicum folder, copy the whole `logs/paper` folder into it.
 
-To start the paper test over, open a new paper account, put its key and secret in `~/.alpaca/apidata.toml`, delete the `logs/paper` folder, and restart the AI assistant. Start over after you change `deploy` or the deployed fund's table, after you delete a file in `logs/paper`, or after you run the paper command with the key of another paper account.
+To start the paper test over, open a new paper account, put its key and secret in your credentials file, `~/.alpaca/apidata.toml` or the file that `ALPACA_CREDENTIALS` names, delete the `logs/paper` folder, and restart the AI assistant. Start over after you change `deploy` or the deployed fund's table, after you delete a file in `logs/paper`, or after you run the paper command with the key of another paper account.
 
 ## The files in logs/paper
 

@@ -46,7 +46,7 @@ A fund can trade one, two, or all three sleeves. The supplied example trades all
 
 Your strategy can use any picking rule, which chooses the stocks to hold, and any weighting rule, which splits the money among them. Two supplied functions in [`src/Menu.jl`](../src/Menu.jl) build on the market view's single-index estimates. The `gamma_scores(...)` function gives the preference weight of each ticker, and the `gamma_basket(...)` function picks the stocks with the highest preference weights in each sector. Pass `0.1`, the value in `config/defaults.toml`, as the `β_floor` argument of `gamma_scores(...)`.
 
-The `ticker_expirations(view, ticker)` function in [`src/Menu.jl`](../src/Menu.jl) returns the expirations in `view.expirations` on which a ticker lists options. For a ticker with `true` in the `weekly_options` column of the [list of available tickers](../data/universe.csv), these are all the expirations in `view.expirations`. For any other ticker, these are the monthly expirations: the third Friday of each month, or the trading day before it when the market is closed that Friday. Choose each option's expiration from this list, so that the backtest trades the contracts that the paper test can trade.
+The `ticker_expirations(view, ticker)` function in [`src/Menu.jl`](../src/Menu.jl) picks a ticker's expirations from `view.expirations` by the `weekly_options` column of the [list of available tickers](../data/universe.csv). For a ticker with `true` in that column, the function returns all the expirations in `view.expirations`. For any other ticker, the function returns the expirations in the week of each month's third Friday, when the ticker's monthly options expire. Choose each option's expiration from this list, so that the backtest trades only the expirations that the ticker lists.
 
 Each test checks every order with the `check_orders(...)` function in [`src/Menu.jl`](../src/Menu.jl) and drops an order that breaks one of the rules below. The report lists each dropped order with the reason, and a dropped order fails the checker's backtest and stress test checks.
 
@@ -64,10 +64,23 @@ Use only the prices through today. A fund that borrows or sells short follows th
 
 Each evening, the teaching team runs the checker on your `src/Expert.jl` only after a safety check of the file. The file may hold only docstrings, `function` definitions, constants whose value is a number, text, or a list of these, such as `const CAP = 0.25` or `const TICKERS = ["SPY", "QQQ"]`, and a `using Dates` line. Your functions may call:
 - your own functions and constants;
-- Julia's arithmetic, math, collection, and string functions, and the `@assert` macro;
+- the Julia operators, functions, types, and constants in the list below, and the dot forms of the operators and functions, such as `.*` and `abs.(x)`; indexing, such as `x[i]`; comprehensions, such as `[x^2 for x ∈ xs]`; and the `@assert` macro;
 - the `Dates` functions `Date`, `Day`, `Week`, `Month`, `Year`, `year`, `month`, `day`, `week`, `dayofweek`, `dayofmonth`, `dayofyear`, `firstdayofmonth`, `lastdayofmonth`, and `daysinmonth`, written with or without `Dates.`, and `Dates.value`;
 - the statistics functions `mean`, `median`, `std`, `var`, `cov`, `cor`, and `quantile`;
 - the supplied `Order`, `Leg`, `Book`, `MarketView`, `ticker_close`, `ticker_index`, `stock_values`, `book_equity`, `usdg_value`, `book_option_value`, `view_option_value`, `option_value`, `gamma_scores`, `gamma_basket`, `strike_step`, `listed_expirations`, `nearest_expiration`, `ticker_expirations`, `realized_volatility`, `path_volatility`, `net_short_calls`, `net_short_contracts`, `collateral_requirement`, and `fixed_income_value`.
+
+<details>
+<summary>The Julia operators, functions, types, and constants that the safety check accepts</summary>
+
+Operators: `+`, `-`, `*`, `/`, `\`, `^`, `÷`, `%`, `//`, `==`, `!=`, `≠`, `<`, `<=`, `≤`, `>`, `>=`, `≥`, `===`, `!==`, `≡`, `≢`, `≈`, `!`, `&`, `|`, `⊻`, `:`, `=>`, `∈`, `∉`.
+
+Functions: `ArgumentError`, `DomainError`, `ErrorException`, `abs`, `abs2`, `accumulate`, `acos`, `all`, `any`, `append!`, `argmax`, `argmin`, `asin`, `atan`, `axes`, `binomial`, `cat`, `cbrt`, `ceil`, `chomp`, `chop`, `clamp`, `cld`, `collect`, `copy`, `copysign`, `cos`, `cosh`, `count`, `cumprod`, `cumsum`, `deepcopy`, `delete!`, `deleteat!`, `diff`, `div`, `divrem`, `eachcol`, `eachindex`, `eachrow`, `empty!`, `endswith`, `enumerate`, `eps`, `error`, `exp`, `exp10`, `exp2`, `expm1`, `extrema`, `factorial`, `fill`, `fill!`, `filter`, `filter!`, `findall`, `findfirst`, `findlast`, `findmax`, `findmin`, `findnext`, `findprev`, `first`, `firstindex`, `fld`, `float`, `floatmax`, `floatmin`, `floor`, `foldl`, `foldr`, `foreach`, `get`, `get!`, `haskey`, `hcat`, `hypot`, `identity`, `ifelse`, `in`, `insert!`, `intersect`, `inv`, `isa`, `isapprox`, `isempty`, `isequal`, `iseven`, `isfinite`, `isinf`, `isinteger`, `isless`, `isnan`, `isnothing`, `isodd`, `issubset`, `iszero`, `join`, `keys`, `last`, `lastindex`, `length`, `log`, `log10`, `log1p`, `log2`, `lowercase`, `lpad`, `lstrip`, `map`, `mapreduce`, `max`, `maximum`, `merge`, `min`, `minimum`, `minmax`, `mod`, `muladd`, `ndims`, `occursin`, `one`, `ones`, `pairs`, `parse`, `permutedims`, `pop!`, `popfirst!`, `print`, `println`, `prod`, `push!`, `pushfirst!`, `range`, `reduce`, `rem`, `repeat`, `replace`, `reshape`, `reverse`, `reverse!`, `round`, `rpad`, `rstrip`, `searchsortedfirst`, `searchsortedlast`, `setdiff`, `sign`, `signbit`, `similar`, `sin`, `sinh`, `size`, `something`, `sort`, `sort!`, `sortperm`, `split`, `sqrt`, `startswith`, `string`, `strip`, `sum`, `tan`, `tanh`, `throw`, `titlecase`, `transpose`, `trunc`, `tryparse`, `typemax`, `typemin`, `union`, `unique`, `uppercase`, `values`, `vcat`, `vec`, `xor`, `zero`, `zeros`, `zip`.
+
+Types: `AbstractArray`, `AbstractDict`, `AbstractFloat`, `AbstractMatrix`, `AbstractString`, `AbstractVector`, `Any`, `Array`, `Bool`, `Char`, `Dict`, `Float64`, `Int`, `Int64`, `Integer`, `Matrix`, `NamedTuple`, `Nothing`, `Number`, `Pair`, `Real`, `Set`, `String`, `Symbol`, `Tuple`, `Union`, `UnitRange`, `Vector`.
+
+Constants: `Inf`, `NaN`, `nothing`, `pi`, `undef`, `π`, `ℯ`.
+
+</details>
 
 A file that fails the safety check gets no feedback that evening, and the instructor reviews the file instead.
 
@@ -80,7 +93,7 @@ julia --project=. --startup-file=no run.jl backtest
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html` in a web browser and read the **Backtest** section. To open the report, double-click the file in Finder or File Explorer. The report compares each fund with four benchmarks: SPY, cash earning the 3-month Treasury bill rate, the fund's equity tickers in equal weights, and a fund that rebalances to 60% SPY and 40% TLT each month. For the Expert examples, the equal-weight benchmark holds every stock in the list of available tickers.
+Open `results/FundReport.html` in a web browser and read the **Backtest** section. To open the report, double-click the file in Finder or File Explorer. The report compares each fund with four benchmarks: SPY, cash earning the 3-month Treasury bill rate, the fund's equity tickers in equal weights (every stock in the list of available tickers, for a fund with no equity tickers, such as the Expert examples), and a fund that rebalances to 60% SPY and 40% TLT each month.
 
 A backtest runs on the one price history we have. With different prices, the same fund could end with more or less wealth. We'll explore that uncertainty with a stress test.
 

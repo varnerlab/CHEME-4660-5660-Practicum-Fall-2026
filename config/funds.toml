@@ -11,16 +11,17 @@
 # Each menu fund holds at least one sleeve, and the two funds differ in at least one setting.
 # Each command of run.jl that loads this file checks every setting, and stops with a message that names the
 # setting to fix. After you change this file, run the backtest and the stress test again before the report.
-# The comments of fund A give the allowed values of each setting.
+# The comments of fund A, and of the example lines at the bottom of this file, give the allowed values of each
+# setting.
 
 # The name of the fund you deploy to the paper test: the name of one of the two funds, such as "fund_a".
 # Keep this line and the order_type line above the first fund.
 deploy = "fund_a"
 
 # The type of every order on a paper ticket: "limit" or "market". A file without this line uses "limit".
-# A limit order fills only at its limit price or better, and the ticket sets each limit price at the middle of the
-# bid and the ask, or USD 1.00 for USDG. A market order fills at the best price available when the order reaches the
-# market.
+# A limit order fills only at its limit price or better. Step 5 of "Set up your paper account" in PAPER-TRADING.md
+# gives the limit price of each kind of order. A market order fills at the best price available when the order
+# reaches the market.
 order_type = "limit"
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -48,9 +49,10 @@ equity = "utility_basket"
 # equity is the option sleeve's budget.
 equity_weight = 0.40
 
-# The stocks the basket picks from. An empty list means every stock in data/universe.csv, without its ETFs.
-# A listed ticker must be in data/universe.csv, written in capitals, and listed once. Minimum variance and betting
-# against beta need at least two tickers, and equity = "none" needs an empty list.
+# The stocks the basket picks from. An empty list means every stock in data/universe.csv, without its ETFs and the
+# wheel's tickers. A listed ticker must be in data/universe.csv, written in capitals, and listed once. Minimum
+# variance needs at least two tickers, betting against beta needs at least two or an empty list, and
+# equity = "none" needs an empty list.
 tickers = []
 
 # The basket picks the 3 stocks with the highest preference weights in each sector. The number is a whole number of
@@ -90,7 +92,7 @@ fixed_income = "SGOV"
 fixed_income_weight = 0.40
 
 # The fund does not borrow to buy stock: the equity sleeve holds 1.0 times its share of the equity. The leverage is
-# from 1.0 to 2.0. With leverage = 1.0, the fund buys shares and USDG tokens only with its cash.
+# from 1.0 to 2.0. With leverage = 1.0, the fund sizes each purchase of shares or USDG to its cash.
 # A put that is assigned can still buy shares with a loan, because SGOV and TLT shares also secure short puts.
 leverage = 1.0
 
@@ -104,7 +106,8 @@ leverage = 1.0
 #   GOOGL 0.5385 (Communication Services), LIN 0.5130 (Materials), HD 0.5130 (Consumer Discretionary),
 #   IQV 0.5057 (Health Care), CBRE 0.4679 (Real Estate), COST 0.3501 (Consumer Staples), KMI 0.3332 (Energy).
 #   The 11th sector, Utilities, has AES at 0.3089, so fund B leaves it out.
-# The comments of fund A give the allowed values of each setting.
+# The comments of fund A, and of the example lines at the bottom of this file, give the allowed values of each
+# setting.
 # ------------------------------------------------------------------------------------------------------------------
 [fund_b]
 
@@ -152,7 +155,7 @@ leverage = 1.0
 # Protective puts: buy 1 put for each 100 shares of each stock ("each_stock"), or SPY puts that hedge the whole
 # sleeve ("spy"). Protective puts need an equity sleeve. With "each_stock", each option ticker must be one of the
 # fund's tickers, and an empty option_tickers list buys puts on every stock the sleeve holds. With "spy", the fund
-# does not read option_tickers, so set option_tickers = [].
+# buys only SPY puts, so set option_tickers = [].
 # options = "protective_puts"
 # put_kind = "spy"
 
@@ -176,7 +179,8 @@ leverage = 1.0
 
 # Betting against beta: a long basket of stocks with a low β and a short basket of stocks with a high β. It needs
 # at least two tickers, each with true in the shortable and the easy_to_borrow columns of data/universe.csv. An
-# empty tickers list picks from every stock that Alpaca marks shortable and easy to borrow.
+# empty tickers list picks from every stock that Alpaca marks shortable and easy to borrow, without the wheel's
+# tickers.
 # equity = "betting_against_beta"
 
 # Estimates that each test updates every trading day, in place of the fixed estimates.
@@ -186,8 +190,8 @@ leverage = 1.0
 # sell a put again after the calls take the shares away. The wheel sells options that expire in about a week,
 # so replace the fund's line days_to_expiration = 30 with the line days_to_expiration = 7 below. A wheel ticker
 # cannot also be one of the fund's tickers. Choose wheel tickers with true in the weekly_options column of
-# data/universe.csv, because the paper command stops on a day when a wheel ticker has no option that expires within
-# 10 days.
+# data/universe.csv, because the paper command stops on a day when a wheel ticker has no tradable option that
+# expires within 10 days.
 # options = "wheel"
 # days_to_expiration = 7
 
