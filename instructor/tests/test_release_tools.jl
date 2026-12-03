@@ -410,8 +410,8 @@ end
         @test tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "plain-1",
             "limit_price" => 61.0))) == ""
         @test !haskey(tools_patches[end], "client_order_id")
-        @test tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "stock-1",
-            "limit_price" => 718.0, "client_order_id" => "my-new-tag"))) == ""
+        @test tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "plain-1",
+            "limit_price" => 62.0, "client_order_id" => "my-new-tag"))) == ""
         @test tools_patches[end]["client_order_id"] == "my-new-tag"
 
         # Alpaca refuses a replacement. The tool fails with Alpaca's reason, and the replacement gets a row -
@@ -514,6 +514,89 @@ end
         @test all(refused.route .== "assistant") && all(refused.status .== "refused")
         @test refused.message == [reason, spread_reason,
             "the order prac-20261203-04 has filled all 10, so it has nothing left to replace."]
+    finally
+        with_logger(NullLogger()) do
+            close(mock)
+        end
+    end
+end
+
+@testset "replace_order refuses a tag of the call for a practicum order" begin
+    (mock, client) = tools_mock()
+    try
+        folder = mktempdir()
+        paper = joinpath(folder, "logs", "paper")
+        mkpath(paper)
+        write(joinpath(paper, "ticket-2026-12-03.toml"), TOOLS_TICKET)
+        log = joinpath(paper, "sent.csv")
+        server = AlpacaMCP.build_alpaca_server(Dict{String,Any}("client" => client, "key" => "TEST", "secret" => "TEST",
+            "sent_log" => log))
+
+        # An open stock order of the ticket, never replaced -
+        tools_known["stock-7"] = tools_order_text("stock-7", "prac-20261203-07", "SPY"; qty = "3", limit_price = "716.89",
+            status = "new")
+        empty!(tools_listed)
+        push!(tools_listed, tools_known["stock-7"])
+        empty!(tools_patches)
+
+        # A tag of the student's own, the tag of another ticket order, and a tag of this ticket order with another
+        # number are refused before any replacement -
+        reason = "the order prac-20261203-07 is a practicum order, so its replacement gets the tag prac-20261203-07-1, " *
+            "which counts with its ticket order. Leave out client_order_id."
+        for tag ∈ ("my-tag", "prac-20261203-02-1", "prac-20261203-07-5")
+            message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "stock-7",
+                "limit_price" => 717.5, "client_order_id" => tag)))
+            @test message == "ArgumentError: " * reason
+        end
+        @test isempty(tools_patches)
+
+        # The tag that the server gives is accepted when the call names it -
+        result = tools_call(server, "replace_order", Dict{String,Any}("order_id" => "stock-7", "limit_price" => 717.5,
+            "client_order_id" => "prac-20261203-07-1"))
+        @test tools_error(result) == ""
+        @test length(tools_patches) == 1 && tools_patches[1]["client_order_id"] == "prac-20261203-07-1"
+
+        # Each refusal gets a row under the order's own tag, and the replacement gets its row -
+        rows = CSV.read(log, DataFrame; types = String, missingstring = nothing)
+        @test rows.tag == ["prac-20261203-07", "prac-20261203-07", "prac-20261203-07", "prac-20261203-07-1"]
+        @test rows.status == ["refused", "refused", "refused", "sent"]
+        @test rows.message == [reason, reason, reason, "pending_new"]
+        @test all(rows.route .== "assistant") && all(rows.symbol .== "SPY") && all(rows.qty .== "3")
+        @test all(rows.limit_price .== "717.5")
+    finally
+        with_logger(NullLogger()) do
+            close(mock)
+        end
+    end
+end
+
+@testset "A one-leg option order records its contracts in sent.csv" begin
+    (mock, client) = tools_mock()
+    try
+        folder = mktempdir()
+        paper = joinpath(folder, "logs", "paper")
+        mkpath(paper)
+        log = joinpath(paper, "sent.csv")
+        server = AlpacaMCP.build_alpaca_server(Dict{String,Any}("client" => client, "key" => "TEST", "secret" => "TEST",
+            "sent_log" => log))
+        empty!(tools_posts)
+
+        # One leg of ratio 3, twice: 6 contracts. Two legs of ratio 1 and 2, twice: 2 structures -
+        one_leg = Dict{String,Any}("legs" => Any[Dict{String,Any}("symbol" => "SPY261218P00575000", "side" => "sell",
+            "ratio" => 3)], "qty" => 2, "type" => "limit", "limit_price" => 1.11, "client_order_id" => "prac-20261203-11")
+        two_legs = Dict{String,Any}("legs" => Any[Dict{String,Any}("symbol" => "AAPL261218C00355000", "side" => "sell",
+            "ratio" => 1), Dict{String,Any}("symbol" => "AAPL261218C00360000", "side" => "buy", "ratio" => 2)],
+            "qty" => 2, "type" => "limit", "limit_price" => -0.5, "client_order_id" => "prac-20261203-12")
+        @test tools_error(tools_call(server, "submit_option_order", one_leg)) == ""
+        one_leg_body = tools_posts[end]
+        @test tools_error(tools_call(server, "submit_option_order", two_legs)) == ""
+
+        # The row of the one-leg order holds the contracts that Alpaca received -
+        rows = CSV.read(log, DataFrame; types = String, missingstring = nothing)
+        @test rows.tag == ["prac-20261203-11", "prac-20261203-12"]
+        @test rows.symbol == ["SPY261218P00575000", "AAPL"] && rows.side == ["sell", "sell"]
+        @test rows.qty == ["6", "2"]
+        @test string(one_leg_body["qty"]) == "6"
     finally
         with_logger(NullLogger()) do
             close(mock)

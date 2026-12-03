@@ -485,6 +485,7 @@ function _submit_option_order(arguments::AbstractDict, configuration::AbstractDi
     closing = Array{Alpaca.MyOptionLegModel,1}();
     leg_symbols = Array{String,1}(); # the contract symbol of each leg, in the order of the call
     leg_sides = Array{String,1}(); # the side of each leg, in the order of the call
+    leg_ratios = Array{Int,1}(); # the ratio of each leg, in the order of the call
     for leg_argument ∈ legs_argument
         if (isa(leg_argument, AbstractDict) == false)
             throw(ArgumentError("each leg must be an object with a symbol, a side, and optionally a ratio and a position_intent"));
@@ -501,6 +502,7 @@ function _submit_option_order(arguments::AbstractDict, configuration::AbstractDi
         end
         push!(leg_symbols, leg_symbol);
         push!(leg_sides, leg_side);
+        push!(leg_ratios, leg_ratio);
     end
 
     # check the order before any request -
@@ -514,17 +516,20 @@ function _submit_option_order(arguments::AbstractDict, configuration::AbstractDi
         throw(ArgumentError("a structure that closes some legs and opens others cannot use extended_hours"));
     end
 
-    # the row of a practicum order in sent.csv: the contract symbol and the side of a one-leg order, or the underlying
-    # of a structure of two or more legs, whose side comes from its ticket order (see _record_order) -
+    # the row of a practicum order in sent.csv: the contract symbol, the side, and the contracts of a one-leg order,
+    # which are qty times the ratio of the leg, as Alpaca fills them. A structure of two or more legs records its
+    # underlying and qty structures, and its side comes from its ticket order (see _record_order) -
     record_symbol = leg_symbols[1];
     record_side = leg_sides[1];
+    record_qty = qty * leg_ratios[1];
     structure = false;
     if (length(leg_symbols) > 1)
         record_symbol = _option_underlying(leg_symbols[1]);
         record_side = "";
+        record_qty = qty;
         structure = true;
     end
-    record = (tag = client_order_id, symbol = record_symbol, side = record_side, qty = qty, type = type,
+    record = (tag = client_order_id, symbol = record_symbol, side = record_side, qty = record_qty, type = type,
         limit_price = limit_price, structure = structure);
 
     # call Alpaca: submit opens every leg, close closes every leg, and roll closes some legs and opens the others in one
@@ -676,10 +681,19 @@ function _replace_order(arguments::AbstractDict, configuration::AbstractDict)::D
         throw(ArgumentError(reason));
     end
 
-    # the replacement of a practicum order gets the next tag of its ticket order, unless the call gives a
-    # client_order_id -
-    if (isnothing(client_order_id) == true && _practicum_tag(old_tag) == true)
-        client_order_id = _replacement_tag(client, old_tag, configuration);
+    # the replacement of a practicum order gets the next tag of its ticket order, so that its fills count with the
+    # ticket order. Any other client_order_id is refused, with a row under the order's own tag -
+    if (_practicum_tag(old_tag) == true)
+        next_tag = _replacement_tag(client, old_tag, configuration);
+        if (isnothing(client_order_id) == false && client_order_id != next_tag)
+            refusal = (tag = old_tag, symbol = record_symbol, side = _row_text(order, "side"), qty = record_qty,
+                type = _row_text(order, "type"), limit_price = record_price, structure = structure);
+            reason = "the order $(old_tag) is a practicum order, so its replacement gets the tag $(next_tag), which " *
+                "counts with its ticket order. Leave out client_order_id.";
+            _record_order(configuration, refusal, "refused", reason);
+            throw(ArgumentError(reason));
+        end
+        client_order_id = next_tag;
     end
     record = (tag = client_order_id, symbol = record_symbol, side = _row_text(order, "side"), qty = record_qty,
         type = _row_text(order, "type"), limit_price = record_price, structure = structure);
