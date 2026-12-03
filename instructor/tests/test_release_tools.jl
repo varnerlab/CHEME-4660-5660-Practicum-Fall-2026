@@ -482,7 +482,7 @@ end
         reason = "the order prac-20261203-01-3 has 30 filled, and replacing a partly filled order can buy or sell " *
             "more than the ticket asks. In the practicum folder, run julia --project=. --startup-file=no run.jl " *
             "orders price prac-20261203-01-3 <limit price>, which cancels the order, waits for the cancel, and sends " *
-            "the quantity that has not filled as a new order."
+            "the quantity that has not filled as a new limit order."
         @test message == "ArgumentError: " * reason
         @test isempty(tools_patches)
 
@@ -492,7 +492,7 @@ end
         spread_reason = "the order prac-20261203-03-1 has 1 filled, and replacing a partly filled order can buy or " *
             "sell more than the ticket asks. In the practicum folder, run julia --project=. --startup-file=no run.jl " *
             "orders price prac-20261203-03-1 <limit price>, which cancels the order, waits for the cancel, and sends " *
-            "the quantity that has not filled as a new order."
+            "the quantity that has not filled as a new limit order."
         @test message == "ArgumentError: " * spread_reason
         @test isempty(tools_patches)
 
@@ -545,8 +545,8 @@ end
         empty!(tools_patches)
 
         # Another quantity is refused before any replacement, a larger one and a smaller one -
-        reason = "the order prac-20261203-02 is a practicum order, so its replacement keeps the quantity 3 of the " *
-            "ticket order. Leave out qty."
+        reason = "the order prac-20261203-02 is a practicum order, so its replacement keeps the order's quantity, 3. " *
+            "Leave out qty."
         for qty ∈ (5, 1)
             message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "stock-2",
                 "qty" => qty, "limit_price" => 717.5)))
@@ -567,6 +567,89 @@ end
         @test rows.tag == ["prac-20261203-02", "prac-20261203-02", "prac-20261203-02-1"]
         @test rows.qty == ["5", "1", "3"] && rows.status == ["refused", "refused", "sent"]
         @test rows.message == [reason, reason, "pending_new"]
+        @test all(rows.route .== "assistant")
+    finally
+        with_logger(NullLogger()) do
+            close(mock)
+        end
+    end
+end
+
+@testset "replace_order: a partly filled market order, an order of the remainder, and a practicum tag on another order" begin
+    (mock, client) = tools_mock()
+    try
+        folder = mktempdir()
+        paper = joinpath(folder, "logs", "paper")
+        mkpath(paper)
+        write(joinpath(paper, "ticket-2026-12-03.toml"), TOOLS_TICKET)
+        log = joinpath(paper, "sent.csv")
+        server = AlpacaMCP.build_alpaca_server(Dict{String,Any}("client" => client, "key" => "TEST", "secret" => "TEST",
+            "sent_log" => log))
+
+        # A practicum market order with 4 of 10 shares filled, the open replacement of a 10-share ticket order for the
+        # 6 shares that had not filled, and two orders from the Alpaca dashboard, one without a client order id -
+        tools_known["market-part"] = tools_order_text("market-part", "prac-20261203-08", "SPY"; qty = "10",
+            filled_qty = "4", type = "market", limit_price = nothing, status = "partially_filled")
+        tools_known["remainder-1"] = tools_order_text("remainder-1", "prac-20261203-09-1", "SPY"; qty = "6",
+            limit_price = "716.89", status = "new")
+        tools_known["dashboard-1"] = tools_order_text("dashboard-1", "dashboard-order", "SPY"; qty = "10",
+            limit_price = "716", status = "new")
+        tools_known["dashboard-2"] = tools_order_text("dashboard-2", "", "SPY"; qty = "10", limit_price = "716",
+            status = "new")
+        empty!(tools_listed)
+        push!(tools_listed, tools_known["market-part"])
+        push!(tools_listed, tools_known["remainder-1"])
+        empty!(tools_patches)
+
+        # The partly filled market order gets the run.jl orders market command. No replacement goes to Alpaca -
+        market_reason = "the order prac-20261203-08 has 4 filled, and replacing a partly filled order can buy or sell " *
+            "more than the ticket asks. In the practicum folder, run julia --project=. --startup-file=no run.jl orders " *
+            "market prac-20261203-08, which cancels the order, waits for the cancel, and sends the quantity that has " *
+            "not filled as a new market order."
+        message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "market-part",
+            "time_in_force" => "gtc")))
+        @test message == "ArgumentError: " * market_reason
+        @test isempty(tools_patches)
+
+        # The replacement of the remainder keeps its own 6 shares, not the 10 of its ticket order -
+        remainder_reason = "the order prac-20261203-09-1 is a practicum order, so its replacement keeps the order's " *
+            "quantity, 6. Leave out qty."
+        for qty ∈ (10, 4)
+            message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "remainder-1",
+                "qty" => qty, "limit_price" => 717.0)))
+            @test message == "ArgumentError: " * remainder_reason
+        end
+        @test isempty(tools_patches)
+        @test tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "remainder-1",
+            "qty" => 6, "limit_price" => 717.0))) == ""
+        @test length(tools_patches) == 1 && tools_patches[1]["client_order_id"] == "prac-20261203-09-2"
+
+        # An order that is not a practicum order cannot take a practicum tag. The refusal writes no row -
+        rows_before = length(readlines(log))
+        message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "dashboard-1",
+            "limit_price" => 717.0, "client_order_id" => "prac-20261203-01-5")))
+        @test message == "ArgumentError: the order dashboard-order is not a practicum order, so its replacement " *
+            "cannot take a tag that starts with prac-. Choose another client_order_id, or leave it out."
+        message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "dashboard-2",
+            "limit_price" => 717.0, "client_order_id" => "prac-20261203-01")))
+        @test message == "ArgumentError: the order dashboard-2 is not a practicum order, so its replacement " *
+            "cannot take a tag that starts with prac-. Choose another client_order_id, or leave it out."
+        @test length(tools_patches) == 1 && length(readlines(log)) == rows_before
+
+        # The same order takes a tag of the student's own, or none, as before -
+        @test tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "dashboard-1",
+            "limit_price" => 717.0, "client_order_id" => "my-dashboard-tag"))) == ""
+        @test tools_patches[end]["client_order_id"] == "my-dashboard-tag"
+        @test tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "dashboard-1",
+            "limit_price" => 717.5))) == ""
+        @test !haskey(tools_patches[end], "client_order_id")
+
+        # The rows: the market refusal with no limit price, the two quantity refusals, and the replacement -
+        rows = CSV.read(log, DataFrame; types = String, missingstring = nothing)
+        @test rows.tag == ["prac-20261203-08", "prac-20261203-09-1", "prac-20261203-09-1", "prac-20261203-09-2"]
+        @test rows.type == ["market", "limit", "limit", "limit"] && rows.limit_price == ["", "717", "717", "717"]
+        @test rows.qty == ["10", "10", "4", "6"] && rows.status == ["refused", "refused", "refused", "sent"]
+        @test rows.message == [market_reason, remainder_reason, remainder_reason, "pending_new"]
         @test all(rows.route .== "assistant")
     finally
         with_logger(NullLogger()) do
