@@ -3,13 +3,13 @@
 # [fund_a], and holds one setting per line. Name each fund with letters, digits, and underscores.
 # A line that starts with # is a comment, and the code ignores it.
 # A fund's table holds each setting once. To change a setting, edit its line, because a second line for the same
-# setting stops every command with an error.
+# setting makes each command that reads this file stop with an error.
 # A setting you leave out takes its default: design = "menu", tickers = [], basket_per_sector = 3,
 # estimates = "fixed", option_tickers = [], put_kind = "each_stock", moneyness = 0.05, width = 0.05,
 # spread = "bull_put", days_to_expiration = 30, leverage = 1.0. A menu fund has no default for equity,
 # equity_weight, options, fixed_income, or fixed_income_weight, so each menu fund sets all five.
 # Each menu fund holds at least one sleeve, and the two funds differ in at least one setting.
-# Each command of run.jl checks every setting when it loads this file, and stops with a message that names the
+# Each command of run.jl that loads this file checks every setting, and stops with a message that names the
 # setting to fix. After you change this file, run the backtest and the stress test again before the report.
 # The comments of fund A give the allowed values of each setting.
 
@@ -183,10 +183,10 @@ leverage = 1.0
 # estimates = "updated"
 
 # The wheel on the option tickers: sell a cash-secured put, sell covered calls on the shares an assignment buys, and
-# sell a put again after the calls take the shares away. The wheel sells options that expire within a week, so
-# replace the fund's line days_to_expiration = 30 with the line days_to_expiration = 7 below. A wheel ticker cannot
-# also be one of the fund's tickers. A wheel in the paper test needs tickers with true in the weekly_options column
-# of data/universe.csv, and the paper command stops and names any wheel ticker without weekly options.
+# sell a put again after the calls take the shares away. The wheel sells options that expire in about a week,
+# so replace the fund's line days_to_expiration = 30 with the line days_to_expiration = 7 below. A wheel ticker
+# cannot also be one of the fund's tickers. Choose wheel tickers with true in the weekly_options column of
+# data/universe.csv, because the paper command stops and names any wheel ticker without weekly options.
 # options = "wheel"
 # days_to_expiration = 7
 

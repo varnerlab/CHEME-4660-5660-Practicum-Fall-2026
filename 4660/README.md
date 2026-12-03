@@ -36,14 +36,14 @@ Choose two funds that differ in the settings you want to test.
 
 ### Fund settings
 
-Each fund is a table in `config/funds.toml` that starts with its name in square brackets, such as `[fund_a]`, and holds one line for each setting. To change a setting, edit its line, because a second line for the same setting stops every command with an error. A fund can leave out a setting that has a default. Above the first fund, the `deploy` line names the fund you deploy to the paper test, and the `order_type` line sets the type of its orders (see Step 3).
+Each fund is a table in `config/funds.toml` that starts with its name in square brackets, such as `[fund_a]`, and holds one line for each setting. To change a setting, edit its line, because a second line for the same setting makes each command that reads the file stop with an error. A fund can leave out a setting that has a default. Above the first fund, the `deploy` line names the fund you deploy to the paper test, and the `order_type` line sets the type of its orders (see Step 3).
 
 | Setting | Allowed values | Default | Read by |
 |:--|:--|:--|:--|
 | `design` | `"menu"`; `"expert"` on the Expert track | `"menu"` | every fund |
 | `equity` | `"minimum_variance"`, `"utility_basket"`, `"none"`; `"betting_against_beta"` on the Advanced track | required | the equity sleeve |
 | `equity_weight` | `0.0` to `1.0`; `0.0` when `equity = "none"` | required | the equity sleeve |
-| `tickers` | tickers from the [list of available tickers](../data/universe.csv), in capitals, each listed once; at least two for minimum variance and betting against beta; empty when `equity = "none"` | `[]`, every stock in the list without its ETFs | the equity sleeve |
+| `tickers` | tickers from the [list of available tickers](../data/universe.csv), in capitals, each listed once; at least two for minimum variance and betting against beta; empty when `equity = "none"` | `[]`, which gives the utility basket every stock in the list without its ETFs | the equity sleeve |
 | `basket_per_sector` | a whole number of at least `1` | `3` | the utility basket |
 | `estimates` | `"fixed"`; `"updated"` on the Advanced track | `"fixed"` | every fund |
 | `options` | `"none"`, `"covered_calls"`, `"cash_secured_puts"`, `"protective_puts"`, `"vertical_spreads"`; `"wheel"` on the Advanced track | required | the options sleeve |

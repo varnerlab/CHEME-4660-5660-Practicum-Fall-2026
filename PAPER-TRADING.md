@@ -39,7 +39,7 @@ Right after the 9:30 AM ET open, some stocks have not traded yet. The command le
 
 A Standard or Advanced fund trades its equity and fixed income sleeves on pick days (see the [fund settings](4660/README.md#fund-settings)). In the paper test, the pick days count the trading days on which you run the paper command: the first such day, a day on which the market turns, and the 21st such day after the last pick. On the other days, the fund trades only its options sleeve and the shares that its covered calls need, so place every order of the first ticket.
 
-When you run the paper command a second time on the same trading day, the command starts from the fund's state before that day's first ticket. The second ticket then holds every order that the account still needs, the stock and bond orders included.
+When you run the paper command a second time on the same trading day, the command starts from the fund's state before that day's first ticket. The second ticket then holds every order that the account still needs, the stock and bond orders included. A Standard or Advanced fund opens no option on a ticker that already holds one, so an option order that filled in part keeps only the contracts that filled.
 
 The ticket adjusts the orders to what Alpaca accepts:
 - When Alpaca does not list the fund's strike or expiration, the ticket moves the option to the nearest listed contract and records the change, or explains why it dropped the order. The ticket searches the contracts that expire within 21 calendar days of the fund's expiration, and none before today, with a strike from 90% to 110% of the fund's strike. The ticket drops a spread whose two legs move to the same contract or to two expirations.
@@ -152,6 +152,20 @@ Every date and time in these files is New York time, whatever the time zone of y
 | `sent.csv` `type`, `limit_price` | `limit` or `market`, and the limit price (USD), which is empty for a market order. |
 | `sent.csv` `route` | `send` for `run.jl paper --send`, `orders` for `run.jl orders`, or `assistant` for the AI assistant's order tools. |
 | `sent.csv` `status`, `message` | `sent`, with Alpaca's status of the order, such as `accepted`; `skipped`, with no message; `canceled`, with Alpaca's last status; or `refused`, with Alpaca's reason. |
+
+| Ticket key | What it holds |
+|:--|:--|
+| `date`, `number` | The trading day of the ticket, and its number on that day: `1` for the first ticket, `2` for the second. |
+| `notes` | The ticket's notes, such as an option moved to a listed contract or a dropped order. |
+| `orders` | One table for each order, with the keys below. |
+| `tag` | `prac-`, the date, and the order's number, counted across the day's tickets, such as `prac-20261203-01`. |
+| `asset` | `stock` for a stock or ETF, `crypto` for USDG, or `option`. |
+| `symbol`, `side`, `qty` | The ticker, `USDG/USD`, or the underlying of an option order; `buy` or `sell`; and the quantity: shares, tokens, or option structures. Each leg of an option order trades `qty` times its `ratio` contracts. |
+| `type`, `limit_price` | `limit` or `market`, and the limit price (USD), which a market order leaves out. |
+| `time_in_force` | `day` for a stock, ETF, or option order, and `gtc`, good until canceled, for USDG. |
+| `tool` | The AI assistant's tool for the order: `submit_order`, `submit_crypto_order`, or `submit_option_order`. |
+| `reason` | Why the fund makes the order. |
+| `legs`, `intent` | For an option order: the contract `symbol`, the `side`, and the `ratio` of each leg, and `open` or `close` for all of its legs. |
 
 | State entry | What it holds |
 |:--|:--|

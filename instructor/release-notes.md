@@ -22,7 +22,7 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
    julia --project=. --startup-file=no run.jl report
    ```
 
-4. Update the numbers in your answers that come from the report. The numbers change for a fund with an options sleeve on a ticker with `false` in the `weekly_options` column of `data/universe.csv`, a fund with the wheel, a fund with bull-call or bear-put spreads, and an Expert fund whose option orders break the new rule for option legs.
+4. Update the numbers in your answers that come from the new report.
 
 ### What changed
 
@@ -45,7 +45,7 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
 
 **The Expert track**
 - The `decide(...)` function gets a copy of the fund's `expert_settings` table, so a change to the table no longer stops `run.jl report`.
-- The new `ticker_expirations(view, ticker)` function returns the expirations that Alpaca lists for one ticker.
+- The new `ticker_expirations(view, ticker)` function returns the expirations in `view.expirations` that one ticker has.
 - Each test drops an option order with legs on two tickers, or with a leg whose expiration is not in `view.expirations` or is not after today.
 - The backtest and the stress test stop when the `state` dictionary holds an entry that `logs/paper/state.toml` cannot hold, such as a `Float32`.
 
