@@ -1833,8 +1833,8 @@ credited.
    ticket tag (see `ticket_tag`), and with any later row of the same tag. A ticket order with a matched row counts as
    filled in full, in part, or not at all, by the total that its matched rows filled. A ticket order without a matched
    row counts as not matched, and so does each order outside the tickets. The four counts add up to the orders of the
-   log. The summary always states the rule of the replacement orders, so that a ticket order whose only row is a
-   replacement is explained too.
+   log. The summary states the rule of the ticket orders, and a second paragraph always states the rule of the
+   replacement orders, so that a ticket order whose only row is a replacement is explained too.
 4. Add up the rows of `ledger.csv` by kind.
 
 ### Course references
@@ -2016,15 +2016,18 @@ function paper_html(results::NamedTuple)::String
         end
         summary = "The file logs/paper/fills.csv holds " * holds_text * ": " *
             count_text(full, "matched order", "matched orders") * " filled in full, $(partial) filled in part, " *
-            "$(not_filled) did not fill, and $(unmatched_text) not matched. A matched order has the tag, the symbol, " *
-            "the side, and the quantity of its ticket order. An order is not matched when Alpaca never received it, " *
-            "or when Alpaca's order has no ticket tag or differs from its ticket order in symbol, side, or " *
-            "quantity. A replacement order, whose tag adds -1, -2, and so on to the tag of its ticket order, shows " *
-            "the ticket's quantity as ordered and counts with that ticket order. A replacement order is matched when " *
-            "it has the symbol and the side of its ticket order, and the ticket order and its replacements together " *
-            "fill no more than the ticket's quantity. Each ticket order counts once, by the total that its matched " *
-            "rows filled.";
+            "$(not_filled) did not fill, and $(unmatched_text) not matched. An order with the tag of its ticket order " *
+            "is matched when it has the symbol, the side, and the quantity of that ticket order. An order is not " *
+            "matched when Alpaca never received it, when Alpaca's order has no ticket tag, or when Alpaca's order " *
+            "differs from its ticket order in symbol, side, or quantity. A replacement order matches by the rule in " *
+            "the next paragraph.";
+        replacement_rule = "A replacement order, whose tag adds -1, -2, and so on to the tag of its ticket order, " *
+            "shows the ticket's quantity as ordered and counts with that ticket order. A replacement order is matched " *
+            "when it has the symbol and the side of its ticket order, and the ticket order and its replacements " *
+            "together fill no more than the ticket's quantity. Each ticket order counts once, by the total that its " *
+            "matched rows filled.";
         push!(parts, """<p class="note">""" * summary * "</p>");
+        push!(parts, """<p class="note">""" * replacement_rule * "</p>");
         push!(parts, table_html(["Tag", "Date", "Symbol", "Side", "Ordered", "Filled", "Ticket limit (USD)",
             "Average fill (USD)", "Status"], [false, false, false, false, true, true, true, true, false], rows));
     end

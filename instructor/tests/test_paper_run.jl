@@ -455,7 +455,9 @@ end
     caught = pr_run(pr, pr_fund_a, dir, pr_client)
     @test pr_message(caught) == "ArgumentError: Alpaca has not finished canceling the order $(working[1]) (status " *
         "pending_cancel) of an earlier ticket, so the paper command stopped before it wrote a new ticket. Run " *
-        "julia --project=. --startup-file=no run.jl paper again in a minute."
+        "julia --project=. --startup-file=no run.jl paper again in a minute. If the order stays open, cancel it with " *
+        "julia --project=. --startup-file=no run.jl orders cancel $(working[1]), or in the Alpaca paper dashboard, and " *
+        "then run julia --project=. --startup-file=no run.jl paper again."
     @test !isfile(joinpath(dir, "ticket-$(pr_days[2]).toml"))
     @test nrow(pr.read_log(joinpath(dir, "books.csv"))) == 1
     @test read(joinpath(dir, "state.toml"), String) == state_text

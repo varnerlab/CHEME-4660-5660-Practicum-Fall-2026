@@ -104,10 +104,18 @@ end
         message = try paper_client(); "" catch e; e.msg end
         @test occursin("inside the practicum folder", message) && occursin("ALPACA_CREDENTIALS", message)
 
-        # A variable that is set but empty is refused with a message that names the variable -
-        ENV["ALPACA_CREDENTIALS"] = ""
-        message = try paper_client(); "" catch e; e.msg end
-        @test occursin("ALPACA_CREDENTIALS is set but empty", message)
+        # A variable that is set but empty reads the default file in the home folder, as the MCP server does. A home
+        # folder without the file gives the message of a missing file at that path, and no file is read -
+        saved_home = ENV["HOME"]
+        home = mktempdir()
+        try
+            ENV["HOME"] = home
+            ENV["ALPACA_CREDENTIALS"] = ""
+            message = try paper_client(); "" catch e; e.msg end
+            @test occursin("There is no credentials file at $(joinpath(home, ".alpaca", "apidata.toml")).", message)
+        finally
+            ENV["HOME"] = saved_home
+        end
 
         # A missing file, and a file with the live endpoint, are refused with a message that says how to fix it -
         dir = mktempdir()
