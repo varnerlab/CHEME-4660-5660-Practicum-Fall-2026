@@ -777,6 +777,11 @@ end
         ("Expert design on Standard", "[fund_b]\n", "[fund_b]\ndesign = \"expert\"\n", "standard", "Expert track"),
         ("menu fund on Expert", "deploy", "deploy", "expert", "expert"),
         ("not TOML", "deploy = \"fund_a\"", "deploy \"fund_a\"", "standard", "TOML"),
+        ("order type not on the list", "deploy = \"fund_a\"", "deploy = \"fund_a\"\norder_type = \"stop\"", "standard", "order_type"),
+        ("fund with no sleeve", "equity = \"minimum_variance\"\nequity_weight = 0.4\ntickers = [\"MSFT\", \"JPM\"]\noptions = \"cash_secured_puts\"\noption_tickers = [\"KMI\"]\nfixed_income = \"TLT\"\nfixed_income_weight = 0.4",
+            "equity = \"none\"\nequity_weight = 0.0\noptions = \"none\"\nfixed_income = \"TLT\"\nfixed_income_weight = 0.0", "standard", "holds no sleeve"),
+        ("equity sleeve with no money", "equity_weight = 0.4\ntickers = [\"MSFT\", \"JPM\"]\noptions = \"cash_secured_puts\"\noption_tickers = [\"KMI\"]\nfixed_income = \"TLT\"\nfixed_income_weight = 0.4",
+            "equity_weight = 0.0\ntickers = [\"MSFT\", \"JPM\"]\noptions = \"none\"\nfixed_income = \"TLT\"\nfixed_income_weight = 0.0", "standard", "holds no sleeve"),
     ];
     for (name, old, new, track, expected) ∈ cases
         @testset "$(name)" begin
@@ -789,6 +794,12 @@ end
     # A file with one fund -
     one_fund = String(split(menu_funds_text, "[fund_b]")[1]);
     @test occursin("two funds", menu_load_error(one_fund, "standard"))
+
+    # Two menu funds with the same settings: fund B copies fund A under another name -
+    fund_a_text = String(split(split(menu_funds_text, "[fund_a]")[2], "[fund_b]")[1]);
+    same_funds = String(split(menu_funds_text, "[fund_b]")[1]) * "[fund_b]" * fund_a_text;
+    message = menu_load_error(same_funds, "standard");
+    @test occursin("have the same settings", message) && occursin("fund_b", message)
 
     # A betting against beta fund whose ticker Alpaca does not mark easy to borrow -
     hard = copy(universe);
@@ -823,6 +834,12 @@ end
 @testset "load_funds defaults and ticker lists" begin
     funds = menu_load(menu_funds_text, "standard");
     @test funds.deploy == "fund_a"
+
+    # A file without an order_type line uses limit orders, and the line can choose market orders -
+    @test funds.order_type == "limit"
+    market_funds = menu_load(replace(menu_funds_text, "deploy = \"fund_a\"" => "deploy = \"fund_a\"\norder_type = \"market\""; count = 1), "standard");
+    @test market_funds.order_type == "market"
+    @test isequal(market_funds.funds[1], funds.funds[1])
     @test length(funds.funds) == 2
     a = funds.funds[1];
     b = funds.funds[2];
