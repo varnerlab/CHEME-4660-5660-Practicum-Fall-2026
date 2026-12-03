@@ -33,7 +33,9 @@ You will run one of your two funds in your own Alpaca paper account. The `run.jl
 
 ## Run and place a ticket
 
-On each trading day of the paper test, run one of the two paper commands below from the practicum folder after 10:00 AM ET, while the market is open. The first time, the command checks for a fresh account. Each later time, the command asks Alpaca to cancel the open orders of earlier tickets and waits up to 20 seconds for the cancels to finish. It then reads the fills and the positions, and updates the fund's books, its record of cash, shares, USDG tokens, and option positions. Last, the command writes a new ticket using the latest prices and quotes.
+On each trading day of the paper test, run one of the two paper commands below from the practicum folder after 10:00 AM ET, while the market is open. The first time, the command checks for a fresh account.
+
+Each later time, the command asks Alpaca to cancel the open orders of earlier tickets and waits up to 20 seconds for the cancels to finish. When a cancel has not finished by then, the command stops and asks you to run it again in a minute. Otherwise, the command reads the fills and the positions, and updates the fund's books, its record of cash, shares, USDG tokens, and option positions. Last, the command writes a new ticket using the latest prices and quotes.
 
 Right after the 9:30 AM ET open, some stocks have not traded yet. The command leaves such a stock out of the day's prices, but when the fund trades or holds that stock, the command stops and asks you to run it again later.
 

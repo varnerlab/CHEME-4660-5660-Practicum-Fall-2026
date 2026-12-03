@@ -15,7 +15,7 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
    - your response file, `responses/Standard.md`, `responses/Advanced.md`, or `responses/Expert.md`;
    - the whole `logs/paper` folder, if you have started the paper test.
 
-   Your old `config/funds.toml` has no `order_type` line, so its tickets use limit orders. To use market orders, add the line `order_type = "market"` below the `deploy` line. If you use an AI assistant, close it and start it again in the new folder, so that it uses the new order tools.
+   Your old `config/funds.toml` has no `order_type` line, so its tickets use limit orders. To use market orders, add the line `order_type = "market"` below the `deploy` line. If you use an AI assistant, close it and start it again in the new folder, so that it uses the new order tools. If you ran the paper command today in the old folder, run it in the new folder from the next trading day on.
 3. Run the backtest, the stress test, and the report again in the new folder:
 
    ```text
@@ -35,7 +35,7 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
 - The new `julia --project=. --startup-file=no run.jl orders` command lists, cancels, and reprices the open orders, and changes an order to a market order. A changed order gets the tag of its ticket order with `-1`, `-2`, and so on added, and counts with its ticket order.
 - The new file `logs/paper/sent.csv` records each practicum order that `run.jl paper --send` or `run.jl orders` sends, skips, or cancels, and each one that the AI assistant's order tools submit or replace, with Alpaca's status or its reason for a refusal. The `--send` prompt also accepts `yes`.
 - Every date in `logs/paper` is a New York date, whatever the time zone of your computer.
-- The paper command waits up to 20 seconds for its cancels to finish before it reads the account.
+- The paper command waits up to 20 seconds for its cancels to finish before it reads the account, and stops when a cancel has not finished by then.
 - A position outside `data/universe.csv` now stops the paper command with a message that names the position and tells you to close it in the Alpaca paper dashboard.
 
 **The backtest and the stress test**
