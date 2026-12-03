@@ -52,11 +52,11 @@ end
 """Return the JSON text of one order as Alpaca writes it, for the mock of the Alpaca orders endpoints."""
 function tools_order_text(id::String, tag::String, symbol::String; side::String = "buy", qty::String = "1",
     type::String = "limit", limit_price = "1", status::String = "accepted", order_class::String = "",
-    legs = nothing)::String
+    legs = nothing, filled_qty::String = "0")::String
     order = Dict{String,Any}("id" => id, "client_order_id" => tag, "created_at" => "2026-12-03T15:00:00.000000Z",
         "updated_at" => "2026-12-03T15:00:00.000000Z", "submitted_at" => "2026-12-03T15:00:00.000000Z",
         "filled_at" => nothing, "asset_id" => "00000000-0000-0000-0000-000000000000", "symbol" => symbol,
-        "asset_class" => "us_equity", "notional" => nothing, "qty" => qty, "filled_qty" => "0",
+        "asset_class" => "us_equity", "notional" => nothing, "qty" => qty, "filled_qty" => filled_qty,
         "filled_avg_price" => nothing, "order_class" => order_class, "order_type" => type, "type" => type,
         "side" => side, "position_intent" => nothing, "time_in_force" => "day", "limit_price" => limit_price,
         "stop_price" => nothing, "status" => status, "extended_hours" => false, "legs" => legs)
@@ -420,15 +420,100 @@ end
         @test occursin("order is not open", message)
 
         # The rows: the spread with the symbol and side of its ticket order, the stock order, and the refusal. The
-        # orders that are not practicum orders get no row -
+        # refused replacement gets -3, because the row of -2 in sent.csv puts -2 in use. The orders that are not
+        # practicum orders get no row -
         rows = CSV.read(log, DataFrame; types = String, missingstring = nothing)
-        @test rows.tag == ["prac-20261203-03-2", "prac-20261203-01-1", "prac-20261203-03-2"]
+        @test rows.tag == ["prac-20261203-03-2", "prac-20261203-01-1", "prac-20261203-03-3"]
         @test rows.symbol == ["AAPL", "SPY", "AAPL"] && rows.side == ["sell", "buy", "sell"]
         @test rows.qty == ["2", "4", "2"] && rows.type == ["limit", "limit", "limit"]
         @test rows.limit_price == ["-2.5", "717", "-9.99"]
         @test rows.status == ["sent", "sent", "refused"]
         @test rows.message == ["pending_new", "pending_new", "order is not open, it filled"]
         @test all(rows.route .== "assistant")
+    finally
+        with_logger(NullLogger()) do
+            close(mock)
+        end
+    end
+end
+
+@testset "replace_order refuses a practicum order with a fill" begin
+    (mock, client) = tools_mock()
+    try
+        folder = mktempdir()
+        paper = joinpath(folder, "logs", "paper")
+        mkpath(paper)
+        write(joinpath(paper, "ticket-2026-12-03.toml"), TOOLS_TICKET)
+        log = joinpath(paper, "sent.csv")
+        server = AlpacaMCP.build_alpaca_server(Dict{String,Any}("client" => client, "key" => "TEST", "secret" => "TEST",
+            "sent_log" => log))
+
+        # The stock order prac-20261203-01 was replaced three times. Alpaca refused -1, never saw -2, and -3 is open
+        # with 30 of 100 shares filled. sent.csv holds -1 and -3 -
+        write(log, "date,time,tag,symbol,side,qty,type,limit_price,route,status,message\n" *
+            "2026-12-03,10:01:00,prac-20261203-01-1,SPY,buy,100,limit,716,assistant,refused,insufficient buying power\n" *
+            "2026-12-03,10:05:00,prac-20261203-01-3,SPY,buy,100,limit,716.5,assistant,sent,pending_new\n")
+        tools_known["part-1"] = tools_order_text("part-1", "prac-20261203-01-3", "SPY"; qty = "100", filled_qty = "30",
+            limit_price = "716.5", status = "partially_filled")
+
+        # The credit spread's first replacement, with 1 of 2 filled, a USDG order that filled, and an order of the
+        # student's own, with 2 of 5 filled -
+        legs = [tools_leg("leg-1", "AAPL261218C00355000", "sell"), tools_leg("leg-2", "AAPL261218C00360000", "buy")]
+        tools_known["mleg-part"] = tools_order_text("mleg-part", "prac-20261203-03-1", ""; side = "", qty = "2",
+            filled_qty = "1", limit_price = "-2.84", status = "partially_filled", order_class = "mleg", legs = legs)
+        tools_known["full-1"] = tools_order_text("full-1", "prac-20261203-04", "USDG/USD"; qty = "10", filled_qty = "10",
+            status = "filled")
+        tools_known["plain-part"] = tools_order_text("plain-part", "my-order", "KO"; qty = "5", filled_qty = "2",
+            limit_price = "60", status = "partially_filled")
+        empty!(tools_listed)
+        push!(tools_listed, tools_order_text("stock-0", "prac-20261203-01", "SPY"; status = "replaced"))
+        push!(tools_listed, tools_known["part-1"])
+        push!(tools_listed, tools_order_text("mleg-0", "prac-20261203-03", ""; status = "replaced", order_class = "mleg"))
+        push!(tools_listed, tools_known["mleg-part"])
+        empty!(tools_patches)
+
+        # The partly filled stock order: the message gives the fill, the unfilled shares, and the next tag, which
+        # comes after the largest number in use, -3. No replacement goes to Alpaca -
+        message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "part-1",
+            "limit_price" => 717.25)))
+        reason = "the order prac-20261203-01-3 has 30 filled, and replacing a partly filled order can buy or sell " *
+            "more than the ticket asks. Cancel the order with cancel_order, then submit the 70 that have not filled " *
+            "as a new order with the client_order_id prac-20261203-01-4, or run julia --project=. --startup-file=no " *
+            "run.jl orders price prac-20261203-01-3 <limit price> in the practicum folder."
+        @test message == "ArgumentError: " * reason
+        @test isempty(tools_patches)
+
+        # The partly filled spread, a quantity change included -
+        message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "mleg-part",
+            "qty" => 1, "limit_price" => -2.5)))
+        spread_reason = "the order prac-20261203-03-1 has 1 filled, and replacing a partly filled order can buy or " *
+            "sell more than the ticket asks. Cancel the order with cancel_order, then submit the 1 that have not " *
+            "filled as a new order with the client_order_id prac-20261203-03-2, or run julia --project=. " *
+            "--startup-file=no run.jl orders price prac-20261203-03-1 <limit price> in the practicum folder."
+        @test message == "ArgumentError: " * spread_reason
+        @test isempty(tools_patches)
+
+        # A practicum order that filled in full has nothing left to replace -
+        message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "full-1",
+            "limit_price" => 1.0001)))
+        @test message == "ArgumentError: the order prac-20261203-04 has filled all 10, so it has nothing left to replace."
+        @test isempty(tools_patches)
+
+        # An order of the student's own is replaced as before, with no row -
+        @test tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "plain-part",
+            "limit_price" => 61.0))) == ""
+        @test length(tools_patches) == 1 && parse(Float64, tools_patches[1]["limit_price"]) == 61.0
+
+        # Each refusal gets a row under the order's own tag, with the asked-for quantity and price, and the reason -
+        rows = CSV.read(log, DataFrame; types = String, missingstring = nothing)
+        @test nrow(rows) == 5
+        refused = rows[3:5, :]
+        @test refused.tag == ["prac-20261203-01-3", "prac-20261203-03-1", "prac-20261203-04"]
+        @test refused.symbol == ["SPY", "AAPL", "USDG/USD"] && refused.side == ["buy", "sell", "buy"]
+        @test refused.qty == ["100", "1", "10"] && refused.limit_price == ["717.25", "-2.5", "1.0001"]
+        @test all(refused.route .== "assistant") && all(refused.status .== "refused")
+        @test refused.message == [reason, spread_reason,
+            "the order prac-20261203-04 has filled all 10, so it has nothing left to replace."]
     finally
         with_logger(NullLogger()) do
             close(mock)
