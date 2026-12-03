@@ -57,7 +57,7 @@ This way needs no AI assistant. The command below writes the ticket and then ask
 julia --project=. --startup-file=no run.jl paper --send
 ```
 
-To send a ticket that `run.jl paper` already wrote, add the ticket's path to the command, as the paper command prints it. This command writes no new ticket, and it sends only the newest ticket in `logs/paper`.
+To send a ticket that `run.jl paper` already wrote, add the ticket's path to the command, as the paper command prints it. This command writes no new ticket, and it sends only the newest ticket in `logs/paper`, on that ticket's trading day.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send logs/paper/ticket-2026-12-03.md

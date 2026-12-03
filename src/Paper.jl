@@ -3738,13 +3738,18 @@ Send the orders of a ticket that `run.jl paper` already wrote, with a y/n prompt
 
 - An `ArgumentError` when the file is not a ticket that exists, or when the ticket is not the newest ticket in `dir`.
   Each run cancels the open orders of the earlier tickets and writes a newer ticket, so only the newest ticket is sent.
-- A `PaperRequestError` when the credentials file cannot be read (see `paper_client`).
+- An `ArgumentError` when the ticket's date is not the market's latest trading day, the New York date of SPY's latest
+  trade (see `latest_trade_date`). The limit prices and the orders of a ticket are those of its own trading day.
+- A `PaperRequestError` when the credentials file cannot be read (see `paper_client`), or when the latest trade of
+  SPY cannot be read (see `alpaca_call`).
 
 ### Method
 
 1. Find the TOML file of the ticket: a path that ends in `.md` names the TOML file with the same name.
 2. Check that the ticket is the newest ticket in `dir` (see `newest_ticket`).
-3. Send its orders with `send_ticket`, which asks y/n for each order and records each one in `sent.csv`. The fund is
+3. Check that the ticket's date is the market's latest trading day. A ticket written on a weekend carries the date of
+   the last trading day, which is still SPY's latest trade, so it can be sent until the next open.
+4. Send its orders with `send_ticket`, which asks y/n for each order and records each one in `sent.csv`. The fund is
    not called, no ticket is written, and the fund's state does not change.
 
 ### Course references
@@ -3782,10 +3787,22 @@ function send_saved_ticket(path::String; client::Union{Nothing,AlpacaClient} = n
             "run.jl paper --send."));
     end
 
-    # Send the orders, with a y/n prompt for each order -
+    # The client of the paper account -
     if isnothing(client)
         client = paper_client();
     end
+
+    # Only a ticket of the market's latest trading day is sent, because its limit prices and its orders are that day's -
+    ticket_date = get(TOML.parsefile(full_path), "date", nothing);
+    trades = stock_request(client, "trades", ["SPY"], new_york_today(), new_york_today());
+    market_date = latest_trade_date(trades);
+    if ticket_date != market_date
+        throw(ArgumentError("The ticket $(path) is for $(ticket_date), and the market's latest trading day is " *
+            "$(market_date), so its orders are not sent. Write and send a new ticket with julia --project=. " *
+            "--startup-file=no run.jl paper --send."));
+    end
+
+    # Send the orders, with a y/n prompt for each order -
     return send_ticket(client, full_path; confirm = true);
 end
 

@@ -276,6 +276,21 @@ end
     @test basename(newest_ticket(dir)) == "ticket-2026-11-26-10.toml"
     @test newest_ticket(mktempdir()) == ""
 
+    # A ticket of an earlier trading day is refused before any order is sent -
+    rp_mock["day"] = 2
+    stale_dir = mktempdir()
+    (stale_toml, stale_md) = write_ticket(rp_ticket_orders()[1:1], rp_days[1], stale_dir, rp_ticket_book(), rp_quotes)
+    stale_message = try
+        send_saved_ticket(stale_md; client = rp_client, dir = stale_dir)
+        ""
+    catch e
+        sprint(showerror, e)
+    end
+    @test occursin("The ticket $(stale_md) is for 2026-11-25, and the market's latest trading day is 2026-11-27, so " *
+        "its orders are not sent. Write and send a new ticket with julia --project=. --startup-file=no run.jl paper " *
+        "--send.", stale_message)
+    @test length(rp_mock["bodies"]) == 8 && !isfile(joinpath(stale_dir, "sent.csv"))
+
     # A market ticket records an empty limit price -
     market_dir = mktempdir()
     (market_toml, market_md) = write_ticket(rp_ticket_orders()[1:1], Date(2026, 11, 27), market_dir, rp_ticket_book(),
