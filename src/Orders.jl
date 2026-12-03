@@ -31,20 +31,21 @@
 #   7. orders_ticket_file      the ticket in logs/paper that holds the ticket order of a tag
 #   8. orders_ticket_entry     the ticket order of a tag, from the tickets in logs/paper
 #   9. orders_older_ticket     the ticket of a tag, when it is not the newest ticket in logs/paper
-#  10. orders_record           adds the row of one action on a practicum order to sent.csv
-#  11. orders_cancel           cancels one open order, by its tag
-#  12. orders_cancel_all       cancels every open practicum order
-#  13. orders_read             reads one order again, for its latest status and filled quantity
-#  14. orders_round_price      checks a new limit price, and rounds it to the price step of the order
-#  15. orders_price            changes the limit price of one practicum order: a replacement when nothing has filled,
+#  10. orders_older_refusal    refuses a change to an order of an older ticket, and says what to do instead
+#  11. orders_record           adds the row of one action on a practicum order to sent.csv
+#  12. orders_cancel           cancels one open order, by its tag
+#  13. orders_cancel_all       cancels every open practicum order
+#  14. orders_read             reads one order again, for its latest status and filled quantity
+#  15. orders_round_price      checks a new limit price, and rounds it to the price step of the order
+#  16. orders_price            changes the limit price of one practicum order: a replacement when nothing has filled,
 #                              and a cancel and a new limit order for the unfilled quantity otherwise
-#  16. orders_unfilled_text    the words of the messages about a new market or limit order
-#  17. orders_unfilled_entry   the ticket order of a new order that sends the unfilled quantity
-#  18. orders_send_unfilled    sends the unfilled quantity of a practicum order as a new market or limit order
-#  19. orders_replace_unfilled cancels one open practicum order, and sends its unfilled quantity as a new order
-#  20. orders_market           cancels one open practicum order, and sends its unfilled quantity as a market order
-#  21. orders_retry_unfilled   sends the unfilled quantity of a ticket order whose orders are no longer open
-#  22. orders_main             reads the command, and runs it
+#  17. orders_unfilled_text    the words of the messages about a new market or limit order
+#  18. orders_unfilled_entry   the ticket order of a new order that sends the unfilled quantity
+#  19. orders_send_unfilled    sends the unfilled quantity of a practicum order as a new market or limit order
+#  20. orders_replace_unfilled cancels one open practicum order, and sends its unfilled quantity as a new order
+#  21. orders_market           cancels one open practicum order, and sends its unfilled quantity as a market order
+#  22. orders_retry_unfilled   sends the unfilled quantity of a ticket order whose orders are no longer open
+#  23. orders_main             reads the command, and runs it
 #
 # Names used in this file, with their units:
 #   client          AlpacaClient  the client of the paper account, from paper_client in src/Paper.jl
@@ -255,11 +256,13 @@ Find the orders of a ticket order and its replacements at Alpaca: their tags, th
 
 ### Returns
 
-- A named tuple `(alpaca, open, open_status, filled, used)`. The `alpaca` field lists the tags of the ticket order and
-  its replacements at Alpaca. The `open` field keeps the tags of those orders that are still open, and `open_status`
-  gives Alpaca's status of each one, such as `"new"` or `"pending_cancel"`. The `filled` field is the quantity that
-  all of them filled together, in Alpaca's units. The `used` field adds the tags of the same ticket order in
-  `sent.csv`, such as a tag that Alpaca refused, so that `next_replacement_tag` never gives a tag twice.
+- A named tuple `(alpaca, open, open_status, open_type, filled, counted, used)`. The `alpaca` field lists the tags of
+  the ticket order and its replacements at Alpaca. The `open` field keeps the tags of those orders that are still
+  open, `open_status` gives Alpaca's status of each one, such as `"new"` or `"pending_cancel"`, and `open_type` its
+  type, `"limit"` or `"market"`. The `filled` field is the quantity that the orders filled together, in Alpaca's
+  units, and `counted` lists the tags whose fills it adds up. The `used` field adds the tags of the same ticket order
+  in `fills.csv` and `sent.csv`, such as a tag that Alpaca refused, so that `next_replacement_tag` never gives a tag
+  twice.
 
 ### Errors
 
@@ -271,7 +274,9 @@ Read every order that Alpaca received since the day before the tag's date, `prac
 ticket tag (see `ticket_tag`) is the ticket tag of `tag`. The leg rows of a multi-leg order are skipped, because the
 order's own row holds its filled structures. An order is open unless it is done: filled, canceled, expired, rejected,
 or replaced. Add up the filled quantities of all the orders, as `reconcile!` (src/Paper.jl) does for the ticket
-order. Add the tags of the same ticket order in `sent.csv`.
+order. Alpaca's list holds at most 500 orders, so an order of the ticket order can be missing from it. Such an order
+adds the fill of its row in `fills.csv`, when the file has one. Each tag adds its fill once. Add the tags of the same
+ticket order in `fills.csv` and `sent.csv`.
 
 ### Course references
 
@@ -291,6 +296,7 @@ function orders_used_tags(client::AlpacaClient, tag::String, dir::String)::Named
     alpaca_tags = String[];
     open_tags = String[];
     open_statuses = String[];
+    open_types = String[];
     filled = 0.0;
     for k ∈ 1:nrow(listed)
         # A leg row belongs to the order above it -
@@ -308,12 +314,25 @@ function orders_used_tags(client::AlpacaClient, tag::String, dir::String)::Named
         if !(status in done)
             push!(open_tags, listed_tag);
             push!(open_statuses, status);
+            push!(open_types, coalesce(listed.type[k], ""));
         end
         filled = filled + coalesce(listed.filled_qty[k], 0.0);
     end
 
-    # The tags of the same ticket order in sent.csv -
-    used = copy(alpaca_tags);
+    # An order of the ticket order that Alpaca's list left out adds the fill of its row in fills.csv, once -
+    counted = copy(alpaca_tags);
+    fills = read_log(joinpath(dir, "fills.csv"));
+    for k ∈ 1:nrow(fills)
+        fills_tag = string(fills.tag[k]);
+        if ticket_tag(fills_tag) != base || fills_tag in counted || fills.status[k] == "not placed"
+            continue;
+        end
+        push!(counted, fills_tag);
+        filled = filled + Float64(fills.filled[k]);
+    end
+
+    # The tags of the same ticket order in fills.csv and sent.csv -
+    used = copy(counted);
     sent = read_log(joinpath(dir, "sent.csv"));
     for k ∈ 1:nrow(sent)
         sent_tag = string(sent.tag[k]);
@@ -321,7 +340,8 @@ function orders_used_tags(client::AlpacaClient, tag::String, dir::String)::Named
             push!(used, sent_tag);
         end
     end
-    return (alpaca = alpaca_tags, open = open_tags, open_status = open_statuses, filled = filled, used = used);
+    return (alpaca = alpaca_tags, open = open_tags, open_status = open_statuses, open_type = open_types, filled = filled,
+        counted = counted, used = used);
 end
 
 """
@@ -452,6 +472,55 @@ function orders_older_ticket(dir::String, tag::String)::String
         return "";
     end
     return "logs/paper/" * basename(ticket_file);
+end
+
+"""
+    orders_older_refusal(dir::String, tag::String, is_open::Bool) -> Bool
+
+Refuse a change to an order of a ticket that is not the newest ticket in a folder, with a message that says what to
+do instead.
+
+### Arguments
+
+- `dir`: The folder of the tickets, such as `logs/paper`.
+- `tag`: The tag of a practicum order, such as `"prac-20261203-02"` or its replacement `"prac-20261203-02-1"`.
+- `is_open`: `true` for an open order, which the command would change, and `false` for an order that is no longer
+  open, whose unfilled quantity the command would send again.
+
+### Returns
+
+- `true` when the order belongs to an older ticket (see `orders_older_ticket`), after the refusal is printed: for an
+  open order, the command that cancels it, and for an order that is no longer open, the command that places the
+  fund's orders for today. Otherwise `false`, and nothing is printed.
+
+### Method
+
+The price and market commands check before they ask y/n, and again after the answer, right before any cancel, new
+price, or new order, because a run of the paper command can write a newer ticket while the question waits.
+
+### Course references
+
+None. This function reads the tickets and uses no method from the lectures.
+"""
+function orders_older_refusal(dir::String, tag::String, is_open::Bool)::Bool
+
+    # An order of the newest ticket, or of no ticket, is not refused -
+    older = orders_older_ticket(dir, tag);
+    if older == ""
+        return false;
+    end
+
+    # An open order can still be canceled. An order that is no longer open is replaced by today's orders -
+    if is_open
+        println("The order $(tag) belongs to the ticket $(older), which is not the newest ticket in logs/paper, so the " *
+            "order was not changed. To cancel the order, run julia --project=. --startup-file=no run.jl orders cancel " *
+            "$(tag).");
+    else
+        println("The order $(tag) belongs to the ticket $(older), which is not the newest ticket in logs/paper, so no " *
+            "new order was sent. To place the fund's orders for today, run julia --project=. --startup-file=no run.jl " *
+            "paper --send.");
+    end
+    return true;
 end
 
 """
@@ -852,8 +921,8 @@ Change the limit price of one practicum order, after a y/n question.
 1. A tag that no open order has goes to `orders_retry_unfilled`, which sends the unfilled quantity of a canceled
    practicum order as a new limit order.
 2. Only an open limit order with a `prac-` tag can change its price. An order of a ticket that is not the newest
-   ticket in `dir` is not changed (see `orders_older_ticket`), and `orders cancel` still cancels it. Check and round
-   the price with `orders_round_price`.
+   ticket in `dir` is not changed (see `orders_older_refusal`), and `orders cancel` still cancels it. The check runs
+   again after the y/n answer, before any cancel or new price. Check and round the price with `orders_round_price`.
 3. Read the order again with `orders_read`, because it can fill at any time. An order without a fill is replaced:
    ask with `answer_is_yes`, read the order once more, and send `MyReplaceOrderEndpointModel`. The new order gets the
    tag of `next_replacement_tag`, and Alpaca's reply gives its status.
@@ -883,11 +952,7 @@ function orders_price(client::AlpacaClient, orders::DataFrame, tag::String, pric
     end
 
     # An order of an older ticket is not changed. The newest ticket ordered what the fund needs now -
-    older = orders_older_ticket(dir, tag);
-    if older != ""
-        println("The order $(tag) belongs to the ticket $(older), which is not the newest ticket in logs/paper, so the " *
-            "order was not changed. To cancel the order, run julia --project=. --startup-file=no run.jl orders cancel " *
-            "$(tag).");
+    if orders_older_refusal(dir, tag, true)
         return nothing;
     end
     if orders.type[k] != "limit"
@@ -933,6 +998,9 @@ function orders_price(client::AlpacaClient, orders::DataFrame, tag::String, pric
             println("Nothing was changed.");
             return nothing;
         end
+        if orders_older_refusal(dir, tag, true)
+            return nothing;
+        end
         orders_replace_unfilled(client, fresh, 1, entry, new_tag, dir; limit_price = rounded, cancel_wait = cancel_wait);
         return nothing;
     end
@@ -942,6 +1010,11 @@ function orders_price(client::AlpacaClient, orders::DataFrame, tag::String, pric
         "$(orders.limit_price[k]) to $(rounded). The new order gets the tag $(new_tag).");
     if !answer_is_yes("Change the price?")
         println("Nothing was changed.");
+        return nothing;
+    end
+
+    # A run of the paper command can write a newer ticket while the question waits -
+    if orders_older_refusal(dir, tag, true)
         return nothing;
     end
 
@@ -1259,7 +1332,8 @@ Cancel one open practicum order, and send its unfilled quantity as a market orde
 1. A tag that no open order has goes to `orders_retry_unfilled`, which sends the unfilled quantity of a practicum order
    that a cancel or a refused market order left behind.
 2. The order needs a `prac-` tag and its ticket order in the newest ticket of `logs/paper` (see
-   `orders_older_ticket`), so that the market order opens or closes the same legs. This covers stock, ETF, USDG,
+   `orders_older_refusal`, which runs again after the y/n answer), so that the market order opens or closes the same
+   legs. This covers stock, ETF, USDG,
    one-leg option, multi-leg, and closing orders. The `orders cancel` command still cancels an order of an older
    ticket.
 3. Ask with `answer_is_yes`. Cancel the order, wait for the cancel, and send the unfilled quantity as a market order
@@ -1287,11 +1361,7 @@ function orders_market(client::AlpacaClient, orders::DataFrame, tag::String, dir
     end
 
     # An order of an older ticket is not changed. The newest ticket ordered what the fund needs now -
-    older = orders_older_ticket(dir, tag);
-    if older != ""
-        println("The order $(tag) belongs to the ticket $(older), which is not the newest ticket in logs/paper, so the " *
-            "order was not changed. To cancel the order, run julia --project=. --startup-file=no run.jl orders cancel " *
-            "$(tag).");
+    if orders_older_refusal(dir, tag, true)
         return nothing;
     end
     entry = orders_ticket_entry(dir, tag);
@@ -1308,6 +1378,11 @@ function orders_market(client::AlpacaClient, orders::DataFrame, tag::String, dir
         "quantity that has not filled as a market order with the tag $(new_tag).");
     if !answer_is_yes("Switch this order to a market order?")
         println("Nothing was changed.");
+        return nothing;
+    end
+
+    # A run of the paper command can write a newer ticket while the question waits -
+    if orders_older_refusal(dir, tag, true)
         return nothing;
     end
 
@@ -1349,12 +1424,13 @@ new order that Alpaca refused, rejected, or never received.
    with `prac-`, prints how to list the open orders.
 2. Send nothing when the order filled, or when it is not done yet, such as an order whose cancel Alpaca has not
    finished. A done order is canceled, expired, rejected, or replaced.
-3. Send nothing for an order of a ticket that is not the newest ticket in `dir` (see `orders_older_ticket`), because
-   the newest ticket ordered what the fund needs now.
+3. Send nothing for an order of a ticket that is not the newest ticket in `dir` (see `orders_older_refusal`),
+   because the newest ticket ordered what the fund needs now. The check runs again after the y/n answer.
 4. Read the ticket order and its replacements at Alpaca with `orders_used_tags`. Send nothing while one of them is
-   still open, because it can still fill, and give the command that changes that order.
+   still open, because it can still fill. Give the command that changes that order: a new price or a switch to market
+   for a limit order, and a cancel for a market order.
 5. The quantity to send is the ticket's quantity, in Alpaca's units, less what the ticket order and its replacements
-   filled together. So the retry sends the same quantity from any tag of the ticket order, and the ticket order and
+   filled together, with the fills in `fills.csv` of the orders that Alpaca's list left out. So the retry sends the same quantity from any tag of the ticket order, and the ticket order and
    its replacements never order more than the ticket's quantity.
 6. Check and round a limit price with `orders_round_price`, ask with `answer_is_yes`, then send the quantity with
    `orders_send_unfilled`, with the tag of `next_replacement_tag`.
@@ -1406,11 +1482,7 @@ function orders_retry_unfilled(client::AlpacaClient, tag::String, dir::String;
     end
 
     # An order of an older ticket sends nothing. The newest ticket ordered what the fund needs now -
-    older = orders_older_ticket(dir, tag);
-    if older != ""
-        println("The order $(tag) belongs to the ticket $(older), which is not the newest ticket in logs/paper, so no " *
-            "new order was sent. To send the newest ticket, run julia --project=. --startup-file=no run.jl paper " *
-            "--send logs/paper/$(basename(newest_ticket(dir))).");
+    if orders_older_refusal(dir, tag, false)
         return nothing;
     end
 
@@ -1436,11 +1508,17 @@ function orders_retry_unfilled(client::AlpacaClient, tag::String, dir::String;
         if open_status == "pending_cancel" || open_status == "pending_replace"
             println("$(named) still has the status $(open_status), so no $(text.kind) was sent. Run $(text.command) " *
                 "again in a minute.");
-        else
-            open_text = orders_unfilled_text(open_tag, limit_price);
-            println("$(named) is still open, with the status $(open_status), so no $(text.kind) was sent. To change " *
-                "the order $(open_tag), run $(open_text.command).");
+            return nothing;
         end
+
+        # A limit order can get a new price, or switch to market. A market order has no price to change, so it can
+        # only be canceled -
+        next_step = "To change the order $(open_tag), run " * orders_unfilled_text(open_tag, limit_price).command * ".";
+        if used.open_type[1] == "market"
+            next_step = "To cancel the order $(open_tag), run julia --project=. --startup-file=no run.jl orders cancel " *
+                "$(open_tag).";
+        end
+        println("$(named) is still open, with the status $(open_status), so no $(text.kind) was sent. " * next_step);
         return nothing;
     end
 
@@ -1450,13 +1528,15 @@ function orders_retry_unfilled(client::AlpacaClient, tag::String, dir::String;
         ticket_qty = ticket_qty * entry["legs"][1]["ratio"];
     end
 
-    # The quantity that the ticket order and its replacements filled, with this order's fill when Alpaca's list left the
-    # order out, and the quantity they did not fill. Nine digits keep the fraction of a token -
+    # The quantity that the ticket order and its replacements filled, with this order's fill when neither Alpaca's list
+    # nor fills.csv holds the order, and the quantity they did not fill. Nine digits keep the fraction of a token -
     chain_filled = used.filled;
-    if !(tag in used.alpaca)
+    chain_count = length(used.counted);
+    if !(tag in used.counted)
         chain_filled = chain_filled + orders.filled[1];
+        chain_count = chain_count + 1;
     end
-    chain = length(used.alpaca) > 1;
+    chain = chain_count > 1;
     remaining = round(ticket_qty - chain_filled; digits = 9);
     if remaining <= 0.0
         if chain
@@ -1490,6 +1570,11 @@ function orders_retry_unfilled(client::AlpacaClient, tag::String, dir::String;
     end
     if !answer_is_yes("Send this $(text.kind)?")
         println("Nothing was sent.");
+        return nothing;
+    end
+
+    # A run of the paper command can write a newer ticket while the question waits -
+    if orders_older_refusal(dir, tag, false)
         return nothing;
     end
     orders_send_unfilled(client, orders, 1, entry, new_tag, remaining, dir; limit_price = rounded);

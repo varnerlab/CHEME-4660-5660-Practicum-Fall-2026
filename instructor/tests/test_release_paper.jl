@@ -126,6 +126,16 @@ try
     @test occursin("    today::Date = new_york_today(), cancel_wait::Real = 20.0)::Nothing", text)
     @test !occursin("Hour(5))", text)
     @test occursin("Date(new_york_time(received))", text)
+
+    # Without a latest trade of SPY, the message gives the full command and when to run it -
+    message = try
+        latest_trade_date(DataFrame(symbol = String[], timestamp = DateTime[]))
+        ""
+    catch e
+        sprint(showerror, e)
+    end
+    @test message == "ArgumentError: Alpaca returned no latest trade of SPY, so the paper command cannot date the " *
+        "ticket. Run julia --project=. --startup-file=no run.jl paper again during market hours, after 10:00 AM ET."
 end
 
 # ---------------------------------------------------------------------------------------------------------
@@ -691,13 +701,14 @@ end
     @test length(rp_mock["bodies"]) == posts + 1 && rp_mock["bodies"][end]["qty"] == "2"
     @test rp_mock["bodies"][end]["client_order_id"] == "prac-20261125-02-1"
 
-    # Now the open replacement can still fill, so a third try sends nothing and names the command that changes it -
+    # Now the open market replacement can still fill, so a third try sends nothing and names the command that cancels
+    # it -
     out = rp_with_answers("y\n") do
         orders_main(["market", "prac-20261125-02"]; client = rp_client, dir = dir)
     end
     @test occursin("The replacement order prac-20261125-02-1 of the ticket order prac-20261125-02 is still open, with " *
-        "the status accepted, so no market order was sent. To change the order prac-20261125-02-1, run julia " *
-        "--project=. --startup-file=no run.jl orders market prac-20261125-02-1.", out.printed)
+        "the status accepted, so no market order was sent. To cancel the order prac-20261125-02-1, run julia " *
+        "--project=. --startup-file=no run.jl orders cancel prac-20261125-02-1.", out.printed)
     @test length(rp_mock["bodies"]) == posts + 1
 
     # A market order that Alpaca refuses is recorded, and the retry takes the next free tag -
@@ -747,8 +758,8 @@ end
             orders_main(words; client = rp_client, dir = dir)
         end
         @test occursin("The order $(first_tag) belongs to the ticket logs/paper/ticket-2026-11-25.toml, which is not " *
-            "the newest ticket in logs/paper, so no new order was sent. To send the newest ticket, run julia " *
-            "--project=. --startup-file=no run.jl paper --send logs/paper/ticket-2026-11-25-2.toml.", out.printed)
+            "the newest ticket in logs/paper, so no new order was sent. To place the fund's orders for today, run julia " *
+            "--project=. --startup-file=no run.jl paper --send.", out.printed)
     end
     @test isempty(rp_mock["bodies"])
 
@@ -790,7 +801,8 @@ end
     end
 
     # A later replacement canceled with 2 of its 6 filled leaves 4 of the ticket's 10. The retry from the replacement's
-    # tag sends the 4. The new order is open, so a retry from the ticket order's tag sends nothing and names it -
+    # tag sends the 4. The new market order is open, so a retry from the ticket order's tag sends nothing and names the
+    # command that cancels it -
     rp_reset!()
     dir = mktempdir()
     write_ticket(spy, day, dir, new_book(100_000.0), rp_quotes)
@@ -808,8 +820,8 @@ end
         orders_main(["market", "prac-20261125-01"]; client = rp_client, dir = dir)
     end
     @test occursin("The replacement order prac-20261125-01-2 of the ticket order prac-20261125-01 is still open, with " *
-        "the status accepted, so no market order was sent. To change the order prac-20261125-01-2, run julia " *
-        "--project=. --startup-file=no run.jl orders market prac-20261125-01-2.", out.printed)
+        "the status accepted, so no market order was sent. To cancel the order prac-20261125-01-2, run julia " *
+        "--project=. --startup-file=no run.jl orders cancel prac-20261125-01-2.", out.printed)
     @test length(rp_mock["bodies"]) == 1
 
     # The original was replaced at a new price, and Alpaca rejected the replacement with no fill. The price command
@@ -842,6 +854,68 @@ end
     end
     @test occursin("The ticket order prac-20261125-01 and its replacements filled the 10 that the ticket ordered, so no " *
         "market order was sent.", out.printed)
+    @test isempty(rp_mock["bodies"])
+
+    # A paper run writes a newer ticket while the question waits. After the yes answer, the market and price commands
+    # refuse the order of the older ticket, with no cancel, no new price, and no new order -
+    open_message(t) = "The order $(t) belongs to the ticket logs/paper/ticket-2026-11-25.toml, which is not the newest " *
+        "ticket in logs/paper, so the order was not changed. To cancel the order, run julia --project=. " *
+        "--startup-file=no run.jl orders cancel $(t)."
+    closed_message(t) = "The order $(t) belongs to the ticket logs/paper/ticket-2026-11-25.toml, which is not the " *
+        "newest ticket in logs/paper, so no new order was sent. To place the fund's orders for today, run julia " *
+        "--project=. --startup-file=no run.jl paper --send."
+    for (words, status, filled, expected) ∈ ((["market", "prac-20261125-01"], "canceled", 0.0, closed_message),
+        (["market", "prac-20261125-01"], "new", 0.0, open_message),
+        (["price", "prac-20261125-01", "716.5"], "new", 0.0, open_message),
+        (["price", "prac-20261125-01", "716.5"], "partially_filled", 4.0, open_message))
+        rp_reset!()
+        dir = mktempdir()
+        write_ticket(spy, day, dir, new_book(100_000.0), rp_quotes)
+        rp_add_order!("prac-20261125-01", "SPY", "buy", 10.0; status = status, filled = filled, limit_price = 716.89)
+        race_dir = dir
+        rp_mock["list_hook"] = function ()
+            write_ticket(spy, day, race_dir, new_book(100_000.0), rp_quotes)
+            return nothing
+        end
+        out = rp_with_answers("y\n") do
+            orders_main(words; client = rp_client, dir = dir)
+        end
+        @test isnothing(rp_mock["list_hook"]) && isfile(joinpath(dir, "ticket-2026-11-25-2.toml"))
+        @test occursin("?", out.printed) && occursin(expected("prac-20261125-01"), out.printed)
+        @test isempty(rp_mock["bodies"]) && isempty(rp_mock["patches"]) && !any(startswith.(rp_mock["targets"], "DELETE"))
+    end
+
+    # Alpaca's list of at most 500 orders left out the original, whose 4 filled shares fills.csv holds. The retry of its
+    # rejected replacement counts them, and sends 6, not 10 -
+    rp_reset!()
+    dir = mktempdir()
+    write_ticket(spy, day, dir, new_book(100_000.0), rp_quotes)
+    write(joinpath(dir, "fills.csv"), "date,tag,symbol,side,ordered,filled,average_price,status,matched\n" *
+        "$(day),prac-20261125-01,SPY,buy,10.0,4.0,716.89,partially_filled,true\n")
+    rp_add_order!("prac-20261125-01-1", "SPY", "buy", 6.0; status = "rejected", filled = 0.0, type = "market",
+        limit_price = nothing)
+    out = rp_with_answers("y\n") do
+        orders_main(["market", "prac-20261125-01-1"]; client = rp_client, dir = dir)
+    end
+    @test occursin("The ticket order prac-20261125-01 and its replacements are no longer open, and together they " *
+        "filled 4 of the 10 that the ticket ordered. Send the unfilled quantity, 6, as a market order with the tag " *
+        "prac-20261125-01-2.", out.printed)
+    @test length(rp_mock["bodies"]) == 1 && rp_mock["bodies"][1]["qty"] == "6"
+    @test rp_mock["bodies"][1]["client_order_id"] == "prac-20261125-01-2"
+
+    # An open market replacement has no price to change, so a price retry names the command that cancels it -
+    rp_reset!()
+    dir = mktempdir()
+    write_ticket(spy, day, dir, new_book(100_000.0), rp_quotes)
+    rp_add_order!("prac-20261125-01", "SPY", "buy", 10.0; status = "canceled", filled = 4.0, limit_price = 716.89)
+    rp_add_order!("prac-20261125-01-1", "SPY", "buy", 6.0; status = "accepted", filled = 0.0, type = "market",
+        limit_price = nothing)
+    out = rp_with_answers("y\n") do
+        orders_main(["price", "prac-20261125-01", "717"]; client = rp_client, dir = dir)
+    end
+    @test occursin("The replacement order prac-20261125-01-1 of the ticket order prac-20261125-01 is still open, with " *
+        "the status accepted, so no new limit order was sent. To cancel the order prac-20261125-01-1, run julia " *
+        "--project=. --startup-file=no run.jl orders cancel prac-20261125-01-1.", out.printed)
     @test isempty(rp_mock["bodies"])
 end
 
@@ -890,11 +964,11 @@ end
         "ticket's quantity as ordered and counts with that ticket order.", html)
 
     # The lead gives the rule of the ticket orders, and the next paragraph gives the rule of the replacement orders -
-    @test occursin("An order with the tag of its ticket order is matched when it has the symbol, the side, and the " *
-        "quantity of that ticket order.", html)
-    @test occursin("A replacement order matches by the rule in the next paragraph.</p>" *
-        "<p class=\"note\">A replacement order, whose tag adds", replace(html, r">\s+<" => "><"))
-    @test !occursin("A matched order has the tag", html)
+    @test occursin("0 orders are not matched. An order with the tag of its ticket order is matched when it has the " *
+        "symbol, the side, and the quantity of that ticket order. A replacement order matches by the rule in the next " *
+        "paragraph. Every other order is not matched, such as an order that Alpaca never received or an order without " *
+        "a ticket tag.</p><p class=\"note\">A replacement order, whose tag adds", replace(html, r">\s+<" => "><"))
+    @test !occursin("differs from its ticket order", html)
 
     # Each row's label comes from its own status: the replacement -01-1 filled its 6 shares, so it reads Filled -
     replacement_row = split(split(html, "<code>prac-20261125-01-1</code>")[2], "</tr>")[1]
@@ -1199,27 +1273,62 @@ end
     rp_reset!()
     dir = mktempdir()
 
-    # The Markdown file of the ticket cannot be written, so the first run stops after the TOML file of the ticket,
-    # before the state and the row of books.csv -
-    md_path = joinpath(dir, "ticket-$(rp_days[1]).md")
-    mkdir(md_path)
+    # The Markdown file of the ticket cannot be written, because a folder holds the name of its temporary file. The
+    # first run stops after the TOML file of the ticket, before the state and the row of books.csv -
+    md_temporary = joinpath(dir, ".ticket-$(rp_days[1]).md.tmp")
+    mkdir(md_temporary)
     failed = rp_run(rp_fund_a, dir)
     @test failed.error !== nothing
-    @test isfile(joinpath(dir, "ticket-$(rp_days[1]).toml"))
+    @test isfile(joinpath(dir, "ticket-$(rp_days[1]).toml")) && !isfile(joinpath(dir, "ticket-$(rp_days[1]).md"))
     @test !isfile(joinpath(dir, "state.toml")) && !isfile(joinpath(dir, "books.csv"))
 
-    # Once the Markdown file can be written, the next run on the same day runs as a first run -
-    rm(md_path)
+    # Once the Markdown file can be written, the next run on the same day runs as a first run, and it leaves no
+    # temporary file -
+    rm(md_temporary)
     rerun = rp_run(rp_fund_a, dir)
     @test rerun.error === nothing
     @test nrow(rp_box.read_log(joinpath(dir, "books.csv"))) == 1
     @test rp_box.load_day_start(dir).date == rp_days[1]
+    @test !any(startswith.(readdir(dir), "."))
 
     # A completed run of this release is not taken for the earlier release either: its state.toml records the day's
     # start, so a second run on the same day writes a second ticket -
     again = rp_run(rp_fund_a, dir)
     @test again.error === nothing
     @test nrow(rp_box.read_log(joinpath(dir, "books.csv"))) == 2
+end
+
+@testset "a first run offers its ticket only after the state and the row of books.csv" begin
+    rp_reset!()
+    dir = mktempdir()
+
+    # A normal run writes its files whole and leaves no temporary file -
+    first = rp_run(rp_fund_a, dir)
+    @test first.error === nothing
+    @test !any(startswith.(readdir(dir), "."))
+    @test findfirst("Wrote the ticket", first.printed)[1] < findfirst("To place the orders", first.printed)[1]
+
+    # The row of books.csv cannot be written, so the run stops after the ticket and the state, and it prints no line
+    # that places the ticket -
+    rp_reset!()
+    dir = mktempdir()
+    mkdir(joinpath(dir, "books.csv"))
+    printed_path = tempname()
+    caught = open(printed_path, "w") do output
+        redirect_stdout(output) do
+            try
+                rp_box.paper_run(rp_fund_a, rp_settings; send = false, client = rp_client, dir = dir,
+                    today = rp_days[1], cancel_wait = 2.0)
+                nothing
+            catch e
+                e
+            end
+        end
+    end
+    printed = read(printed_path, String)
+    @test caught !== nothing
+    @test occursin("Wrote the ticket", printed) && !occursin("To place the orders", printed)
+    @test isfile(joinpath(dir, "state.toml")) && isfile(joinpath(dir, "ticket-$(rp_days[1]).toml"))
 end
 
 @testset "a paper run writes market orders" begin

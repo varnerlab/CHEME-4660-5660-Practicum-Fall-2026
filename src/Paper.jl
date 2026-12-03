@@ -64,48 +64,49 @@
 #  42. entry_summary       one line that says what an order of the ticket trades
 #  43. order_arguments     the arguments of one order for its MCP tool, as JSON text
 #  44. ticket_markdown     the text of the Markdown file of a ticket
-#  45. write_ticket        writes the ticket: the TOML file and the Markdown file
-#  46. send_order          sends one order of the ticket through Alpaca.jl
-#  47. answer_is_yes       asks a question in the terminal, and reads a y or n answer
-#  48. record_sent         adds one row to sent.csv, the record of each practicum order sent, skipped, canceled, or
+#  45. write_whole_file    writes a file through a temporary file, so that no run reads it partly written
+#  46. write_ticket        writes the ticket: the TOML file and the Markdown file
+#  47. send_order          sends one order of the ticket through Alpaca.jl
+#  48. answer_is_yes       asks a question in the terminal, and reads a y or n answer
+#  49. record_sent         adds one row to sent.csv, the record of each practicum order sent, skipped, canceled, or
 #                          refused
-#  49. record_sent_entry   adds the row of one ticket order to sent.csv
-#  50. send_ticket         sends the orders of a ticket, with a y/n prompt for each, and records each one in sent.csv
-#  51. newest_ticket       the newest ticket in a folder
-#  52. send_saved_ticket   sends a ticket that run.jl paper already wrote: run.jl paper --send <ticket>
-#  53. read_log            reads one log of the paper test, such as fills.csv
-#  54. append_log          adds rows at the end of one log
-#  55. ticket_orders       the orders of every ticket in a folder, in Alpaca's units
-#  56. alpaca_orders       one row for each order in Alpaca's orders table, with the legs joined
-#  57. orders_with_legs    puts the legs of each multi-leg order under the order, when the list left them out
-#  58. fill_status         the status of one order in the fills log, such as "partially_filled"
-#  59. leg_pairs           the legs of an order as symbol and side pairs, in alphabetical order
-#  60. wait_for_cancels    waits up to 20 seconds for Alpaca to finish the cancels of some orders
-#  61. reconcile!          matches Alpaca's orders and their replacements to the tickets by tag, and cancels the open
+#  50. record_sent_entry   adds the row of one ticket order to sent.csv
+#  51. send_ticket         sends the orders of a ticket, with a y/n prompt for each, and records each one in sent.csv
+#  52. newest_ticket       the newest ticket in a folder
+#  53. send_saved_ticket   sends a ticket that run.jl paper already wrote: run.jl paper --send <ticket>
+#  54. read_log            reads one log of the paper test, such as fills.csv
+#  55. append_log          adds rows at the end of one log
+#  56. ticket_orders       the orders of every ticket in a folder, in Alpaca's units
+#  57. alpaca_orders       one row for each order in Alpaca's orders table, with the legs joined
+#  58. orders_with_legs    puts the legs of each multi-leg order under the order, when the list left them out
+#  59. fill_status         the status of one order in the fills log, such as "partially_filled"
+#  60. leg_pairs           the legs of an order as symbol and side pairs, in alphabetical order
+#  61. wait_for_cancels    waits up to 20 seconds for Alpaca to finish the cancels of some orders
+#  62. reconcile!          matches Alpaca's orders and their replacements to the tickets by tag, and cancels the open
 #                          practicum orders
-#  62. last_run_date       the date of the last run, from books.csv
-#  63. distribution_rows   the ledger rows of the cash dividends on the positions the fund holds
-#  64. interest_dates      the days on which Alpaca charged interest
-#  65. dividend_payments   the dividends Alpaca paid or charged itself, from its DIV activities
-#  66. paid_distributions  the distributions of the ledger that a DIV activity paid
-#  67. distribution_guard  drops or reverses a distribution that Alpaca paid itself
-#  68. interest_reversal_rows reverses the margin interest of the days an INT activity covers
-#  69. daily_rows          the ledger rows of the USDG reward and of margin interest, one for each day
-#  70. update_ledger!      books the income and the interest since the last run into ledger.csv
-#  71. usd_text            writes an amount in USD with commas, such as 98,900.00
-#  72. fresh_account_check checks that the paper account is fresh before the first run
-#  73. held_tickers_check  checks that the universe holds every stock, ETF, and option underlying the account holds
-#  74. unfinished_cancels_check stops the run while a practicum order of an earlier ticket is still open
-#  75. earlier_release_ticket today's ticket, when a completed run of the earlier release wrote it
-#  76. weekly_options_check checks that each ticker of a wheel fund lists weekly options
-#  77. drop_unheld_calls   leaves out each call sale that the shares the account holds do not cover yet
-#  78. state_types         the Julia types the state file can hold, by name
-#  79. typed_state_entries converts the entries of a state that TOML read back to the Julia type of each entry
-#  80. load_state          reads the fund's state from the last run, each entry in its own type
-#  81. load_day_start      reads the fund's state as it was before the first run of the last run's date
-#  82. check_state         checks that the state file can hold each entry of the fund's state
-#  83. save_state          writes the fund's state, and its state before the day's first run, for the next run
-#  84. paper_run           runs one day of the paper test
+#  63. last_run_date       the date of the last run, from books.csv
+#  64. distribution_rows   the ledger rows of the cash dividends on the positions the fund holds
+#  65. interest_dates      the days on which Alpaca charged interest
+#  66. dividend_payments   the dividends Alpaca paid or charged itself, from its DIV activities
+#  67. paid_distributions  the distributions of the ledger that a DIV activity paid
+#  68. distribution_guard  drops or reverses a distribution that Alpaca paid itself
+#  69. interest_reversal_rows reverses the margin interest of the days an INT activity covers
+#  70. daily_rows          the ledger rows of the USDG reward and of margin interest, one for each day
+#  71. update_ledger!      books the income and the interest since the last run into ledger.csv
+#  72. usd_text            writes an amount in USD with commas, such as 98,900.00
+#  73. fresh_account_check checks that the paper account is fresh before the first run
+#  74. held_tickers_check  checks that the universe holds every stock, ETF, and option underlying the account holds
+#  75. unfinished_cancels_check stops the run while a practicum order of an earlier ticket is still open
+#  76. earlier_release_ticket today's ticket, when a completed run of the earlier release wrote it
+#  77. weekly_options_check checks that each ticker of a wheel fund lists weekly options
+#  78. drop_unheld_calls   leaves out each call sale that the shares the account holds do not cover yet
+#  79. state_types         the Julia types the state file can hold, by name
+#  80. typed_state_entries converts the entries of a state that TOML read back to the Julia type of each entry
+#  81. load_state          reads the fund's state from the last run, each entry in its own type
+#  82. load_day_start      reads the fund's state as it was before the first run of the last run's date
+#  83. check_state         checks that the state file can hold each entry of the fund's state
+#  84. save_state          writes the fund's state, and its state before the day's first run, for the next run
+#  85. paper_run           runs one day of the paper test
 #
 # Names used in this file, with their units:
 #   PAPER_ENDPOINT  String        the address of Alpaca's paper trading API, the only endpoint the paper test uses
@@ -229,7 +230,7 @@
 #   zeros(Int, n)                   a list of n whole-number zeros
 #   searchsortedlast(dates, day)    the position of the last date on or before day in the sorted list
 #   searchsortedfirst(dates, day)   the position of the first date on or after day in the sorted list
-#   mktemp(dir)                    the path and open stream of a new temporary file in dir
+#   mv(from, to; force = true)      moves a file, and replaces a file already at to
 
 # Alpaca.jl talks to the paper account. The other packages read and write the tables, the dates, the ticket, and the
 # logs -
@@ -1031,8 +1032,8 @@ Find the New York date of SPY's latest trade, which is today in the paper view.
 
 ### Errors
 
-- An `ArgumentError` when the table has no trade of SPY. The message says to run the command again during market
-  hours.
+- An `ArgumentError` when the table has no trade of SPY. The message says to run the paper command again during
+  market hours.
 
 ### Method
 
@@ -1053,7 +1054,7 @@ function latest_trade_date(trades::DataFrame)::Date
     end
     if row == 0
         throw(ArgumentError("Alpaca returned no latest trade of SPY, so the paper command cannot date the ticket. Run " *
-            "the command again during market hours, after 10:00 AM ET."));
+            "julia --project=. --startup-file=no run.jl paper again during market hours, after 10:00 AM ET."));
     end
 
     # The New York date of the trade -
@@ -3229,6 +3230,38 @@ function ticket_markdown(entries::Vector{Dict{String,Any}}, date::Date, number::
 end
 
 """
+    write_whole_file(path::String, text::String) -> Nothing
+
+Write a file through a temporary file in the same folder, so that no run reads the file partly written.
+
+### Arguments
+
+- `path`: The path of the file, such as `logs/paper/ticket-2026-12-03.toml`.
+- `text`: The whole text of the file.
+
+### Returns
+
+- `nothing`. The file at `path` holds `text`.
+
+### Method
+
+Write the text to `.<name>.tmp` beside the file, such as `.ticket-2026-12-03.toml.tmp`, then move it to `path` with
+`mv(...; force = true)`, which replaces an older file of the same name. The leading dot keeps the temporary file out of
+every search for `ticket-*.toml`. A run that stops while it writes leaves only the temporary file, and the file at
+`path` is either whole or absent.
+
+### Course references
+
+None. This function writes a file and uses no method from the lectures.
+"""
+function write_whole_file(path::String, text::String)::Nothing
+    temporary = joinpath(dirname(path), "." * basename(path) * ".tmp");
+    write(temporary, text);
+    mv(temporary, path; force = true);
+    return nothing;
+end
+
+"""
     write_ticket(orders::Vector{Order}, date::Date, dir::String, book::Book, quotes::DataFrame;
         notes::Vector{String} = String[], order_type::String = "limit") -> Tuple{String,String}
 
@@ -3258,7 +3291,7 @@ Write the day's ticket: a TOML file for the sender and a Markdown file for an AI
 3. Give each order the next tag of the day, `prac-YYYYMMDD-NN`, and build its entry of the order type with
    `ticket_entry`. An order without a quote is left out, and its note goes into the ticket.
 4. Write the TOML file with the date, the ticket number, the notes, and the orders, and write the Markdown file with
-   `ticket_markdown`.
+   `ticket_markdown`. Each file is written whole with `write_whole_file`.
 
 ### Course references
 
@@ -3307,15 +3340,16 @@ function write_ticket(orders::Vector{Order}, date::Date, dir::String, book::Book
         end
     end
 
-    # The TOML file: the date, the ticket number, the notes, and the orders -
+    # The TOML file: the date, the ticket number, the notes, and the orders. Each file is written whole, so that a run
+    # that stops while it writes leaves no partly written ticket -
     ticket = Dict{String,Any}("date" => date, "number" => files.number, "notes" => ticket_notes, "orders" => entries);
-    io = open(files.toml_path, "w");
+    io = IOBuffer();
     println(io, "# The ticket of $(date): the fund's orders for the day. Each tag is the order's client_order_id at Alpaca.");
     TOML.print(io, ticket; sorted = true);
-    close(io);
+    write_whole_file(files.toml_path, String(take!(io)));
 
     # The Markdown file -
-    write(files.md_path, ticket_markdown(entries, date, files.number, ticket_notes; order_type = order_type));
+    write_whole_file(files.md_path, ticket_markdown(entries, date, files.number, ticket_notes; order_type = order_type));
     return (files.toml_path, files.md_path);
 end
 
@@ -5798,9 +5832,9 @@ Write the fund's state to `state.toml`, for the next run of the paper test.
 
 ### Method
 
-Write the entries and their Julia types, in the tables `values` and `types`, to a temporary file beside `state.toml`.
-With a `start_date`, also write the table `day_start`: the date, and the entries and the types of `start_state`. Once
-the file is complete, replace `state.toml` with it.
+Write the entries and their Julia types, in the tables `values` and `types`. With a `start_date`, also write the table
+`day_start`: the date, and the entries and the types of `start_state`. The file is written whole with
+`write_whole_file`, which replaces `state.toml` only once the new file is complete.
 
 ### Course references
 
@@ -5821,19 +5855,13 @@ function save_state(dir::String, state::Dict{String,Any}; start_date::Union{Noth
     mkpath(dir);
 
     # Write the whole state before replacing the old file -
-    (path, io) = mktemp(dir);
-    try
-        println(io, "# The fund's state between runs of run.jl paper. values holds each entry, and types the Julia type of each.");
-        if !isnothing(start_date)
-            println(io, "# day_start holds the state before the first run of the date day_start.date, for a later run on that date.");
-        end
-        TOML.print(io, file; sorted = true);
-        close(io);
-        Base.Filesystem.rename(path, joinpath(dir, "state.toml"));
-    finally
-        close(io);
-        rm(path; force = true);
+    io = IOBuffer();
+    println(io, "# The fund's state between runs of run.jl paper. values holds each entry, and types the Julia type of each.");
+    if !isnothing(start_date)
+        println(io, "# day_start holds the state before the first run of the date day_start.date, for a later run on that date.");
     end
+    TOML.print(io, file; sorted = true);
+    write_whole_file(joinpath(dir, "state.toml"), String(take!(io)));
     return nothing;
 end
 
@@ -5897,16 +5925,17 @@ day's ticket.
    `check_orders`. Collect their notes and check that the state fits in `state.toml`. Leave out each call that the
    shares the account holds do not cover yet with `drop_unheld_calls`, because Alpaca refuses such a call.
 8. Snap the option legs to the listed contracts, read the quotes, and write the ticket of `order_type` orders with
-   `write_ticket`, with the notes of the view, the margin call, the fund, the checks, and the snaps. Print the line to
-   type into the AI assistant, started in the practicum folder, and the command that sends this ticket from the
-   terminal (see `send_saved_ticket`).
+   `write_ticket`, with the notes of the view, the margin call, the fund, the checks, and the snaps.
 9. Save the fund's state with `save_state`, with every entry that `fund_orders` left in it, such as `"ξ_history"`
    and `"wheel_stage"`, and the state before the first run of the view date. Then add the day's row to `books.csv`:
    Alpaca's equity, the income and the interest of the ledger, and the fund value, which is Alpaca's equity plus the
    income less the interest. The state comes first, so that a run stopped before the row of `books.csv` is never
    taken for a run of the earlier release (see `earlier_release_ticket`). Both are written before the orders are sent,
    so that a run stopped during the prompts still counts as a run.
-10. With `send`, send the ticket with `send_ticket`.
+10. Only after step 9 is the ticket placed. Without `send`, print the line to type into the AI assistant, started in
+    the practicum folder, and the command that sends this ticket from the terminal (see `send_saved_ticket`). With
+    `send`, send the ticket with `send_ticket`. A run that stops before step 9 is done never offers its ticket, so the
+    next run still finds a fresh account.
 
 ### Course references
 
@@ -6023,21 +6052,20 @@ function paper_run(fund::NamedTuple, settings::NamedTuple; send::Bool = false, o
     (toml_path, md_path) = write_ticket(snapped, view.date, dir, book, quotes; notes = notes, order_type = order_type);
     println("Wrote the ticket ", md_path);
 
-    # A run that does not send the ticket says how to place its orders, with an AI assistant or from the terminal -
+    # 9. The fund's state with the state before the view date's first run, and the day's row of books.csv -
+    equity = Float64(account.equity[1]);
+    save_state(dir, state; start_date = view.date, start_state = start_state);
+    append_log(joinpath(dir, "books.csv"), DataFrame(date = [view.date], alpaca_equity = [equity],
+        income = [book.income], interest = [book.interest], fund_value = [equity + book.income - book.interest]));
+
+    # 10. Only now is the ticket placed: a run that does not send it says how to place its orders, with an AI
+    # assistant or from the terminal, and a run with send sends it through Alpaca.jl, with a y/n prompt for each order -
     if !send
         println("To place the orders, start Claude Code or Codex in the practicum folder and type: Place the orders in " *
             relpath(md_path, _ROOT) * ".");
         println("To place the orders from the terminal without an AI assistant, run julia --project=. " *
             "--startup-file=no run.jl paper --send " * relpath(md_path, _ROOT) * ", which asks y or n for each order.");
     end
-
-    # 9. The day's row of books.csv, and the fund's state with the state before the view date's first run -
-    equity = Float64(account.equity[1]);
-    save_state(dir, state; start_date = view.date, start_state = start_state);
-    append_log(joinpath(dir, "books.csv"), DataFrame(date = [view.date], alpaca_equity = [equity],
-        income = [book.income], interest = [book.interest], fund_value = [equity + book.income - book.interest]));
-
-    # 10. Send the ticket through Alpaca.jl, with a y/n prompt for each order -
     if send
         send_ticket(client, toml_path; confirm = true);
     end
