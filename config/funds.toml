@@ -89,7 +89,8 @@ fixed_income = "SGOV"
 fixed_income_weight = 0.40
 
 # The fund does not borrow to buy stock: the equity sleeve holds 1.0 times its share of the equity. The leverage is
-# from 1.0 to 2.0, and only the equity sleeve reads it. With leverage = 1.0, the fund never buys more than its cash.
+# from 1.0 to 2.0, and only the equity sleeve reads it. With leverage = 1.0, the fund buys shares only with its cash.
+# A put that is assigned can still buy shares with a loan, because SGOV and TLT shares also secure short puts.
 leverage = 1.0
 
 # ------------------------------------------------------------------------------------------------------------------
