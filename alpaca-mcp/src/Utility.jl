@@ -192,7 +192,8 @@ end
     credentials_path(root::String) -> String
 
 The path to the credentials file. When the environment variable `ALPACA_CREDENTIALS` holds a path, the server uses
-that file. Otherwise, the server uses `~/.alpaca/apidata.toml`, the same file that `run.jl paper` reads.
+that file. Otherwise, the server uses `~/.alpaca/apidata.toml`, the same file that `run.jl paper` reads. A variable
+that is set but empty counts as unset, because the host configurations pass it as an empty value when it is not set.
 
 ### Arguments
 - `root::String`: the server folder, e.g., `ALPACA_MCP_ROOT`. The path does not depend on it.
@@ -202,7 +203,11 @@ that file. Otherwise, the server uses `~/.alpaca/apidata.toml`, the same file th
 """
 function credentials_path(root::String)::String
 
-    # the environment variable comes first -
+    # the environment variable comes first. An empty value counts as unset: .mcp.json and alpaca-mcp/.mcp.json pass
+    # "ALPACA_CREDENTIALS": "${ALPACA_CREDENTIALS:-}", and Claude Code expands that to an empty value when you have
+    # not set the variable. The default is needed, because Claude Code refuses a ${VAR} that is not set. The server
+    # cannot tell this empty value from one you set, so stopping on it would stop every server that uses the default
+    # file -
     path = get(ENV, "ALPACA_CREDENTIALS", "");
     if (isempty(path) == false)
         return expanduser(path);

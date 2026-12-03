@@ -744,7 +744,7 @@ end
 # The limit price of a multi-leg order can be negative, which is a credit. The replacement of a practicum order keeps
 # the tag of its ticket order with a number added: prac-20261203-02 becomes prac-20261203-02-1, and a second
 # replacement becomes prac-20261203-02-2. A practicum order with a fill, another quantity, or another tag is refused
-# before any replacement -
+# before any replacement, and so is a practicum tag for an order that is not a practicum order -
 function _replace_order(arguments::AbstractDict, configuration::AbstractDict)::Dict{String,Any}
 
     # read the arguments -
@@ -799,8 +799,9 @@ function _replace_order(arguments::AbstractDict, configuration::AbstractDict)::D
     end
 
     # a practicum order with a fill is not replaced, because Alpaca's replacement of a partly filled order can buy or
-    # sell more than the ticket asks. The refusal gets a row under the order's own tag, and the message gives the
-    # run.jl orders command, which cancels the order, waits for the cancel, and sends the unfilled quantity -
+    # sell more than the ticket asks. The refusal gets a row under the order's own tag. The message gives the run.jl
+    # orders command for the order's type, which cancels the order, waits for the cancel, and sends the unfilled
+    # quantity: price for a limit order, and market for a market order -
     ordered = _row_number(order, "qty");
     filled = _row_number(order, "filled_qty");
     if (_practicum_tag(old_tag) == true && isnothing(filled) == false && filled > 0)
@@ -811,19 +812,25 @@ function _replace_order(arguments::AbstractDict, configuration::AbstractDict)::D
             reason = "the order $(old_tag) has $(_log_number(filled)) filled, and replacing a partly filled order " *
                 "can buy or sell more than the ticket asks. In the practicum folder, run julia --project=. " *
                 "--startup-file=no run.jl orders price $(old_tag) <limit price>, which cancels the order, waits for " *
-                "the cancel, and sends the quantity that has not filled as a new order.";
+                "the cancel, and sends the quantity that has not filled as a new limit order.";
+            if (_row_text(order, "type") == "market")
+                reason = "the order $(old_tag) has $(_log_number(filled)) filled, and replacing a partly filled " *
+                    "order can buy or sell more than the ticket asks. In the practicum folder, run julia --project=. " *
+                    "--startup-file=no run.jl orders market $(old_tag), which cancels the order, waits for the " *
+                    "cancel, and sends the quantity that has not filled as a new market order.";
+            end
         end
         _record_order(configuration, refusal, "refused", reason);
         throw(ArgumentError(reason));
     end
 
-    # the replacement of a practicum order keeps the quantity of its ticket order. Any other qty is refused, with a
-    # row under the order's own tag -
+    # the replacement of a practicum order keeps the order's quantity, which can be the unfilled part of its ticket
+    # order. Any other qty is refused, with a row under the order's own tag -
     if (_practicum_tag(old_tag) == true && isnothing(qty) == false && isnothing(ordered) == false && qty != ordered)
         refusal = (tag = old_tag, symbol = record_symbol, side = _row_text(order, "side"), qty = record_qty,
             type = _row_text(order, "type"), limit_price = record_price, structure = structure);
-        reason = "the order $(old_tag) is a practicum order, so its replacement keeps the quantity " *
-            "$(_log_number(ordered)) of the ticket order. Leave out qty.";
+        reason = "the order $(old_tag) is a practicum order, so its replacement keeps the order's quantity, " *
+            "$(_log_number(ordered)). Leave out qty.";
         _record_order(configuration, refusal, "refused", reason);
         throw(ArgumentError(reason));
     end
@@ -841,6 +848,17 @@ function _replace_order(arguments::AbstractDict, configuration::AbstractDict)::D
             throw(ArgumentError(reason));
         end
         client_order_id = next_tag;
+    end
+
+    # an order that is not a practicum order cannot take a practicum tag, because its replacement would count with a
+    # ticket order that it never belonged to. The refusal writes no row: neither tag belongs to a ticket -
+    if (_practicum_tag(old_tag) == false && _practicum_tag(client_order_id) == true)
+        order_name = old_tag;
+        if (isempty(order_name) == true)
+            order_name = order_id;
+        end
+        throw(ArgumentError("the order $(order_name) is not a practicum order, so its replacement cannot take a tag " *
+            "that starts with prac-. Choose another client_order_id, or leave it out."));
     end
     record = (tag = client_order_id, symbol = record_symbol, side = _row_text(order, "side"), qty = record_qty,
         type = _row_text(order, "type"), limit_price = record_price, structure = structure);
@@ -1067,10 +1085,11 @@ function _add_orders_tools!(tools::Array{MyMCPToolModel,1})::Nothing
         description = "Replace an open order of the paper account with new values, and return the new order, which has a new " *
             "identifier. Give at least one change. The new order of a practicum order gets the tag of its ticket order " *
             "with the next number added, e.g., prac-20261203-02-1 for prac-20261203-02, and the server adds a row for it " *
-            "to logs/paper/sent.csv. A practicum order with a fill cannot be replaced: run julia --project=. " *
-            "--startup-file=no run.jl orders price <tag> <limit price> in the practicum folder. Alpaca answers " *
-            "\"pending replacement\" when the order is replaced or canceled again before Alpaca has accepted the last " *
-            "change: wait, and try again.",
+            "to logs/paper/sent.csv. A practicum order that has partly filled cannot be replaced: in the practicum " *
+            "folder, run julia --project=. --startup-file=no run.jl orders price <tag> <limit price> for a limit " *
+            "order, or julia --project=. --startup-file=no run.jl orders market <tag> for a market order. Alpaca " *
+            "answers \"pending replacement\" when the order is replaced or canceled again before Alpaca has accepted " *
+            "the last change: wait, and try again.",
         inputschema = _input_schema(properties, ["order_id"]), handler = _replace_order)));
 
     properties = Dict{String,Any}();
