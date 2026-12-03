@@ -158,7 +158,7 @@ Every date and time in these files is New York time, whatever the time zone of y
 | `date`, `number` | The trading day of the ticket, and its number on that day: `1` for the first ticket, `2` for the second. |
 | `notes` | The ticket's notes, such as an option moved to a listed contract or a dropped order. |
 | `orders` | One table for each order, with the keys below. |
-| `tag` | `prac-`, the date, and the order's number, counted across the day's tickets, such as `prac-20261203-01`. |
+| `tag` | The prefix `prac-`, the date, and the order's number, counted across the day's tickets, such as `prac-20261203-01`. |
 | `asset` | `stock` for a stock or ETF, `crypto` for USDG, or `option`. |
 | `symbol`, `side`, `qty` | The ticker, `USDG/USD`, or the underlying of an option order; `buy` or `sell`; and the quantity: shares, tokens, or option structures. Each leg of an option order trades `qty` times its `ratio` contracts. |
 | `type`, `limit_price` | `limit` or `market`, and the limit price (USD), which a market order leaves out. |
