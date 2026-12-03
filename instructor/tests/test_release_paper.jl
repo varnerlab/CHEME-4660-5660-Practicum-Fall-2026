@@ -1273,18 +1273,24 @@ end
     rp_reset!()
     dir = mktempdir()
 
-    # The Markdown file of the ticket cannot be written, because a folder holds the name of its temporary file. The
-    # first run stops after the TOML file of the ticket, before the state and the row of books.csv -
-    md_temporary = joinpath(dir, ".ticket-$(rp_days[1]).md.tmp")
-    mkdir(md_temporary)
+    # The Markdown file of the ticket cannot be moved into place, because a folder that cannot be removed holds its
+    # name. The first run stops after the TOML file of the ticket, before the state and the row of books.csv, and it
+    # removes the temporary file of the Markdown file -
+    md_path = joinpath(dir, "ticket-$(rp_days[1]).md")
+    locked = joinpath(md_path, "locked")
+    mkpath(locked)
+    write(joinpath(locked, "keep"), "")
+    chmod(locked, 0o555)
     failed = rp_run(rp_fund_a, dir)
+    chmod(locked, 0o755)
     @test failed.error !== nothing
-    @test isfile(joinpath(dir, "ticket-$(rp_days[1]).toml")) && !isfile(joinpath(dir, "ticket-$(rp_days[1]).md"))
+    @test isfile(joinpath(dir, "ticket-$(rp_days[1]).toml")) && isdir(md_path)
     @test !isfile(joinpath(dir, "state.toml")) && !isfile(joinpath(dir, "books.csv"))
+    @test !any(startswith.(readdir(dir), "."))
 
     # Once the Markdown file can be written, the next run on the same day runs as a first run, and it leaves no
     # temporary file -
-    rm(md_temporary)
+    rm(md_path; recursive = true)
     rerun = rp_run(rp_fund_a, dir)
     @test rerun.error === nothing
     @test nrow(rp_box.read_log(joinpath(dir, "books.csv"))) == 1
@@ -1329,6 +1335,42 @@ end
     @test caught !== nothing
     @test occursin("Wrote the ticket", printed) && !occursin("To place the orders", printed)
     @test isfile(joinpath(dir, "state.toml")) && isfile(joinpath(dir, "ticket-$(rp_days[1]).toml"))
+end
+
+@testset "without a trade of SPY, the message gives the command that was run" begin
+    rp_reset!()
+    dir = mktempdir()
+    first = rp_run(rp_fund_a, dir)
+    @test first.error === nothing
+    md_path = joinpath(dir, "ticket-$(rp_days[1]).md")
+    rp_mock["no_spy_trade"] = true
+
+    # The send of a saved ticket names that send again, with the path as given -
+    message = try
+        send_saved_ticket(md_path; client = rp_client, dir = dir)
+        ""
+    catch e
+        sprint(showerror, e)
+    end
+    @test message == "ArgumentError: Alpaca returned no latest trade of SPY, so the paper command cannot date the " *
+        "ticket. Run julia --project=. --startup-file=no run.jl paper --send $(md_path) again during market hours, " *
+        "after 10:00 AM ET."
+    @test isempty(rp_mock["bodies"])
+
+    # A paper run, and the check of a run of the earlier release, name the paper command -
+    paper_message = "ArgumentError: Alpaca returned no latest trade of SPY, so the paper command cannot date the " *
+        "ticket. Run julia --project=. --startup-file=no run.jl paper again during market hours, after 10:00 AM ET."
+    rp_mock["day"] = 2
+    @test sprint(showerror, rp_run(rp_fund_a, dir).error) == paper_message
+    rp_mock["day"] = 1
+    rp_box.save_state(dir, rp_box.load_state(dir))
+    guard_message = try
+        rp_box.earlier_release_ticket(rp_client, dir)
+        ""
+    catch e
+        sprint(showerror, e)
+    end
+    @test guard_message == paper_message
 end
 
 @testset "a paper run writes market orders" begin

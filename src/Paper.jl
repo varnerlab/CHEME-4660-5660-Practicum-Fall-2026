@@ -231,6 +231,7 @@
 #   searchsortedlast(dates, day)    the position of the last date on or before day in the sorted list
 #   searchsortedfirst(dates, day)   the position of the first date on or after day in the sorted list
 #   mv(from, to; force = true)      moves a file, and replaces a file already at to
+#   getpid(), time_ns()             the number of this Julia process, and a clock in nanoseconds
 
 # Alpaca.jl talks to the paper account. The other packages read and write the tables, the dates, the ticket, and the
 # logs -
@@ -1018,13 +1019,15 @@ function view_tickers(tickers::Vector{String})::Vector{String}
 end
 
 """
-    latest_trade_date(trades::DataFrame) -> Date
+    latest_trade_date(trades::DataFrame; command::String = "julia --project=. --startup-file=no run.jl paper") -> Date
 
 Find the New York date of SPY's latest trade, which is today in the paper view.
 
 ### Arguments
 
 - `trades`: The latest trades, from `MyStockLatestTradesEndpointModel`, with the columns `symbol` and `timestamp` (UTC).
+- `command`: The full command that you ran, for the message without a trade of SPY. The default is the paper
+  command, and `send_saved_ticket` gives `run.jl paper --send` with the path of the ticket.
 
 ### Returns
 
@@ -1032,8 +1035,8 @@ Find the New York date of SPY's latest trade, which is today in the paper view.
 
 ### Errors
 
-- An `ArgumentError` when the table has no trade of SPY. The message says to run the paper command again during
-  market hours.
+- An `ArgumentError` when the table has no trade of SPY. The message says to run `command` again during market
+  hours.
 
 ### Method
 
@@ -1043,7 +1046,7 @@ Convert the UTC time of the trade to New York time with `new_york_time`, and tak
 
 None. This function reads a date and uses no method from the lectures.
 """
-function latest_trade_date(trades::DataFrame)::Date
+function latest_trade_date(trades::DataFrame; command::String = "julia --project=. --startup-file=no run.jl paper")::Date
 
     # Find SPY's latest trade -
     row = 0;
@@ -1054,7 +1057,7 @@ function latest_trade_date(trades::DataFrame)::Date
     end
     if row == 0
         throw(ArgumentError("Alpaca returned no latest trade of SPY, so the paper command cannot date the ticket. Run " *
-            "julia --project=. --startup-file=no run.jl paper again during market hours, after 10:00 AM ET."));
+            "$(command) again during market hours, after 10:00 AM ET."));
     end
 
     # The New York date of the trade -
@@ -3245,19 +3248,29 @@ Write a file through a temporary file in the same folder, so that no run reads t
 
 ### Method
 
-Write the text to `.<name>.tmp` beside the file, such as `.ticket-2026-12-03.toml.tmp`, then move it to `path` with
-`mv(...; force = true)`, which replaces an older file of the same name. The leading dot keeps the temporary file out of
-every search for `ticket-*.toml`. A run that stops while it writes leaves only the temporary file, and the file at
-`path` is either whole or absent.
+Write the text to a temporary file beside the file, such as `.ticket-2026-12-03.toml.4242.81234567.tmp`, then move it
+to `path` with `mv(...; force = true)`, which replaces an older file of the same name. The leading dot keeps the
+temporary file out of every search for `ticket-*.toml`. The process number and the clock in its name give each call
+its own temporary file, so that two runs at once never write the same one. A write or a move that fails removes the
+temporary file. The file at `path` is either whole or absent.
 
 ### Course references
 
 None. This function writes a file and uses no method from the lectures.
 """
 function write_whole_file(path::String, text::String)::Nothing
-    temporary = joinpath(dirname(path), "." * basename(path) * ".tmp");
-    write(temporary, text);
-    mv(temporary, path; force = true);
+
+    # The temporary file of this call, beside the file -
+    temporary = joinpath(dirname(path), "." * basename(path) * "." * string(getpid()) * "." * string(time_ns()) * ".tmp");
+
+    # Write the text, and move the file into place. A write or a move that fails removes the temporary file -
+    try
+        write(temporary, text);
+        mv(temporary, path; force = true);
+    catch
+        rm(temporary; force = true);
+        rethrow();
+    end
     return nothing;
 end
 
@@ -3831,7 +3844,7 @@ function send_saved_ticket(path::String; client::Union{Nothing,AlpacaClient} = n
     # Only a ticket of the market's latest trading day is sent, because its limit prices and its orders are that day's -
     ticket_date = get(TOML.parsefile(full_path), "date", nothing);
     trades = stock_request(client, "trades", ["SPY"], new_york_today(), new_york_today());
-    market_date = latest_trade_date(trades);
+    market_date = latest_trade_date(trades; command = "julia --project=. --startup-file=no run.jl paper --send $(path)");
     if ticket_date != market_date
         throw(ArgumentError("The ticket $(path) is for $(ticket_date), and the market's latest trading day is " *
             "$(market_date), so its orders are not sent. Write and send a new ticket with julia --project=. " *
