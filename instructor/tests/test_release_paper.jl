@@ -439,6 +439,179 @@ end
     @test rp_mock["patches"][end]["client_order_id"] == "prac-20261125-02-3"
 end
 
+# The ticket of the tests of a price change on an order with a fill: a stock, USDG, a credit spread, a put buy-back,
+# and two more stock orders -
+function rp_fill_ticket_orders()::Vector{Order}
+    return [Order(:stock, "SPY", :buy, 10.0, Leg[], "", "equity sleeve"),
+        Order(:crypto, "USDG/USD", :buy, 10.0, Leg[], "", "fixed income sleeve"),
+        Order(:option, "AAPL", :sell, 4.0, [Leg("AAPL", :call, 355.0, rp_expiration, :sell, 1),
+            Leg("AAPL", :call, 360.0, rp_expiration, :buy, 1)], "", "bear call spread"),
+        Order(:option, "SPY", :buy, 3.0, [Leg("SPY", :put, 575.0, rp_expiration, :buy, 1)], "", "buy back the puts"),
+        Order(:stock, "SPY", :buy, 2.0, Leg[], "", "equity sleeve"),
+        Order(:stock, "SPY", :buy, 4.0, Leg[], "", "equity sleeve")]
+end
+function rp_fill_ticket(dir::String)
+    book = new_book(100_000.0)
+    push!(book.options, OptionPosition("SPY", :put, 575.0, rp_expiration, -3))
+    write_ticket(rp_fill_ticket_orders(), Date(2026, 11, 25), dir, book, rp_quotes)
+    return nothing
+end
+
+@testset "orders: price of an order with a fill" begin
+    rp_reset!()
+    dir = mktempdir()
+    rp_fill_ticket(dir)
+    rp_add_order!("prac-20261125-01", "SPY", "buy", 10.0; status = "partially_filled", filled = 4.0, limit_price = 716.89)
+    rp_add_order!("prac-20261125-02", "USDG/USD", "buy", 10.0; status = "partially_filled", filled = 3.0, limit_price = 1.0)
+    rp_add_order!("prac-20261125-03", "", "sell", 4.0; status = "partially_filled", filled = 1.0, limit_price = -2.84,
+        legs = [("AAPL261218C00355000", "sell"), ("AAPL261218C00360000", "buy")])
+    rp_add_order!("prac-20261125-04", "SPY261218P00575000", "buy", 3.0; status = "partially_filled", filled = 1.0,
+        limit_price = 1.11, intent = "buy_to_close")
+    rp_add_order!("prac-20261125-05", "SPY", "buy", 2.0; limit_price = 716.89)
+    rp_add_order!("prac-20261125-06", "SPY", "buy", 4.0; limit_price = 716.89)
+
+    # An order without a fill still gets the replacement, and no cancel -
+    rp_with_answers("y\n") do
+        orders_main(["price", "prac-20261125-05", "716.5"]; client = rp_client, dir = dir)
+    end
+    @test length(rp_mock["patches"]) == 1 && rp_mock["patches"][1]["client_order_id"] == "prac-20261125-05-1"
+    @test !any(startswith.(rp_mock["targets"], "DELETE"))
+
+    # A stock order with 4 of 10 filled is canceled. The cancel finishes with 5 filled, and the 5 that did not fill go
+    # out as a new limit order at the new price -
+    rp_mock["cancel_after"] = 1
+    rp_mock["cancel_fills"]["prac-20261125-01"] = 5.0
+    out = rp_with_answers("y\n") do
+        orders_main(["price", "prac-20261125-01", "716.5"]; client = rp_client, dir = dir)
+    end
+    @test occursin("The order prac-20261125-01, buy 10 of SPY, has 4 filled, so the price change cancels " *
+        "prac-20261125-01 and sends " *
+        "the 6 that has not filled as a new limit order at 716.5 with the tag prac-20261125-01-1.", out.printed)
+    @test occursin("Sent prac-20261125-01-1: buy 5 of SPY at a limit of 716.5. Alpaca's status: accepted.", out.printed)
+    @test length(rp_mock["patches"]) == 1
+    @test count(startswith.(rp_mock["targets"], "DELETE /v2/orders/" * rp_mock["orders"][1]["id"])) == 1
+    body = rp_mock["bodies"][end]
+    @test body["client_order_id"] == "prac-20261125-01-1" && body["type"] == "limit" && body["qty"] == "5"
+    @test parse(Float64, string(body["limit_price"])) == 716.5 && body["symbol"] == "SPY"
+    rows = rp_sent(dir)
+    @test rows.tag[2:3] == ["prac-20261125-01", "prac-20261125-01-1"] && rows.status[2:3] == ["canceled", "sent"]
+    @test rows.message[2:3] == ["canceled", "accepted"] && all(rows.route[2:3] .== "orders")
+    @test rows.type[2:3] == ["limit", "limit"] && rows.limit_price[2:3] == [716.89, 716.5] && rows.qty[2:3] == [10.0, 5.0]
+
+    # USDG, a credit spread, and a closing put with a fill go out the same way, each at its rounded price -
+    rp_mock["cancel_after"] = 0
+    for (tag, price) ∈ (("prac-20261125-02", "0.99996"), ("prac-20261125-03", "-2.904"), ("prac-20261125-04", "1.2"))
+        rp_with_answers("y\n") do
+            orders_main(["price", tag, price]; client = rp_client, dir = dir)
+        end
+    end
+    @test length(rp_mock["patches"]) == 1
+    (usdg, spread, put) = rp_mock["bodies"][(end - 2):end]
+    @test usdg["symbol"] == "USDG/USD" && usdg["time_in_force"] == "gtc" && usdg["type"] == "limit" && usdg["qty"] == "7"
+    @test parse(Float64, string(usdg["limit_price"])) == 1.0
+    @test spread["order_class"] == "mleg" && spread["type"] == "limit" && spread["qty"] == "3"
+    @test parse(Float64, string(spread["limit_price"])) == -2.9
+    @test [leg["position_intent"] for leg ∈ spread["legs"]] == ["sell_to_open", "buy_to_open"]
+    @test put["symbol"] == "SPY261218P00575000" && put["position_intent"] == "buy_to_close" && put["type"] == "limit"
+    @test put["qty"] == "2" && parse(Float64, string(put["limit_price"])) == 1.2
+    rows = rp_sent(dir)
+    @test rows.status[4:9] == ["canceled", "sent", "canceled", "sent", "canceled", "sent"]
+    @test rows.tag[[5, 7, 9]] == ["prac-20261125-02-1", "prac-20261125-03-1", "prac-20261125-04-1"]
+    @test rows.limit_price[[5, 7, 9]] == [1.0, -2.9, 1.2] && rows.symbol[7] == "AAPL" && rows.qty[7] == 3.0
+
+    # An order that fills while the question waits is canceled instead of replaced -
+    rp_mock["read_fills"]["prac-20261125-06"] = (2, 1.0)
+    out = rp_with_answers("y\n") do
+        orders_main(["price", "prac-20261125-06", "716.0"]; client = rp_client, dir = dir)
+    end
+    @test occursin("Change prac-20261125-06, buy 4 of SPY, from a limit of 716.89 to 716.0.", out.printed)
+    @test occursin("The order prac-20261125-06 filled 1 while you answered, so the price change cancels " *
+        "prac-20261125-06 and sends the quantity that has not filled as a new limit order at 716.0 with the tag " *
+        "prac-20261125-06-1.", out.printed)
+    @test length(rp_mock["patches"]) == 1
+    @test rp_mock["bodies"][end]["client_order_id"] == "prac-20261125-06-1" && rp_mock["bodies"][end]["qty"] == "3"
+    @test rp_mock["bodies"][end]["type"] == "limit"
+
+    # A cancel that does not finish in time sends nothing. The same command later sends the unfilled quantity once -
+    rp_reset!()
+    dir = mktempdir()
+    rp_fill_ticket(dir)
+    rp_add_order!("prac-20261125-01", "SPY", "buy", 10.0; status = "partially_filled", filled = 4.0, limit_price = 716.89)
+    rp_mock["cancel_after"] = -1
+    out = rp_with_answers("y\n") do
+        orders_main(["price", "prac-20261125-01", "716.5"]; client = rp_client, dir = dir, cancel_wait = 0.6)
+    end
+    @test occursin("Alpaca has not finished the cancel of prac-20261125-01 (status pending_cancel), so no new limit " *
+        "order was sent. Run julia --project=. --startup-file=no run.jl orders price prac-20261125-01 716.5 again in " *
+        "a minute.", out.printed)
+    @test isempty(rp_mock["bodies"])
+    rp_mock["orders"][1]["status"] = "canceled"
+    out = rp_with_answers("y\n") do
+        orders_main(["price", "prac-20261125-01", "716.5"]; client = rp_client, dir = dir)
+    end
+    @test occursin("The order prac-20261125-01 is canceled with 6 unfilled. Send the unfilled quantity as a new limit " *
+        "order at 716.5 with the tag prac-20261125-01-1.", out.printed)
+    @test length(rp_mock["bodies"]) == 1 && rp_mock["bodies"][1]["qty"] == "6" && rp_mock["bodies"][1]["type"] == "limit"
+    out = rp_with_answers("y\n") do
+        orders_main(["price", "prac-20261125-01", "716.5"]; client = rp_client, dir = dir)
+    end
+    @test occursin("The order prac-20261125-01-1 already replaced prac-20261125-01, so no new limit order was sent.",
+        out.printed)
+    @test length(rp_mock["bodies"]) == 1
+
+    # A cancel that fills the rest sends nothing, and a new limit order that Alpaca refuses is recorded with the
+    # command that sends it again -
+    rp_add_order!("prac-20261125-05", "SPY", "buy", 2.0; status = "partially_filled", filled = 1.0, limit_price = 716.89)
+    rp_add_order!("prac-20261125-06", "SPY", "buy", 4.0; status = "partially_filled", filled = 1.0, limit_price = 716.89)
+    rp_mock["cancel_after"] = 0
+    rp_mock["cancel_fills"]["prac-20261125-05"] = 2.0
+    out = rp_with_answers("y\n") do
+        orders_main(["price", "prac-20261125-05", "716.5"]; client = rp_client, dir = dir)
+    end
+    @test occursin("The order prac-20261125-05 has no unfilled quantity, so no new limit order was sent.", out.printed)
+    rp_mock["refuse_symbols"] = ["SPY"]
+    out = rp_with_answers("y\n") do
+        orders_main(["price", "prac-20261125-06", "716.5"]; client = rp_client, dir = dir)
+    end
+    @test occursin("The new limit order prac-20261125-06-1 was not placed.", out.printed)
+    @test occursin("To send the unfilled quantity again, run julia --project=. --startup-file=no run.jl orders price " *
+        "prac-20261125-06 716.5.", out.printed)
+    rows = rp_sent(dir)
+    @test rows.tag[end] == "prac-20261125-06-1" && rows.status[end] == "refused" && rows.type[end] == "limit"
+    @test rows.limit_price[end] == 716.5 && rows.message[end] == "insufficient buying power, the order needs more cash"
+end
+
+@testset "orders: a price change with a fill counts once in the next run" begin
+    rp_reset!()
+    dir = mktempdir()
+    day = Date(2026, 11, 25)
+    write_ticket([Order(:stock, "SPY", :buy, 10.0, Leg[], "", "equity sleeve")], day, dir, new_book(100_000.0), rp_quotes)
+
+    # The order filled 4 of 10, and its cancel finishes with 5. The new limit order fills the other 5 -
+    rp_add_order!("prac-20261125-01", "SPY", "buy", 10.0; status = "partially_filled", filled = 4.0, limit_price = 716.89)
+    rp_mock["cancel_fills"]["prac-20261125-01"] = 5.0
+    rp_with_answers("y\n") do
+        orders_main(["price", "prac-20261125-01", "716.5"]; client = rp_client, dir = dir)
+    end
+    @test rp_mock["orders"][end]["client_order_id"] == "prac-20261125-01-1" && rp_mock["orders"][end]["qty"] == "5"
+    rp_mock["orders"][end]["status"] = "filled"
+    rp_mock["orders"][end]["filled_qty"] = "5"
+
+    # The next run matches both orders to the ticket order, and their fills add up to the ticket's 10 shares -
+    rows = redirect_stdout(devnull) do
+        reconcile!(rp_client, dir; today = day + Day(1), cancel_wait = 1.0)
+    end
+    @test sort(rows.tag) == ["prac-20261125-01", "prac-20261125-01-1"]
+    @test all(rows.matched) && all(rows.ordered .== 10.0) && sum(rows.filled) == 10.0
+    @test check_paper_fills(dir)
+
+    # The report counts the ticket order once, filled in full -
+    write(joinpath(dir, "books.csv"), "date,alpaca_equity,income,interest,fund_value\n$(day),100000.0,0.0,0.0,100000.0\n")
+    html = paper_html((deploy = "fund_a", paper = read_paper_log(dir)))
+    @test occursin("holds 2 rows for 1 order: 1 matched order filled in full, 0 filled in part, 0 did not fill, and " *
+        "0 orders are not matched.", html)
+end
+
 @testset "orders: market" begin
     rp_reset!()
     dir = mktempdir()

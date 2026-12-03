@@ -3,9 +3,10 @@
 #
 # The orders: a list (open or all), one order by its id or by its tag, a cancel, a replace (PATCH), and a new order
 # (POST). A cancel moves an order to pending_cancel. Each read of a pending_cancel order by its id counts, and the cancel
-# finishes after rp_mock["cancel_after"] reads (0 finishes at the first read, and -1 never finishes). A new order is
-# accepted, or refused when its tag was seen before, when its symbol is in rp_mock["refuse_symbols"], or with no answer
-# when rp_mock["drop_posts"] is true. The mock needs no network and no credentials, and every client holds the keys
+# finishes after rp_mock["cancel_after"] reads (0 finishes at the first read, and -1 never finishes). An order in
+# rp_mock["read_fills"] takes a fill at a given read of it by its id, as an order that fills while a question waits.
+# A new order is accepted, or refused when its tag was seen before, when its symbol is in rp_mock["refuse_symbols"],
+# or with no answer when rp_mock["drop_posts"] is true. The mock needs no network and no credentials, and every client holds the keys
 # "TEST".
 import Alpaca
 using DataFrames, TOML, Logging, CSV
@@ -35,6 +36,7 @@ function rp_reset!(; cash::Float64 = 100000.0)
     rp_mock["polls"] = Dict{String,Int}()
     rp_mock["cancel_after"] = 0
     rp_mock["cancel_fills"] = Dict{String,Float64}()
+    rp_mock["read_fills"] = Dict{String,Tuple{Int,Float64}}()
     rp_mock["refuse_cancel"] = String[]
     rp_mock["refuse_symbols"] = String[]
     rp_mock["refuse_replace"] = false
@@ -282,6 +284,13 @@ function rp_respond(request)
 
         # A read of one order. A pending cancel finishes after cancel_after reads, with the fill the test set -
         rp_mock["polls"][id] = get(rp_mock["polls"], id, 0) + 1
+        if haskey(rp_mock["read_fills"], order["client_order_id"]) && !(order["status"] in rp_done)
+            (read_number, filled) = rp_mock["read_fills"][order["client_order_id"]]
+            if rp_mock["polls"][id] >= read_number && order["status"] != "pending_cancel"
+                order["filled_qty"] = string(filled)
+                order["status"] = "partially_filled"
+            end
+        end
         if order["status"] == "pending_cancel" && rp_mock["cancel_after"] >= 0 && rp_mock["polls"][id] > rp_mock["cancel_after"]
             order["status"] = "canceled"
             if haskey(rp_mock["cancel_fills"], order["client_order_id"])
