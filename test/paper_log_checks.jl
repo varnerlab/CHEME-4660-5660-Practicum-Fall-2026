@@ -10,7 +10,8 @@
 #   dir     the paper log folder, logs/paper
 #   books   the rows of books.csv, one for each run
 #   fills   the rows of fills.csv, one for each order
-#   tag     the tag of an order, prac-YYYYMMDD-NN, which run.jl paper writes into the ticket
+#   tag     the tag of an order, prac-YYYYMMDD-NN, which run.jl paper writes into the ticket, or the tag of a
+#           replacement order, prac-YYYYMMDD-NN-K, which belongs to the ticket order prac-YYYYMMDD-NN
 #
 # Julia notes: Set{Date}() stores each date once. ismissing checks a blank CSV field.
 
@@ -95,8 +96,9 @@ with an error when fills.csv holds no filled ticket order yet.
 ### Method
 
 Use the filled quantity and the match flag in fills.csv. Each matched fill carries the tag that `run.jl paper` wrote
-into a ticket, `prac-YYYYMMDD-NN`. A filled ticket order in any sleeve passes the check, because the fund you deploy
-can hold one, two, or three sleeves.
+into a ticket, `prac-YYYYMMDD-NN`, or the tag of a replacement order, `prac-YYYYMMDD-NN-K`, whose ticket tag (see
+`ticket_tag` in src/Paper.jl) is an order of a ticket. A ticket order and its replacements count as one ticket order.
+A filled ticket order in any sleeve passes the check, because the fund you deploy can hold one, two, or three sleeves.
 
 ### Course references
 
@@ -106,7 +108,7 @@ function check_paper_fills(dir::String)::Bool
     # Read the fills and the tags of the ticket orders. run.jl paper tags each order prac-YYYYMMDD-NN -
     fills = read_log(joinpath(dir, "fills.csv"));
     ticket_tags = Set{String}(ticket_orders(dir).tag);
-    filled_orders = 0;
+    filled_orders = String[];
     for k ∈ 1:nrow(fills)
         # The fill must have reached Alpaca, match the ticket, and have a positive filled quantity -
         if fills.matched[k] !== true || ismissing(fills.filled[k]) || !(0.0 < fills.filled[k] < Inf)
@@ -118,17 +120,20 @@ function check_paper_fills(dir::String)::Bool
         if !ismissing(fills.tag[k])
             tag = String(fills.tag[k]);
         end
-        if !occursin(r"^prac-\d{8}-\d{2,}$", tag) || !(tag in ticket_tags)
+        # A ticket tag, or a replacement tag whose ticket tag is an order of a ticket -
+        if !occursin(r"^prac-\d{8}-\d{2,}(-\d+)?$", tag) || !(ticket_tag(tag) in ticket_tags)
             throw(ArgumentError("fills.csv marks the fill of $(fills.symbol[k]) as matched, but its tag $(tag) is not " *
                 "an order of a ticket in logs/paper. Keep the ticket files that run.jl paper writes."));
         end
 
-        # Count the filled ticket order -
-        filled_orders = filled_orders + 1;
+        # Count the filled ticket order once, with its replacements -
+        if !(ticket_tag(tag) in filled_orders)
+            push!(filled_orders, ticket_tag(tag));
+        end
     end
 
     # One filled ticket order, in any sleeve, passes the check -
-    if filled_orders >= 1
+    if length(filled_orders) >= 1
         return true;
     end
     throw(ArgumentError("fills.csv has no filled ticket order yet. Run julia --project=. --startup-file=no run.jl " *

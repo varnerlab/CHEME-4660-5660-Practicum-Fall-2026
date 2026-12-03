@@ -46,6 +46,30 @@ end
     end
 end
 
+@testset "run command: paper --send <ticket> and orders" begin
+    runner = joinpath(_ROOT, "run.jl");
+
+    # A paper command with extra words, and an orders command without a subcommand, print the usage lines -
+    for (arguments, usage) ∈ ((["paper", "--send", "a.md", "b.md"], "run.jl orders list | orders cancel <tag>"),
+        (["orders"], "Usage: julia --project=. --startup-file=no run.jl orders list"))
+        command = ignorestatus(`$(Base.julia_cmd()) --project=$(_ROOT) --startup-file=no $runner $arguments`);
+        error_path = tempname();
+        process = run(pipeline(command; stdout = devnull, stderr = error_path));
+        @test process.exitcode == 1
+        @test occursin(usage, read(error_path, String))
+        rm(error_path);
+    end
+
+    # A ticket path without a ticket stops before any request to Alpaca -
+    arguments = ["paper", "--send", "logs/paper/ticket-2000-01-03.md"];
+    command = ignorestatus(`$(Base.julia_cmd()) --project=$(_ROOT) --startup-file=no $runner $arguments`);
+    error_path = tempname();
+    process = run(pipeline(command; stdout = devnull, stderr = error_path));
+    @test process.exitcode == 1
+    @test occursin("There is no ticket at logs/paper/ticket-2000-01-03.md.", read(error_path, String))
+    rm(error_path);
+end
+
 @testset "submission ZIP has the selected track and its outputs" begin
     temporary = mktempdir();
     try

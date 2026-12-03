@@ -20,7 +20,7 @@ RELEASE_FILES = (
     "data/tbill.csv", "data/universe-dropped.csv", "data/universe.csv",
     "src/Advanced.jl", "src/Backtest.jl", "src/Book.jl", "src/Config.jl",
     "src/Data.jl", "src/Engine.jl", "src/Estimates.jl", "src/Expert.jl",
-    "src/Generator.jl", "src/Menu.jl", "src/Paper.jl", "src/Pricing.jl",
+    "src/Generator.jl", "src/Menu.jl", "src/Orders.jl", "src/Paper.jl", "src/Pricing.jl",
     "src/Report.jl", "src/Standard.jl", "src/Stress.jl", "src/Svg.jl", "src/Types.jl",
     "responses/Advanced.md", "responses/Expert.md", "responses/Standard.md",
     "test/Rubric.jl", "test/paper_log_checks.jl", "test/public_advanced_tests.jl",
