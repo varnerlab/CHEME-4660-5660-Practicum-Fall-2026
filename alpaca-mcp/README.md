@@ -29,6 +29,10 @@ Place the orders in logs/paper/ticket-2026-11-30.md.
 
 Claude Code and Codex ask you to approve each tool call before the order is sent. Each order of the ticket names its MCP tool and its arguments. The `client_order_id` of each order is its tag, and the next `run.jl paper` matches each fill to the ticket by that tag. The report marks a fill as Not matched when its tag, symbol, side, or ordered quantity differs from the ticket.
 
+The order tools keep a record of each practicum order, an order whose `client_order_id` starts with `prac-`. Each time the `submit_order`, `submit_option_order`, `submit_crypto_order`, or `replace_order` tool sends a practicum order, the tool adds a row to `logs/paper/sent.csv` in the practicum folder. The row has the route `assistant` and the status `sent` with Alpaca's status of the order, or `refused` with Alpaca's reason. The [paper-trading guide](../PAPER-TRADING.md#the-files-in-logspaper) describes each column. The cancel tools add no row.
+
+The `replace_order` tool changes an open order. For a practicum order, leave out `client_order_id`, so that the new order gets the ticket tag with the next number added, such as `prac-20261203-02-1`, and counts with its ticket order. The limit price of an option order with two to four legs is the net price of one structure, and a negative price is a credit. An option order takes a whole number of contracts, and an option order with two to four legs takes from 1 to 1000 structures.
+
 ___
 
 ## The Tools

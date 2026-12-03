@@ -19,7 +19,8 @@ deploy = "fund_a"
 
 # The type of every order on a paper ticket: "limit" or "market". A file without this line uses "limit".
 # A limit order fills only at its limit price or better, and the ticket sets each limit price at the middle of the
-# bid and the ask. A market order fills at the best price available when the order reaches the market.
+# bid and the ask, or USD 1.00 for USDG. A market order fills at the best price available when the order reaches the
+# market.
 order_type = "limit"
 
 # ------------------------------------------------------------------------------------------------------------------

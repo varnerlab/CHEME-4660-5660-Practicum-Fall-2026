@@ -2,6 +2,65 @@
 
 **How does the fund you design perform in a backtest, a stress test, and a live market?**
 
+## Release 2026.2
+
+This release replaces release 2026.1. It adds commands for the paper test, fixes the paper test and the menu, and documents every setting. The due date has not changed.
+
+### Move your work to this release
+
+1. Download **Source code (zip)** under **Assets** and extract the archive into a new folder.
+2. Copy these files from your old practicum folder to the same places in the new folder:
+   - `TRACK.txt` and `config/funds.toml`;
+   - your track file, `src/Standard.jl`, `src/Advanced.jl`, or `src/Expert.jl`;
+   - your response file, `responses/Standard.md`, `responses/Advanced.md`, or `responses/Expert.md`;
+   - the whole `logs/paper` folder, if you have started the paper test.
+3. Run the backtest, the stress test, and the report again in the new folder:
+
+   ```text
+   julia --project=. --startup-file=no run.jl backtest
+   julia --project=. --startup-file=no run.jl stress
+   julia --project=. --startup-file=no run.jl report
+   ```
+
+4. Update the numbers in your answers that come from the report. The numbers change for a fund with an options sleeve on a ticker with `false` in the `weekly_options` column of `data/universe.csv`, a fund with the wheel, a fund with bull-call or bear-put spreads, and an Expert fund whose option orders break the new rule for option legs.
+
+### What changed
+
+**The paper test**
+- When you run the paper command a second time on the same trading day, the new ticket now keeps every order that the account still needs, the stock and bond orders included. In release 2026.1, the second ticket held only the option orders.
+- The new `julia --project=. --startup-file=no run.jl paper --send <ticket>` command sends a ticket that `run.jl paper` already wrote. The paper command prints this command with the ticket's path.
+- The new `order_type` line in `config/funds.toml` makes every order of a ticket a limit order (`"limit"`, the default) or a market order (`"market"`).
+- The new `julia --project=. --startup-file=no run.jl orders` command lists, cancels, and reprices the open orders, and changes an order to a market order. A changed order gets the tag of its ticket order with `-1`, `-2`, and so on added, and counts with its ticket order.
+- The new file `logs/paper/sent.csv` records each practicum order that `run.jl paper --send` or `run.jl orders` sends, skips, or cancels, and each one that the AI assistant's order tools submit or replace, with Alpaca's status or its reason for a refusal. The `--send` prompt also accepts `yes`.
+- Every date in `logs/paper` is a New York date, whatever the time zone of your computer.
+- The paper command waits up to 20 seconds for its cancels to finish before it reads the account.
+- A position outside `data/universe.csv` now stops the paper command with a message that names the position and tells you to close it in the Alpaca paper dashboard.
+
+**The backtest and the stress test**
+- An option on a ticker with `false` in the `weekly_options` column of `data/universe.csv` now expires on a monthly expiration, the third Friday of the month, as on Alpaca. Release 2026.1 gave these tickers weekly expirations.
+- The wheel now records the assignment of a put that expires on the next trading day, and then sells calls.
+- Bull-call and bear-put spreads are now sized with the bid-ask costs that their fills pay.
+- A fund with `leverage = 1.0` now buys shares only with its cash.
+- The report lists every error and every dropped order before the other notes, and its margin formula includes USDG.
+
+**The Expert track**
+- The `decide(...)` function gets a copy of the fund's `expert_settings` table, so a change to the table no longer stops `run.jl report`.
+- The new `ticker_expirations(view, ticker)` function returns the expirations that Alpaca lists for one ticker.
+- Each test drops an option order with legs on two tickers, or with a leg whose expiration is not in `view.expirations` or is not after today.
+- The backtest and the stress test stop when the `state` dictionary holds an entry that `logs/paper/state.toml` cannot hold, such as a `Float32`.
+
+**The checks and the submission**
+- Loading `config/funds.toml` stops when a menu fund holds no sleeve, or when the two menu funds have the same settings.
+- The `julia --project=. --startup-file=no submit.jl` command stops when `results/FundReport.html` is missing, and adds `logs/paper/sent.csv` to the ZIP.
+- The checker accepts the `config/defaults.toml` of both releases.
+
+**The docs**
+- `config/funds.toml` and the [fund settings](4660/README.md#fund-settings) table list every setting, its default, and its allowed values.
+- `config/defaults.toml` gives the allowed values of each setting.
+- `PAPER-TRADING.md` describes every file and column in `logs/paper`.
+
+## About the practicum
+
 Download **Source code (zip)** under **Assets** and extract the archive. In
 VS Code, open the extracted folder, which contains `Project.toml`,
 `README.md`, and `check_submission.jl`. Begin with `README.md`, which links

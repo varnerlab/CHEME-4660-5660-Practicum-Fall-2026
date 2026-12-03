@@ -107,19 +107,21 @@ Pick one of your two funds. How does that fund do when its orders fill at live m
 
 An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled order, in any sleeve of the fund. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
 
-Each run writes a ticket, the day's orders. You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
+Each time you run the paper command, it writes a ticket, the day's orders. The `order_type` line in `config/funds.toml` makes every order of the ticket a limit order (`"limit"`, the default) or a market order (`"market"`). You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send
 ```
 
-To place the orders with an AI assistant instead, write the ticket with this command. Then start Claude Code or Codex in the practicum folder and ask the assistant to place the orders in the ticket path that the command prints.
+To place the orders with an AI assistant instead, write the ticket with this command. Then start Claude Code or Codex in the practicum folder and ask the assistant to place the orders in the ticket path that the command prints. The command also prints how to send the same ticket from the terminal instead.
 
 ```text
 julia --project=. --startup-file=no run.jl paper
 ```
 
-Each paper run reads the fills of the earlier tickets from Alpaca. After the last paper run, run `julia --project=. --startup-file=no run.jl report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Stress test** and **Paper test** sections.
+To list, cancel, or reprice the open orders of your tickets, or to change an order to a market order, use the `run.jl orders` command in the [paper-trading guide](../PAPER-TRADING.md#change-or-cancel-an-open-order).
+
+Each time you run the paper command, it reads the fills of the earlier tickets from Alpaca. After the last time you run the paper command, run `julia --project=. --startup-file=no run.jl report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Stress test** and **Paper test** sections.
 
 ## Check and submit your work
 
@@ -134,5 +136,7 @@ Each paper run reads the fills of the earlier tickets from Alpaca. After the las
    ```text
    julia --project=. --startup-file=no submit.jl
    ```
+
+   The ZIP holds `TRACK.txt`, `config/funds.toml`, `src/Standard.jl`, `responses/Standard.md`, and `results/FundReport.html`. It also holds each of these files that exists: `results/backtest.jld2`, `results/stress.jld2`, `results/Report.md`, and the files of `logs/paper`: `books.csv`, `fills.csv`, `ledger.csv`, `sent.csv`, `state.toml`, and each ticket. The command stops when `results/FundReport.html` is missing, or when the practicum folder holds a file named `apidata.toml`. The command copies the files as they are, so run the checker and the report first.
 
 3. Upload `dist/practicum-submission.zip` to the practicum assignment on Canvas.
