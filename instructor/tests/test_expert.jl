@@ -2,9 +2,10 @@
 # Expert rules of load_funds, and the checks of the orders that a decide returns. Each decide runs inside its own
 # sandbox module with the supplied code, so Main keeps the track file that Include.jl loaded.
 
-# The supplied files the engine uses, in the order of Include.jl -
+# The supplied files the engine uses, in the order of Include.jl. The engine checks an Expert fund's state with
+# check_state of Paper.jl -
 const EXPERT_ENGINE_FILES = ["Config.jl", "Pricing.jl", "Data.jl", "Types.jl", "Book.jl", "Estimates.jl",
-    "Generator.jl", "Menu.jl", "Engine.jl", "Backtest.jl", "Stress.jl"];
+    "Generator.jl", "Paper.jl", "Menu.jl", "Engine.jl", "Backtest.jl", "Stress.jl"];
 
 # A sandbox module with the supplied code, the test helpers, and one track file ("" for none) -
 function expert_sandbox(name::Symbol, track_file::String)::Module
