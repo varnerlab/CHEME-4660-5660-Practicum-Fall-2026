@@ -27,21 +27,22 @@
 #   4. orders_print            prints one line for each order
 #   5. orders_row              the row of an order, by its tag
 #   6. orders_used_tags        the tags of a ticket order and its replacements that Alpaca or sent.csv already holds
-#   7. orders_ticket_entry     the ticket order of a tag, from the tickets in logs/paper
-#   8. orders_record           adds the row of one action on a practicum order to sent.csv
-#   9. orders_cancel           cancels one open order, by its tag
-#  10. orders_cancel_all       cancels every open practicum order
-#  11. orders_read             reads one order again, for its latest status and filled quantity
-#  12. orders_round_price      checks a new limit price, and rounds it to the price step of the order
-#  13. orders_price            changes the limit price of one practicum order: a replacement when nothing has filled,
+#   7. orders_ticket_file      the ticket in logs/paper that holds the ticket order of a tag
+#   8. orders_ticket_entry     the ticket order of a tag, from the tickets in logs/paper
+#   9. orders_record           adds the row of one action on a practicum order to sent.csv
+#  10. orders_cancel           cancels one open order, by its tag
+#  11. orders_cancel_all       cancels every open practicum order
+#  12. orders_read             reads one order again, for its latest status and filled quantity
+#  13. orders_round_price      checks a new limit price, and rounds it to the price step of the order
+#  14. orders_price            changes the limit price of one practicum order: a replacement when nothing has filled,
 #                              and a cancel and a new limit order for the unfilled quantity otherwise
-#  14. orders_unfilled_text    the words of the messages about a new market or limit order
-#  15. orders_unfilled_entry   the ticket order of a new order that sends the unfilled quantity
-#  16. orders_send_unfilled    sends the unfilled quantity of a practicum order as a new market or limit order
-#  17. orders_replace_unfilled cancels one open practicum order, and sends its unfilled quantity as a new order
-#  18. orders_market           cancels one open practicum order, and sends its unfilled quantity as a market order
-#  19. orders_retry_unfilled   sends the unfilled quantity of a practicum order that is no longer open
-#  20. orders_main             reads the command, and runs it
+#  15. orders_unfilled_text    the words of the messages about a new market or limit order
+#  16. orders_unfilled_entry   the ticket order of a new order that sends the unfilled quantity
+#  17. orders_send_unfilled    sends the unfilled quantity of a practicum order as a new market or limit order
+#  18. orders_replace_unfilled cancels one open practicum order, and sends its unfilled quantity as a new order
+#  19. orders_market           cancels one open practicum order, and sends its unfilled quantity as a market order
+#  20. orders_retry_unfilled   sends the unfilled quantity of a practicum order that is no longer open
+#  21. orders_main             reads the command, and runs it
 #
 # Names used in this file, with their units:
 #   client          AlpacaClient  the client of the paper account, from paper_client in src/Paper.jl
@@ -252,9 +253,10 @@ Find the tags of a ticket order and its replacements that Alpaca or `sent.csv` a
 
 ### Returns
 
-- A named tuple `(alpaca, used)`. The `alpaca` field lists the tags of the ticket order and its replacements at
-  Alpaca. The `used` field adds the tags of the same ticket order in `sent.csv`, such as a tag that Alpaca refused, so
-  that `next_replacement_tag` never gives a tag twice.
+- A named tuple `(alpaca, holding, used)`. The `alpaca` field lists the tags of the ticket order and its replacements
+  at Alpaca. The `holding` field keeps the tags of those orders that are still open or that have a fill, which hold
+  part of the ticket's quantity. The `used` field adds the tags of the same ticket order in `sent.csv`, such as a tag
+  that Alpaca refused, so that `next_replacement_tag` never gives a tag twice.
 
 ### Errors
 
@@ -263,7 +265,9 @@ Find the tags of a ticket order and its replacements that Alpaca or `sent.csv` a
 ### Method
 
 Read every order that Alpaca received since the day before the tag's date, `prac-YYYYMMDD`, and keep the tags whose
-ticket tag (see `ticket_tag`) is the ticket tag of `tag`. Add the tags of the same ticket order in `sent.csv`.
+ticket tag (see `ticket_tag`) is the ticket tag of `tag`. An order holds part of the ticket's quantity unless it is
+done (filled, canceled, expired, rejected, or replaced) with no fill. Add the tags of the same ticket order in
+`sent.csv`.
 
 ### Course references
 
@@ -279,11 +283,21 @@ function orders_used_tags(client::AlpacaClient, tag::String, dir::String)::Named
     # The tags of the ticket order and its replacements at Alpaca -
     listed = alpaca_call(api, "the orders (MyOrdersEndpointModel)", client,
         MyOrdersEndpointModel(status = "all", limit = 500, after = after, direction = "desc"));
+    done = ["filled", "canceled", "expired", "rejected", "replaced"];
     alpaca_tags = String[];
+    holding_tags = String[];
     for k ∈ 1:nrow(listed)
         listed_tag = coalesce(listed.client_order_id[k], "");
-        if ticket_tag(listed_tag) == base && !(listed_tag in alpaca_tags)
-            push!(alpaca_tags, listed_tag);
+        if ticket_tag(listed_tag) != base || listed_tag in alpaca_tags
+            continue;
+        end
+        push!(alpaca_tags, listed_tag);
+
+        # An order that is still open, or that has a fill, holds part of the ticket's quantity -
+        status = coalesce(listed.status[k], "");
+        filled = coalesce(listed.filled_qty[k], 0.0);
+        if !(status in done) || filled > 0.0
+            push!(holding_tags, listed_tag);
         end
     end
 
@@ -296,7 +310,55 @@ function orders_used_tags(client::AlpacaClient, tag::String, dir::String)::Named
             push!(used, sent_tag);
         end
     end
-    return (alpaca = alpaca_tags, used = used);
+    return (alpaca = alpaca_tags, holding = holding_tags, used = used);
+end
+
+"""
+    orders_ticket_file(dir::String, tag::String) -> String
+
+Find the ticket that holds the ticket order of a tag.
+
+### Arguments
+
+- `dir`: The folder of the tickets, such as `logs/paper`.
+- `tag`: The tag of a practicum order, such as `"prac-20261203-02"` or its replacement `"prac-20261203-02-1"`.
+
+### Returns
+
+- The path of the TOML file of the ticket that holds the ticket tag of `tag` (see `ticket_tag`), or `""` when no
+  ticket in `dir` holds it.
+
+### Method
+
+Read each TOML file of a ticket, `ticket-YYYY-MM-DD.toml`, and look for an entry with the ticket tag.
+
+### Course references
+
+None. This function reads the tickets and uses no method from the lectures.
+"""
+function orders_ticket_file(dir::String, tag::String)::String
+
+    # The files of the folder -
+    base = ticket_tag(tag);
+    files = String[];
+    if isdir(dir)
+        files = readdir(dir);
+    end
+
+    # The ticket that holds the ticket tag -
+    for k ∈ 1:length(files)
+        name = files[k];
+        if !startswith(name, "ticket-") || !endswith(name, ".toml")
+            continue;
+        end
+        entries = get(TOML.parsefile(joinpath(dir, name)), "orders", []);
+        for i ∈ 1:length(entries)
+            if get(entries[i], "tag", "") == base
+                return joinpath(dir, name);
+            end
+        end
+    end
+    return "";
 end
 
 """
@@ -316,7 +378,7 @@ Find the ticket order of a tag in the tickets of a folder.
 
 ### Method
 
-Read each TOML file of a ticket, `ticket-YYYY-MM-DD.toml`, and look for the entry with the ticket tag.
+Find the ticket with `orders_ticket_file`, and take its entry with the ticket tag.
 
 ### Course references
 
@@ -324,24 +386,18 @@ None. This function reads the tickets and uses no method from the lectures.
 """
 function orders_ticket_entry(dir::String, tag::String)::Dict{String,Any}
 
-    # The files of the folder -
-    base = ticket_tag(tag);
-    files = String[];
-    if isdir(dir)
-        files = readdir(dir);
+    # The ticket that holds the ticket tag -
+    path = orders_ticket_file(dir, tag);
+    if path == ""
+        return Dict{String,Any}();
     end
 
     # The entry of the ticket tag -
-    for k ∈ 1:length(files)
-        name = files[k];
-        if !startswith(name, "ticket-") || !endswith(name, ".toml")
-            continue;
-        end
-        entries = get(TOML.parsefile(joinpath(dir, name)), "orders", []);
-        for i ∈ 1:length(entries)
-            if get(entries[i], "tag", "") == base
-                return entries[i];
-            end
+    base = ticket_tag(tag);
+    entries = get(TOML.parsefile(path), "orders", []);
+    for i ∈ 1:length(entries)
+        if get(entries[i], "tag", "") == base
+            return entries[i];
         end
     end
     return Dict{String,Any}();
@@ -1217,8 +1273,10 @@ new order that Alpaca refused or that did not reach Alpaca.
 
 1. Read the order by its tag with `MyOrderEndpointModel`. A tag that Alpaca does not know, or a tag that does not start
    with `prac-`, prints how to list the open orders.
-2. Send nothing when the order filled, was replaced, or still works, or when a later replacement of the same ticket
-   order already reached Alpaca, so that no quantity is sent twice.
+2. Send nothing when the order filled, was replaced, or still works. Send nothing for an order of a ticket that is
+   not the newest ticket in `dir` (see `orders_ticket_file` and `newest_ticket`), because the newest ticket ordered
+   what the fund needs now. Send nothing when a later replacement of the same ticket order is still open or has a
+   fill (see `orders_used_tags`), so that no quantity is sent twice.
 3. For a canceled or expired order with an unfilled quantity, check and round a limit price with
    `orders_round_price`, ask with `answer_is_yes`, then send the unfilled quantity with `orders_send_unfilled`, with
    the tag of `next_replacement_tag`.
@@ -1271,11 +1329,20 @@ function orders_retry_unfilled(client::AlpacaClient, tag::String, dir::String;
         return nothing;
     end
 
-    # A later replacement of the same ticket order that reached Alpaca already holds the rest of the quantity -
+    # An order of an older ticket sends nothing. The newest ticket ordered what the fund needs now -
+    ticket_file = orders_ticket_file(dir, tag);
+    if ticket_file != "" && normpath(ticket_file) != normpath(newest_ticket(dir))
+        println("The order $(tag) belongs to the ticket logs/paper/$(basename(ticket_file)), which is not the newest " *
+            "ticket in logs/paper, so no new order was sent. The newest ticket replaced its orders. " * list_text);
+        return nothing;
+    end
+
+    # A later replacement of the same ticket order that is still open or has a fill already holds the rest of the
+    # quantity. A later replacement that Alpaca rejected or canceled with no fill holds nothing -
     used = orders_used_tags(client, tag, dir);
-    for i ∈ 1:length(used.alpaca)
-        if replacement_number(used.alpaca[i]) > replacement_number(tag)
-            println("The order $(used.alpaca[i]) already replaced $(tag), so no $(text.kind) was sent. " * list_text);
+    for i ∈ 1:length(used.holding)
+        if replacement_number(used.holding[i]) > replacement_number(tag)
+            println("The order $(used.holding[i]) already replaced $(tag), so no $(text.kind) was sent. " * list_text);
             return nothing;
         end
     end
