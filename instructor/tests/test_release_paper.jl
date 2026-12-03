@@ -486,7 +486,7 @@ end
     end
     @test occursin("The order prac-20261125-01, buy 10 of SPY, has 4 filled, so the price change cancels " *
         "prac-20261125-01 and sends " *
-        "the 6 that has not filled as a new limit order at 716.5 with the tag prac-20261125-01-1.", out.printed)
+        "the unfilled quantity, 6, as a new limit order at 716.5 with the tag prac-20261125-01-1.", out.printed)
     @test occursin("Sent prac-20261125-01-1: buy 5 of SPY at a limit of 716.5. Alpaca's status: accepted.", out.printed)
     @test length(rp_mock["patches"]) == 1
     @test count(startswith.(rp_mock["targets"], "DELETE /v2/orders/" * rp_mock["orders"][1]["id"])) == 1

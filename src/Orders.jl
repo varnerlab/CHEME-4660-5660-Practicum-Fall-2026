@@ -810,9 +810,8 @@ function orders_price(client::AlpacaClient, orders::DataFrame, tag::String, pric
         end
         unfilled = fresh.qty[1] - fresh.filled[1];
         println("The order $(tag), $(fresh.side[1]) $(@sprintf("%g", fresh.qty[1])) of $(fresh.symbol[1]), has " *
-            "$(@sprintf("%g", fresh.filled[1])) filled, so the price change cancels $(tag) and sends the " *
-            "$(@sprintf("%g", unfilled)) that has not filled as a new limit order at $(rounded) with the tag " *
-            "$(new_tag).");
+            "$(@sprintf("%g", fresh.filled[1])) filled, so the price change cancels $(tag) and sends the unfilled " *
+            "quantity, $(@sprintf("%g", unfilled)), as a new limit order at $(rounded) with the tag $(new_tag).");
         if !answer_is_yes("Change the price?")
             println("Nothing was changed.");
             return nothing;
