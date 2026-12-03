@@ -16,6 +16,10 @@
 # prac-20261203-02-2. The next run of run.jl paper matches the new order to its ticket order (see reconcile! in
 # src/Paper.jl).
 #
+# A new price replaces an order only while nothing of it has filled. Alpaca does not say whether the replacement of
+# an order with a fill keeps that fill or asks for the full quantity again. So the price command cancels an order with
+# a fill, and sends the quantity that has not filled as a new limit order, as the market command does at market.
+#
 # The file reads from top to bottom:
 #   1. ORDERS_USAGE            the commands of this file, for the message that a wrong command prints
 #   2. orders_table            one row for each order in Alpaca's table of orders, with the legs joined
@@ -27,12 +31,17 @@
 #   8. orders_record           adds the row of one action on a practicum order to sent.csv
 #   9. orders_cancel           cancels one open order, by its tag
 #  10. orders_cancel_all       cancels every open practicum order
-#  11. orders_price            changes the limit price of one open practicum order
-#  12. orders_market_entry     the ticket order of a market order that sends the unfilled quantity
-#  13. orders_send_market      sends the unfilled quantity of a practicum order as a market order
-#  14. orders_market           cancels one open practicum order, and sends its unfilled quantity as a market order
-#  15. orders_retry_market     sends the unfilled quantity of a practicum order that is no longer open
-#  16. orders_main             reads the command, and runs it
+#  11. orders_read             reads one order again, for its latest status and filled quantity
+#  12. orders_round_price      checks a new limit price, and rounds it to the price step of the order
+#  13. orders_price            changes the limit price of one practicum order: a replacement when nothing has filled,
+#                              and a cancel and a new limit order for the unfilled quantity otherwise
+#  14. orders_unfilled_text    the words of the messages about a new market or limit order
+#  15. orders_unfilled_entry   the ticket order of a new order that sends the unfilled quantity
+#  16. orders_send_unfilled    sends the unfilled quantity of a practicum order as a new market or limit order
+#  17. orders_replace_unfilled cancels one open practicum order, and sends its unfilled quantity as a new order
+#  18. orders_market           cancels one open practicum order, and sends its unfilled quantity as a market order
+#  19. orders_retry_unfilled   sends the unfilled quantity of a practicum order that is no longer open
+#  20. orders_main             reads the command, and runs it
 #
 # Names used in this file, with their units:
 #   client          AlpacaClient  the client of the paper account, from paper_client in src/Paper.jl
@@ -611,62 +620,67 @@ function orders_cancel_all(client::AlpacaClient, orders::DataFrame, dir::String;
 end
 
 """
-    orders_price(client::AlpacaClient, orders::DataFrame, tag::String, price::Float64, dir::String) -> Nothing
+    orders_read(client::AlpacaClient, id::String, tag::String) -> DataFrame
 
-Change the limit price of one open practicum order, after a y/n question.
+Read one order of the paper account again, by Alpaca's identifier, for its latest status and filled quantity.
 
 ### Arguments
 
 - `client`: The client of the paper account.
-- `orders`: The open orders, from `orders_open`.
-- `tag`: The tag of the order to change.
-- `price`: The new limit price: USD per share for a stock or ETF, USD per token for USDG, USD per share of the
-  underlying for one option leg, and the net price of one structure for two to four legs, which is negative for a
-  credit.
-- `dir`: The folder of the logs, such as `logs/paper`.
+- `id`: Alpaca's identifier of the order.
+- `tag`: The tag of the order, for the message of a request that fails.
 
 ### Returns
 
-- `nothing`. The function prints the tag of the new order and Alpaca's status of it. The new order gets a row in
-  `sent.csv`: `"sent"` with Alpaca's status, or `"refused"` with Alpaca's reason.
+- The order as one row of `orders_table`, or a table with no rows when Alpaca's answer holds no order.
 
 ### Errors
 
-- A `PaperRequestError` when the orders of the ticket order cannot be read (see `orders_used_tags`). Run the
-  command again. A change of price that fails prints its message, which says how to retry, and is recorded as
-  `"refused"`.
+- A `PaperRequestError` when the request fails (see `alpaca_call`). Run the command again.
 
 ### Method
 
-1. Only an open limit order with a `prac-` tag can change its price.
-2. Only the net price of two to four legs can be negative or zero. Round the price to the price step of the order:
-   USD 0.01 for a stock, an ETF, and the net price of two to four legs, USD 0.0001 for USDG, and the step of
-   `option_tick` for one option leg, at least one step.
-3. Ask with `answer_is_yes`, then replace the order with `MyReplaceOrderEndpointModel`. The new order gets the tag of
-   `next_replacement_tag`, and Alpaca's reply gives its status.
+Read the order with `MyOrderEndpointModel`, and join the legs of a multi-leg order into its row with `orders_table`.
 
 ### Course references
 
-None. This function changes an order at the broker and uses no method from the lectures.
+None. This function reads the broker's orders and uses no method from the lectures.
 """
-function orders_price(client::AlpacaClient, orders::DataFrame, tag::String, price::Float64, dir::String)::Nothing
+function orders_read(client::AlpacaClient, id::String, tag::String)::DataFrame
+    raw = alpaca_call(api, "the order $(tag) (MyOrderEndpointModel)", client, MyOrderEndpointModel(id = id));
+    return orders_table(raw);
+end
 
-    # Find the order. Only a practicum limit order can change its price here -
-    k = orders_row(orders, tag);
-    if k == 0
-        println("No open order has the tag $(tag). To see the open orders, run julia --project=. --startup-file=no " *
-            "run.jl orders list.");
-        return nothing;
-    end
-    if !startswith(tag, "prac-")
-        println("The order $(tag) is not a practicum order, whose tag starts with prac-. Change its price in the " *
-            "Alpaca paper dashboard.");
-        return nothing;
-    end
-    if orders.type[k] != "limit"
-        println("The order $(tag) is a $(orders.type[k]) order, which has no limit price to change.");
-        return nothing;
-    end
+"""
+    orders_round_price(orders::DataFrame, k::Int, tag::String, price::Float64) -> Union{Nothing,Float64}
+
+Check a new limit price, and round it to the price step of an order.
+
+### Arguments
+
+- `orders`: The orders, from `orders_table`, with the order in row `k`.
+- `k`: The row of the order.
+- `tag`: The tag of the order, for the messages.
+- `price`: The new limit price that the command gave: USD per share for a stock or ETF, USD per token for USDG, USD
+  per share of the underlying for one option leg, and the net price of one structure for two to four legs, which is
+  negative for a credit.
+
+### Returns
+
+- The rounded price, or `nothing` when the price cannot be used. The function then prints why, and how to give
+  another price. A price that rounding changed prints its rounded value.
+
+### Method
+
+Only the net price of two to four legs can be negative or zero. Round the price to the price step of the order: USD
+0.01 for a stock, an ETF, and the net price of two to four legs, USD 0.0001 for USDG, and the step of `option_tick`
+for one option leg, at least one step. A price of one order that rounds to zero cannot be used.
+
+### Course references
+
+None. This function rounds a price for the broker and uses no method from the lectures.
+"""
+function orders_round_price(orders::DataFrame, k::Int, tag::String, price::Float64)::Union{Nothing,Float64}
 
     # Only the net price of two to four legs can be negative or zero -
     is_multi_leg = orders.order_class[k] == "mleg";
@@ -691,22 +705,145 @@ function orders_price(client::AlpacaClient, orders::DataFrame, tag::String, pric
             "julia --project=. --startup-file=no run.jl orders price $(tag) <limit price> again with a larger price.");
         return nothing;
     end
-
-    # Ask -
-    used = orders_used_tags(client, tag, dir);
-    new_tag = next_replacement_tag(tag, used.used);
-    println("Change $(tag), $(orders.side[k]) $(@sprintf("%g", orders.qty[k])) of $(orders.symbol[k]), from a limit of " *
-        "$(orders.limit_price[k]) to $(rounded). The new order gets the tag $(new_tag).");
     if rounded != price
         println("The price $(price) was rounded to $(rounded) to fit the price step of this order.");
     end
+    return rounded;
+end
+
+"""
+    orders_price(client::AlpacaClient, orders::DataFrame, tag::String, price::Float64, dir::String;
+        cancel_wait::Real = 20.0) -> Nothing
+
+Change the limit price of one practicum order, after a y/n question.
+
+### Arguments
+
+- `client`: The client of the paper account.
+- `orders`: The open orders, from `orders_open`.
+- `tag`: The tag of the order to change.
+- `price`: The new limit price: USD per share for a stock or ETF, USD per token for USDG, USD per share of the
+  underlying for one option leg, and the net price of one structure for two to four legs, which is negative for a
+  credit.
+- `dir`: The folder of the tickets and the logs, such as `logs/paper`.
+- `cancel_wait`: The longest wait for a cancel to finish (seconds), for an order with a fill.
+
+### Returns
+
+- `nothing`. The function prints the tag of the new order and Alpaca's status of it. The new order gets a row in
+  `sent.csv`: `"sent"` with Alpaca's status, or `"refused"` with Alpaca's reason. An order with a fill also gets a
+  `"canceled"` row for its cancel.
+
+### Errors
+
+- A `PaperRequestError` when the order, or the orders of its ticket order, cannot be read (see `orders_read` and
+  `orders_used_tags`). Run the command again. A change of price that fails prints its message, which says how to
+  retry, and is recorded as `"refused"`.
+
+### Method
+
+1. A tag that no open order has goes to `orders_retry_unfilled`, which sends the unfilled quantity of a canceled
+   practicum order as a new limit order.
+2. Only an open limit order with a `prac-` tag can change its price. Check and round the price with
+   `orders_round_price`.
+3. Read the order again with `orders_read`, because it can fill at any time. An order without a fill is replaced:
+   ask with `answer_is_yes`, read the order once more, and send `MyReplaceOrderEndpointModel`. The new order gets the
+   tag of `next_replacement_tag`, and Alpaca's reply gives its status.
+4. An order with a fill is never replaced, because Alpaca does not say whether the new order keeps the fill or asks
+   for the full quantity again. Ask, then cancel the order and send the quantity that has not filled as a new limit
+   order with `orders_replace_unfilled`. The same happens to an order that fills while the question waits.
+
+### Course references
+
+None. This function changes an order at the broker and uses no method from the lectures.
+"""
+function orders_price(client::AlpacaClient, orders::DataFrame, tag::String, price::Float64, dir::String;
+    cancel_wait::Real = 20.0)::Nothing
+
+    # A tag that no open order has may be a practicum order that a cancel left with an unfilled quantity -
+    k = orders_row(orders, tag);
+    if k == 0
+        orders_retry_unfilled(client, tag, dir; limit_price = price);
+        return nothing;
+    end
+
+    # Only a practicum limit order can change its price here -
+    if !startswith(tag, "prac-")
+        println("The order $(tag) is not a practicum order, whose tag starts with prac-. Change its price in the " *
+            "Alpaca paper dashboard.");
+        return nothing;
+    end
+    if orders.type[k] != "limit"
+        println("The order $(tag) is a $(orders.type[k]) order, which has no limit price to change.");
+        return nothing;
+    end
+
+    # Check the price, and round it to the price step of the order -
+    rounded = orders_round_price(orders, k, tag, price);
+    if isnothing(rounded)
+        return nothing;
+    end
+
+    # Read the order again, because it can fill at any time. Find the tag of the new order and the ticket order -
+    fresh = orders_read(client, orders.id[k], tag);
+    if nrow(fresh) == 0
+        println("Alpaca has no order with the tag $(tag). To see the open orders, run julia --project=. " *
+            "--startup-file=no run.jl orders list.");
+        return nothing;
+    end
+    if fresh.qty[1] - fresh.filled[1] <= 0.0
+        println("The order $(tag) has filled, so its price did not change.");
+        return nothing;
+    end
+    used = orders_used_tags(client, tag, dir);
+    new_tag = next_replacement_tag(tag, used.used);
+    entry = orders_ticket_entry(dir, tag);
+    no_ticket_text = "No ticket in logs/paper holds the order $(ticket_tag(tag)), so the new limit order cannot be " *
+        "built. Keep the ticket files that run.jl paper writes.";
+
+    # An order with a fill is never replaced. It is canceled, and the quantity that has not filled goes out as a new
+    # limit order -
+    if fresh.filled[1] > 0.0
+        if isempty(entry)
+            println(no_ticket_text);
+            return nothing;
+        end
+        unfilled = fresh.qty[1] - fresh.filled[1];
+        println("The order $(tag), $(fresh.side[1]) $(@sprintf("%g", fresh.qty[1])) of $(fresh.symbol[1]), has " *
+            "$(@sprintf("%g", fresh.filled[1])) filled, so the price change cancels $(tag) and sends the " *
+            "$(@sprintf("%g", unfilled)) that has not filled as a new limit order at $(rounded) with the tag " *
+            "$(new_tag).");
+        if !answer_is_yes("Change the price?")
+            println("Nothing was changed.");
+            return nothing;
+        end
+        orders_replace_unfilled(client, fresh, 1, entry, new_tag, dir; limit_price = rounded, cancel_wait = cancel_wait);
+        return nothing;
+    end
+
+    # An order without a fill is replaced at the new price. Ask first -
+    println("Change $(tag), $(orders.side[k]) $(@sprintf("%g", orders.qty[k])) of $(orders.symbol[k]), from a limit of " *
+        "$(orders.limit_price[k]) to $(rounded). The new order gets the tag $(new_tag).");
     if !answer_is_yes("Change the price?")
         println("Nothing was changed.");
         return nothing;
     end
 
+    # The order can fill while the question waits. Read it once more, and cancel an order that has a fill now -
+    fresh = orders_read(client, orders.id[k], tag);
+    if nrow(fresh) > 0 && fresh.filled[1] > 0.0
+        if isempty(entry)
+            println(no_ticket_text);
+            return nothing;
+        end
+        println("The order $(tag) filled $(@sprintf("%g", fresh.filled[1])) while you answered, so the price change " *
+            "cancels $(tag) and sends the quantity that has not filled as a new limit order at $(rounded) with the tag " *
+            "$(new_tag).");
+        orders_replace_unfilled(client, fresh, 1, entry, new_tag, dir; limit_price = rounded, cancel_wait = cancel_wait);
+        return nothing;
+    end
+
     # Replace the order. Alpaca's reply is the new order. A refusal prints Alpaca's reason -
-    entry = orders_ticket_entry(dir, tag);
     model = MyReplaceOrderEndpointModel(id = orders.id[k], limit_price = rounded, client_order_id = new_tag);
     reply = DataFrame();
     try
@@ -729,57 +866,105 @@ function orders_price(client::AlpacaClient, orders::DataFrame, tag::String, pric
 end
 
 """
-    orders_market_entry(entry::Dict{String,Any}, new_tag::String, remaining::Float64) -> Dict{String,Any}
+    orders_unfilled_text(tag::String, limit_price::Union{Nothing,Float64}) -> NamedTuple
 
-Build the ticket order of a market order that sends the unfilled quantity of a practicum order.
+Find the words that the messages use for the new order that sends the unfilled quantity of a practicum order.
+
+### Arguments
+
+- `tag`: The tag of the practicum order whose unfilled quantity is sent.
+- `limit_price`: The limit price of the new order, or `nothing` for a market order.
+
+### Returns
+
+- A named tuple `(kind, order, price, command)`. For a market order: `"market order"`, `"a market order"`,
+  `"at market"`, and the command `julia --project=. --startup-file=no run.jl orders market <tag>`. For a limit order:
+  `"new limit order"`, `"a new limit order at <limit price>"`, `"at a limit of <limit price>"`, and the command
+  `julia --project=. --startup-file=no run.jl orders price <tag> <limit price>`. Each command sends the unfilled
+  quantity again.
+
+### Method
+
+Write the words of a market order, and change them for a limit order.
+
+### Course references
+
+None. This function writes messages and uses no method from the lectures.
+"""
+function orders_unfilled_text(tag::String, limit_price::Union{Nothing,Float64})::NamedTuple
+    kind = "market order";
+    order = "a market order";
+    price = "at market";
+    command = "julia --project=. --startup-file=no run.jl orders market $(tag)";
+    if !isnothing(limit_price)
+        kind = "new limit order";
+        order = "a new limit order at $(limit_price)";
+        price = "at a limit of $(limit_price)";
+        command = "julia --project=. --startup-file=no run.jl orders price $(tag) $(limit_price)";
+    end
+    return (kind = kind, order = order, price = price, command = command);
+end
+
+"""
+    orders_unfilled_entry(entry::Dict{String,Any}, new_tag::String, remaining::Float64;
+        limit_price::Union{Nothing,Float64} = nothing) -> Dict{String,Any}
+
+Build the ticket order of a new order that sends the unfilled quantity of a practicum order.
 
 ### Arguments
 
 - `entry`: The ticket order of the practicum order (see `orders_ticket_entry`).
-- `new_tag`: The tag of the market order, from `next_replacement_tag`.
+- `new_tag`: The tag of the new order, from `next_replacement_tag`.
 - `remaining`: The unfilled quantity, in Alpaca's units: shares, tokens, contracts for one option leg, or structures
   for two to four legs.
+- `limit_price`: The limit price of the new order, in Alpaca's units, or `nothing` for a market order.
 
 ### Returns
 
-- A copy of `entry` with the tag `new_tag`, the type `"market"`, no `limit_price`, and the quantity `remaining`. A
-  one-leg option order sends `remaining` contracts with a ratio of 1. The time in force stays the ticket's: `"day"`,
-  or `"gtc"` for USDG.
+- A copy of `entry` with the tag `new_tag` and the quantity `remaining`. A market order has the type `"market"` and
+  no `limit_price`, and a limit order has the type `"limit"` and the new `limit_price`. A one-leg option order sends
+  `remaining` contracts with a ratio of 1. The time in force stays the ticket's: `"day"`, or `"gtc"` for USDG.
 
 ### Method
 
-Copy the entry, so that the ticket stays as it is, and change the fields of the market order. A whole quantity is
+Copy the entry, so that the ticket stays as it is, and change the fields of the new order. A whole quantity is
 written as a whole number.
 
 ### Course references
 
 None. This function writes an order for the broker and uses no method from the lectures.
 """
-function orders_market_entry(entry::Dict{String,Any}, new_tag::String, remaining::Float64)::Dict{String,Any}
+function orders_unfilled_entry(entry::Dict{String,Any}, new_tag::String, remaining::Float64;
+    limit_price::Union{Nothing,Float64} = nothing)::Dict{String,Any}
 
-    # A copy of the ticket order, with the tag and the type of the market order -
-    market = deepcopy(entry);
-    market["tag"] = new_tag;
-    market["type"] = "market";
-    delete!(market, "limit_price");
+    # A copy of the ticket order, with the tag, the type, and the price of the new order -
+    new_entry = deepcopy(entry);
+    new_entry["tag"] = new_tag;
+    if isnothing(limit_price)
+        new_entry["type"] = "market";
+        delete!(new_entry, "limit_price");
+    else
+        new_entry["type"] = "limit";
+        new_entry["limit_price"] = limit_price;
+    end
 
     # The unfilled quantity. One option leg sends its contracts with a ratio of 1 -
     quantity = remaining;
     if isinteger(remaining)
         quantity = Int(remaining);
     end
-    market["qty"] = quantity;
-    if market["asset"] == "option" && length(market["legs"]) == 1
-        market["legs"][1]["ratio"] = 1;
+    new_entry["qty"] = quantity;
+    if new_entry["asset"] == "option" && length(new_entry["legs"]) == 1
+        new_entry["legs"][1]["ratio"] = 1;
     end
-    return market;
+    return new_entry;
 end
 
 """
-    orders_send_market(client::AlpacaClient, orders::DataFrame, k::Int, entry::Dict{String,Any}, new_tag::String,
-        remaining::Float64, dir::String) -> Nothing
+    orders_send_unfilled(client::AlpacaClient, orders::DataFrame, k::Int, entry::Dict{String,Any}, new_tag::String,
+        remaining::Float64, dir::String; limit_price::Union{Nothing,Float64} = nothing) -> Nothing
 
-Send the unfilled quantity of a practicum order as a market order, and record it in `sent.csv`.
+Send the unfilled quantity of a practicum order as a new order, and record it in `sent.csv`.
 
 ### Arguments
 
@@ -787,52 +972,146 @@ Send the unfilled quantity of a practicum order as a market order, and record it
 - `orders`: The orders, from `orders_table`, with the order in row `k`.
 - `k`: The row of the practicum order.
 - `entry`: The ticket order of the practicum order (see `orders_ticket_entry`).
-- `new_tag`: The tag of the market order, from `next_replacement_tag`.
+- `new_tag`: The tag of the new order, from `next_replacement_tag`.
 - `remaining`: The unfilled quantity, in Alpaca's units.
 - `dir`: The folder of the logs, such as `logs/paper`.
+- `limit_price`: The limit price of the new order, already rounded with `orders_round_price`, or `nothing` for a
+  market order.
 
 ### Returns
 
-- `nothing`. The function prints Alpaca's status of the market order. The market order gets a row in `sent.csv`:
-  `"sent"` with Alpaca's status, or `"refused"` with Alpaca's reason.
+- `nothing`. The function prints Alpaca's status of the new order. The new order gets a row in `sent.csv`: `"sent"`
+  with Alpaca's status, or `"refused"` with Alpaca's reason.
 
 ### Errors
 
-- None. A market order that fails prints its message and the command that sends the unfilled quantity again (see
-  `orders_retry_market`), and is recorded as `"refused"`.
+- None. A new order that fails prints its message and the command that sends the unfilled quantity again (see
+  `orders_retry_unfilled`), and is recorded as `"refused"`.
 
 ### Method
 
-Build the market order with `orders_market_entry`, and send it with `send_order` (src/Paper.jl), which opens or closes
+Build the new order with `orders_unfilled_entry`, and send it with `send_order` (src/Paper.jl), which opens or closes
 the legs of an option order as the ticket says.
 
 ### Course references
 
 None. This function sends an order to the broker and uses no method from the lectures.
 """
-function orders_send_market(client::AlpacaClient, orders::DataFrame, k::Int, entry::Dict{String,Any}, new_tag::String,
-    remaining::Float64, dir::String)::Nothing
+function orders_send_unfilled(client::AlpacaClient, orders::DataFrame, k::Int, entry::Dict{String,Any},
+    new_tag::String, remaining::Float64, dir::String; limit_price::Union{Nothing,Float64} = nothing)::Nothing
 
-    # Send the market order. A refusal prints Alpaca's reason -
-    market = orders_market_entry(entry, new_tag, remaining);
+    # The words of the messages, and the type of the new order -
+    text = orders_unfilled_text(orders.tag[k], limit_price);
+    order_type = "market";
+    if !isnothing(limit_price)
+        order_type = "limit";
+    end
+
+    # Send the new order. A refusal prints Alpaca's reason -
+    new_entry = orders_unfilled_entry(entry, new_tag, remaining; limit_price = limit_price);
     status = "";
     try
-        sent = send_order(client, market);
+        sent = send_order(client, new_entry);
         status = sent.status;
     catch e
         if !(e isa PaperRequestError)
             rethrow();
         end
-        println("The market order $(new_tag) was not placed. ", e.msg);
-        println("To send the unfilled quantity again, run julia --project=. --startup-file=no run.jl orders market " *
-            "$(orders.tag[k]).");
+        println("The $(text.kind) $(new_tag) was not placed. ", e.msg);
+        println("To send the unfilled quantity again, run $(text.command).");
         orders_record(dir, orders, k, entry, "refused", orders_reason(e); tag = new_tag, qty = remaining,
-            type = "market");
+            type = order_type, limit_price = limit_price);
         return nothing;
     end
-    println("Sent $(new_tag): $(orders.side[k]) $(@sprintf("%g", remaining)) of $(orders.symbol[k]) at market. " *
+    println("Sent $(new_tag): $(orders.side[k]) $(@sprintf("%g", remaining)) of $(orders.symbol[k]) $(text.price). " *
         "Alpaca's status: $(status).");
-    orders_record(dir, orders, k, entry, "sent", status; tag = new_tag, qty = remaining, type = "market");
+    orders_record(dir, orders, k, entry, "sent", status; tag = new_tag, qty = remaining, type = order_type,
+        limit_price = limit_price);
+    return nothing;
+end
+
+"""
+    orders_replace_unfilled(client::AlpacaClient, orders::DataFrame, k::Int, entry::Dict{String,Any}, new_tag::String,
+        dir::String; limit_price::Union{Nothing,Float64} = nothing, cancel_wait::Real = 20.0) -> Nothing
+
+Cancel one open practicum order, and send the quantity that has not filled as a new order.
+
+### Arguments
+
+- `client`: The client of the paper account.
+- `orders`: The orders, from `orders_table`, with the order in row `k`.
+- `k`: The row of the practicum order.
+- `entry`: The ticket order of the practicum order (see `orders_ticket_entry`).
+- `new_tag`: The tag of the new order, from `next_replacement_tag`.
+- `dir`: The folder of the logs, such as `logs/paper`.
+- `limit_price`: The limit price of the new order, already rounded with `orders_round_price`, or `nothing` for a
+  market order.
+- `cancel_wait`: The longest wait for the cancel to finish (seconds).
+
+### Returns
+
+- `nothing`. The function prints what it did, with Alpaca's status. The cancel gets a row in `sent.csv`, `"canceled"`
+  with Alpaca's last status or `"refused"` with Alpaca's reason, and the new order gets its own row (see
+  `orders_send_unfilled`).
+
+### Errors
+
+- None. A cancel or a new order that fails prints its message, which says how to retry.
+
+### Method
+
+Cancel the order, and wait for Alpaca to finish the cancel with `wait_for_cancels`. Send nothing when the order filled
+before the cancel, or when no quantity is left. Send nothing when the cancel has not finished, so that the old order
+and the new order cannot both fill. Otherwise send the order's quantity less its final filled quantity with
+`orders_send_unfilled`.
+
+### Course references
+
+None. This function changes an order at the broker and uses no method from the lectures.
+"""
+function orders_replace_unfilled(client::AlpacaClient, orders::DataFrame, k::Int, entry::Dict{String,Any},
+    new_tag::String, dir::String; limit_price::Union{Nothing,Float64} = nothing, cancel_wait::Real = 20.0)::Nothing
+
+    # The words of the messages -
+    tag = orders.tag[k];
+    text = orders_unfilled_text(tag, limit_price);
+
+    # Cancel the order. A refused cancel prints Alpaca's reason -
+    try
+        alpaca_call(cancel, "the cancel of the order $(tag) (cancel, the orders endpoint)", client, orders.id[k]);
+    catch e
+        if !(e isa PaperRequestError)
+            rethrow();
+        end
+        println("The order $(tag) was not canceled, so no $(text.kind) was sent. ", e.msg);
+        orders_record(dir, orders, k, entry, "refused", orders_reason(e));
+        return nothing;
+    end
+
+    # Wait for Alpaca to finish the cancel -
+    final = wait_for_cancels(client, [orders.id[k]], [tag]; seconds = cancel_wait);
+    status = final.status[1];
+    if status == ""
+        status = "unknown";
+    end
+    orders_record(dir, orders, k, entry, "canceled", status);
+    if status == "filled"
+        println("The order $(tag) filled before the cancel, so no $(text.kind) was sent.");
+        return nothing;
+    end
+    if status != "canceled" && status != "expired"
+        println("Alpaca has not finished the cancel of $(tag) (status $(status)), so no $(text.kind) was sent. " *
+            "Run $(text.command) again in a minute.");
+        return nothing;
+    end
+
+    # The quantity that did not fill -
+    remaining = orders.qty[k] - final.filled[1];
+    if remaining <= 0.0
+        println("The order $(tag) has no unfilled quantity, so no $(text.kind) was sent.");
+        return nothing;
+    end
+    orders_send_unfilled(client, orders, k, entry, new_tag, remaining, dir; limit_price = limit_price);
     return nothing;
 end
 
@@ -861,13 +1140,12 @@ Cancel one open practicum order, and send its unfilled quantity as a market orde
 
 ### Method
 
-1. A tag that no open order has goes to `orders_retry_market`, which sends the unfilled quantity of a practicum order
+1. A tag that no open order has goes to `orders_retry_unfilled`, which sends the unfilled quantity of a practicum order
    that a cancel or a refused market order left behind.
 2. The order needs a `prac-` tag and its ticket order in `logs/paper`, so that the market order opens or closes the
    same legs. This covers stock, ETF, USDG, one-leg option, multi-leg, and closing orders.
-3. Ask with `answer_is_yes`. Cancel the order, and wait for Alpaca to finish the cancel with `wait_for_cancels`. When
-   the cancel has not finished, send nothing, so that the old order and the new order cannot both fill.
-4. Send the unfilled quantity with `orders_send_market`, with the tag of `next_replacement_tag`.
+3. Ask with `answer_is_yes`. Cancel the order, wait for the cancel, and send the unfilled quantity as a market order
+   with `orders_replace_unfilled`, with the tag of `next_replacement_tag`.
 
 ### Course references
 
@@ -879,7 +1157,7 @@ function orders_market(client::AlpacaClient, orders::DataFrame, tag::String, dir
     # A tag that no open order has may be an order that a cancel or a refused market order left behind -
     k = orders_row(orders, tag);
     if k == 0
-        orders_retry_market(client, tag, dir);
+        orders_retry_unfilled(client, tag, dir);
         return nothing;
     end
 
@@ -906,59 +1184,27 @@ function orders_market(client::AlpacaClient, orders::DataFrame, tag::String, dir
         return nothing;
     end
 
-    # Cancel the order. A refused cancel prints Alpaca's reason -
-    try
-        alpaca_call(cancel, "the cancel of the order $(tag) (cancel, the orders endpoint)", client, orders.id[k]);
-    catch e
-        if !(e isa PaperRequestError)
-            rethrow();
-        end
-        println("The order $(tag) was not canceled, so no market order was sent. ", e.msg);
-        orders_record(dir, orders, k, entry, "refused", orders_reason(e));
-        return nothing;
-    end
-
-    # Wait for Alpaca to finish the cancel -
-    final = wait_for_cancels(client, [orders.id[k]], [tag]; seconds = cancel_wait);
-    status = final.status[1];
-    if status == ""
-        status = "unknown";
-    end
-    orders_record(dir, orders, k, entry, "canceled", status);
-    if status == "filled"
-        println("The order $(tag) filled before the cancel, so no market order was sent.");
-        return nothing;
-    end
-    if status != "canceled" && status != "expired"
-        println("Alpaca has not finished the cancel of $(tag) (status $(status)), so no market order was sent. " *
-            "Run julia --project=. --startup-file=no run.jl orders market $(tag) again in a minute.");
-        return nothing;
-    end
-
-    # The quantity that did not fill -
-    remaining = orders.qty[k] - final.filled[1];
-    if remaining <= 0.0
-        println("The order $(tag) has no unfilled quantity, so no market order was sent.");
-        return nothing;
-    end
-    orders_send_market(client, orders, k, entry, new_tag, remaining, dir);
+    # Cancel the order, wait for the cancel, and send the unfilled quantity at market -
+    orders_replace_unfilled(client, orders, k, entry, new_tag, dir; cancel_wait = cancel_wait);
     return nothing;
 end
 
 """
-    orders_retry_market(client::AlpacaClient, tag::String, dir::String) -> Nothing
+    orders_retry_unfilled(client::AlpacaClient, tag::String, dir::String;
+        limit_price::Union{Nothing,Float64} = nothing) -> Nothing
 
-Send the unfilled quantity of a practicum order that is no longer open as a market order, after a y/n question.
+Send the unfilled quantity of a practicum order that is no longer open as a new order, after a y/n question.
 
 ### Arguments
 
 - `client`: The client of the paper account.
 - `tag`: The tag of the order.
 - `dir`: The folder of the tickets and the logs, such as `logs/paper`.
+- `limit_price`: The limit price of the new order, as the command gave it, or `nothing` for a market order.
 
 ### Returns
 
-- `nothing`. The function prints what it did. The market order gets a row in `sent.csv`.
+- `nothing`. The function prints what it did. The new order gets a row in `sent.csv`.
 
 ### Errors
 
@@ -967,21 +1213,23 @@ Send the unfilled quantity of a practicum order that is no longer open as a mark
 
 ### Method
 
-This is the retry of `orders_market` after a cancel that took longer than the wait, or after a market order that
-Alpaca refused or that did not reach Alpaca.
+This is the retry of `orders_market` and of `orders_price` after a cancel that took longer than the wait, or after a
+new order that Alpaca refused or that did not reach Alpaca.
 
 1. Read the order by its tag with `MyOrderEndpointModel`. A tag that Alpaca does not know, or a tag that does not start
    with `prac-`, prints how to list the open orders.
 2. Send nothing when the order filled, was replaced, or still works, or when a later replacement of the same ticket
    order already reached Alpaca, so that no quantity is sent twice.
-3. For a canceled or expired order with an unfilled quantity, ask with `answer_is_yes`, then send the unfilled
-   quantity with `orders_send_market`, with the tag of `next_replacement_tag`.
+3. For a canceled or expired order with an unfilled quantity, check and round a limit price with
+   `orders_round_price`, ask with `answer_is_yes`, then send the unfilled quantity with `orders_send_unfilled`, with
+   the tag of `next_replacement_tag`.
 
 ### Course references
 
 None. This function sends an order to the broker and uses no method from the lectures.
 """
-function orders_retry_market(client::AlpacaClient, tag::String, dir::String)::Nothing
+function orders_retry_unfilled(client::AlpacaClient, tag::String, dir::String;
+    limit_price::Union{Nothing,Float64} = nothing)::Nothing
 
     # Only a practicum order can be sent again -
     list_text = "To see the open orders, run julia --project=. --startup-file=no run.jl orders list.";
@@ -1007,10 +1255,11 @@ function orders_retry_market(client::AlpacaClient, tag::String, dir::String)::No
         return nothing;
     end
     status = orders.status[1];
+    text = orders_unfilled_text(tag, limit_price);
 
     # A filled order, a replaced order, or an order that still works sends nothing -
     if status == "filled"
-        println("The order $(tag) filled, so no market order was sent.");
+        println("The order $(tag) filled, so no $(text.kind) was sent.");
         return nothing;
     end
     if status == "replaced"
@@ -1018,8 +1267,8 @@ function orders_retry_market(client::AlpacaClient, tag::String, dir::String)::No
         return nothing;
     end
     if status != "canceled" && status != "expired"
-        println("The order $(tag) still has the status $(status), so no market order was sent. Run julia --project=. " *
-            "--startup-file=no run.jl orders market $(tag) again in a minute.");
+        println("The order $(tag) still has the status $(status), so no $(text.kind) was sent. Run $(text.command) " *
+            "again in a minute.");
         return nothing;
     end
 
@@ -1027,33 +1276,43 @@ function orders_retry_market(client::AlpacaClient, tag::String, dir::String)::No
     used = orders_used_tags(client, tag, dir);
     for i ∈ 1:length(used.alpaca)
         if replacement_number(used.alpaca[i]) > replacement_number(tag)
-            println("The order $(used.alpaca[i]) already replaced $(tag), so no market order was sent. " * list_text);
+            println("The order $(used.alpaca[i]) already replaced $(tag), so no $(text.kind) was sent. " * list_text);
             return nothing;
         end
     end
 
-    # The quantity that did not fill, and the ticket order that the market order copies -
+    # The quantity that did not fill, and the ticket order that the new order copies -
     remaining = orders.qty[1] - orders.filled[1];
     if remaining <= 0.0
-        println("The order $(tag) has no unfilled quantity, so no market order was sent.");
+        println("The order $(tag) has no unfilled quantity, so no $(text.kind) was sent.");
         return nothing;
     end
     entry = orders_ticket_entry(dir, tag);
     if isempty(entry)
-        println("No ticket in logs/paper holds the order $(ticket_tag(tag)), so the market order cannot be built. " *
+        println("No ticket in logs/paper holds the order $(ticket_tag(tag)), so the $(text.kind) cannot be built. " *
             "Keep the ticket files that run.jl paper writes.");
         return nothing;
     end
 
+    # A limit price is checked and rounded to the price step of the order -
+    rounded = nothing;
+    if !isnothing(limit_price)
+        rounded = orders_round_price(orders, 1, tag, limit_price);
+        if isnothing(rounded)
+            return nothing;
+        end
+        text = orders_unfilled_text(tag, rounded);
+    end
+
     # Ask, then send -
     new_tag = next_replacement_tag(tag, used.used);
-    println("The order $(tag) is $(status) with $(@sprintf("%g", remaining)) unfilled. Send the unfilled quantity as a " *
-        "market order with the tag $(new_tag).");
-    if !answer_is_yes("Send this market order?")
+    println("The order $(tag) is $(status) with $(@sprintf("%g", remaining)) unfilled. Send the unfilled quantity as " *
+        "$(text.order) with the tag $(new_tag).");
+    if !answer_is_yes("Send this $(text.kind)?")
         println("Nothing was sent.");
         return nothing;
     end
-    orders_send_market(client, orders, 1, entry, new_tag, remaining, dir);
+    orders_send_unfilled(client, orders, 1, entry, new_tag, remaining, dir; limit_price = rounded);
     return nothing;
 end
 
@@ -1119,7 +1378,7 @@ function orders_main(words::Vector{String}; client::Union{Nothing,AlpacaClient} 
         elseif words[1] == "cancel"
             orders_cancel(client, orders, words[2], dir; cancel_wait = cancel_wait);
         elseif words[1] == "price"
-            orders_price(client, orders, words[2], price, dir);
+            orders_price(client, orders, words[2], price, dir; cancel_wait = cancel_wait);
         else
             orders_market(client, orders, words[2], dir; cancel_wait = cancel_wait);
         end
