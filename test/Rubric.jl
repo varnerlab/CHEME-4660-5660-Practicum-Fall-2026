@@ -16,7 +16,7 @@ using SHA: sha256;
 const PRACTICUM_DEFAULTS_SHA256 = "1046cd514180127e4f00be0e9d79177b61cc785b840f65b9eed04f1da42d9e45";
 
 # The SHA-256 of the config/defaults.toml of release 2026.2, which adds the allowed values to the comments -
-const PRACTICUM_DEFAULTS_SHA256_NEW = "e03c783d6c7751cece063910b233665c982c723af75b146f9eb6453a7528b43f";
+const PRACTICUM_DEFAULTS_SHA256_NEW = "fbe6b2bcc918ce44653d30c5f2dd95393b6715b327db3d336a57a88c59a89ab0";
 
 # Every supplied copy of config/defaults.toml. The checker accepts a file whose SHA-256 is on this list -
 const PRACTICUM_DEFAULTS_SHA256_LIST = [PRACTICUM_DEFAULTS_SHA256, PRACTICUM_DEFAULTS_SHA256_NEW];

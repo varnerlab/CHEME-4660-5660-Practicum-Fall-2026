@@ -114,7 +114,8 @@ check_paths = 10
 seed = 5660
 
 # Number of days between two scheduled picks of the stocks in a sleeve: trading days in the backtest and the
-# stress test, and trading days with a paper run in the paper test (days). It must be a whole number of at least 1.
+# stress test, and in the paper test, the trading days on which you run the paper command (days). It must be a whole
+# number of at least 1.
 repick_interval = 21
 
 # Half-life of the weights on past days when the estimates are updated (trading days).
