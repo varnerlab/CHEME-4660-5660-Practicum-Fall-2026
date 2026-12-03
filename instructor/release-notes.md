@@ -55,9 +55,9 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
 - The checker accepts the `config/defaults.toml` of both releases.
 
 **The docs**
-- `config/funds.toml` and the [fund settings](4660/README.md#fund-settings) table list every setting, its default, and its allowed values.
-- `config/defaults.toml` gives the allowed values of each setting.
-- `PAPER-TRADING.md` describes every file and column in `logs/paper`.
+- The comments of `config/funds.toml` and the [fund settings](4660/README.md#fund-settings) table list every setting, its default, and its allowed values.
+- The comments of `config/defaults.toml` give the allowed values of each setting.
+- The paper-trading guide, `PAPER-TRADING.md`, describes every file and column in `logs/paper`.
 
 ## About the practicum
 

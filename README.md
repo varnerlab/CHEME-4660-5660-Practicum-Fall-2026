@@ -14,7 +14,7 @@ An angel investor has put USD 100,000 into your new proprietary trading firm. Yo
 
 - The practicum opens **Tuesday, December 1, 2026**. Upload your ZIP to Canvas by **Saturday, December 19, 2026 at 11:59 PM ET**.
 - You may submit early and revise with a **New Attempt** on Canvas until the deadline. The teaching team runs the checker each evening and posts feedback.
-- Plan for paper runs on at least **five distinct trading days**. Friday, December 18 is the last trading day before the deadline.
+- Plan to run the paper command on at least **five distinct trading days**. Friday, December 18 is the last trading day before the deadline.
 - Your score comes from the checks and your interpretation of the results. A fund can lose money or miss a gate and earn full credit. The three tracks earn the same credit and the practicum has no Magic Points. See the [grading rubric](RUBRIC.md) for details.
 - **Collaboration and AI:** Work in groups, discuss ideas, and use course materials, documentation, the internet, and AI tools as much as you like. You own what you submit, including any code or text that an AI tool writes for you. Submit your own work, run the paper test in your own Alpaca paper account, and do not share code or solutions.
 
