@@ -94,7 +94,7 @@ The price and market commands give the new order a new tag: the tag of its ticke
 
 The price command rounds the new price to the order's price step. The step is USD 0.01 for a stock, an ETF, or the net price of an option order with two to four legs, and USD 0.0001 for USDG. For an option order with one leg, the step is USD 0.05 below USD 3.00 and USD 0.10 at or above USD 3.00, or USD 0.01 on SPY, QQQ, and IWM. Only the net price of an order with two to four legs can be zero or negative, and a negative price is a credit: the price at which a credit spread sells.
 
-When Alpaca does not answer in time, run the same command again. The market command also sends the unfilled quantity of an order that its first try canceled.
+When Alpaca does not answer in time, run the same command again. The price and market commands also send the unfilled quantity of a canceled order of the newest ticket, such as an order that their first try canceled. They send nothing for an order of an older ticket, because the newest ticket replaced its orders.
 
 ## Read the paper results
 
