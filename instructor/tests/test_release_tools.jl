@@ -251,6 +251,29 @@ end
     @test AlpacaMCP._csv_field("say \"no\"") == "\"say \"\"no\"\"\""
 end
 
+@testset "An empty ALPACA_CREDENTIALS reads the default credentials file" begin
+    # The host configurations pass "${ALPACA_CREDENTIALS:-}", which is empty when the variable is not set. The
+    # server then uses ~/.alpaca/apidata.toml, as for a variable that is not set. The test builds paths only and
+    # reads no credentials file -
+    root = joinpath(_ROOT, "alpaca-mcp")
+    home = mktempdir()
+    default = joinpath(home, ".alpaca", "apidata.toml")
+    withenv("ALPACA_CREDENTIALS" => "", "HOME" => home) do
+        @test AlpacaMCP.credentials_path(root) == default
+    end
+    withenv("ALPACA_CREDENTIALS" => nothing, "HOME" => home) do
+        @test AlpacaMCP.credentials_path(root) == default
+    end
+    withenv("ALPACA_CREDENTIALS" => "~/elsewhere/apidata.toml", "HOME" => home) do
+        @test AlpacaMCP.credentials_path(root) == joinpath(home, "elsewhere", "apidata.toml")
+    end
+    @test !ispath(joinpath(home, ".alpaca"))
+    for config ∈ (joinpath(_ROOT, ".mcp.json"), joinpath(_ROOT, "alpaca-mcp", ".mcp.json"))
+        hosts = Alpaca.JSON3.read(read(config, String), Dict{String,Any})
+        @test hosts["mcpServers"]["alpaca"]["env"]["ALPACA_CREDENTIALS"] == "\${ALPACA_CREDENTIALS:-}"
+    end
+end
+
 @testset "The MCP order tools add a row to logs/paper/sent.csv for each practicum order" begin
     (mock, client) = tools_mock()
     try
