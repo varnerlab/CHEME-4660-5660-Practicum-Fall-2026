@@ -30,7 +30,7 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
 
 **The paper test**
 - When you run the paper command a second time on the same trading day, the new ticket now keeps every order that the account still needs, the stock and bond orders included. In release 2026.1, the second ticket held only the option orders.
-- The new `julia --project=. --startup-file=no run.jl paper --send <ticket>` command sends a ticket that `run.jl paper` already wrote. The paper command prints this command with the ticket's path.
+- The new `julia --project=. --startup-file=no run.jl paper --send <ticket>` command sends a ticket that `run.jl paper` already wrote, on the ticket's trading day. The paper command prints this command with the ticket's path.
 - The new `order_type` line in `config/funds.toml` makes every order of a ticket a limit order (`"limit"`, the default) or a market order (`"market"`).
 - The new `julia --project=. --startup-file=no run.jl orders` command lists, cancels, and reprices the open orders, and changes an order to a market order. A changed order gets the tag of its ticket order with `-1`, `-2`, and so on added, and counts with its ticket order.
 - The new file `logs/paper/sent.csv` records each practicum order that `run.jl paper --send` or `run.jl orders` sends, skips, or cancels, and each one that the AI assistant's order tools submit or replace, with Alpaca's status or its reason for a refusal. The `--send` prompt also accepts `yes`.
