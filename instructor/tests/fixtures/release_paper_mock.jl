@@ -6,8 +6,9 @@
 # finishes after rp_mock["cancel_after"] reads (0 finishes at the first read, and -1 never finishes). An order in
 # rp_mock["read_fills"] takes a fill at a given read of it by its id, as an order that fills while a question waits.
 # A new order is accepted, or refused when its tag was seen before, when its symbol is in rp_mock["refuse_symbols"],
-# or with no answer when rp_mock["drop_posts"] is true. The mock needs no network and no credentials, and every client holds the keys
-# "TEST".
+# or with no answer when rp_mock["drop_posts"] is true. A function in rp_mock["list_hook"] runs once, at the next list of
+# all orders, as a paper run that writes a newer ticket while a command waits. The mock needs no network and no
+# credentials, and every client holds the keys "TEST".
 import Alpaca
 using DataFrames, TOML, Logging, CSV
 
@@ -41,6 +42,7 @@ function rp_reset!(; cash::Float64 = 100000.0)
     rp_mock["refuse_symbols"] = String[]
     rp_mock["refuse_replace"] = false
     rp_mock["drop_posts"] = false
+    rp_mock["list_hook"] = nothing
     return nothing
 end
 rp_reset!();
@@ -227,6 +229,11 @@ function rp_respond(request)
 
     # The orders -
     if path == "/v2/orders" && request.method == "GET"
+        if get(query, "status", "open") == "all" && !isnothing(rp_mock["list_hook"])
+            hook = rp_mock["list_hook"]
+            rp_mock["list_hook"] = nothing
+            hook()
+        end
         listed = [o for o ∈ rp_mock["orders"] if get(query, "status", "open") == "all" || !(o["status"] in rp_done)]
         return HTTP.Response(200, JSON3.write(listed))
     elseif path == "/v2/orders" && request.method == "POST"

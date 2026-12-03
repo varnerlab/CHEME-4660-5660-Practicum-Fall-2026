@@ -2017,10 +2017,9 @@ function paper_html(results::NamedTuple)::String
         summary = "The file logs/paper/fills.csv holds " * holds_text * ": " *
             count_text(full, "matched order", "matched orders") * " filled in full, $(partial) filled in part, " *
             "$(not_filled) did not fill, and $(unmatched_text) not matched. An order with the tag of its ticket order " *
-            "is matched when it has the symbol, the side, and the quantity of that ticket order. An order is not " *
-            "matched when Alpaca never received it, when Alpaca's order has no ticket tag, or when Alpaca's order " *
-            "differs from its ticket order in symbol, side, or quantity. A replacement order matches by the rule in " *
-            "the next paragraph.";
+            "is matched when it has the symbol, the side, and the quantity of that ticket order. A replacement order " *
+            "matches by the rule in the next paragraph. Every other order is not matched, such as an order that " *
+            "Alpaca never received or an order without a ticket tag.";
         replacement_rule = "A replacement order, whose tag adds -1, -2, and so on to the tag of its ticket order, " *
             "shows the ticket's quantity as ordered and counts with that ticket order. A replacement order is matched " *
             "when it has the symbol and the side of its ticket order, and the ticket order and its replacements " *
