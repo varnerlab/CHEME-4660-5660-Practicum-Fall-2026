@@ -570,10 +570,17 @@ end
         @test collateral_shortfall(book, v) == 0.0
     end
 
-    # A naked short call is still dropped, and so is a short call whose long call expires on another day -
+    # A naked short call is still dropped, and so is a short call whose long call expires on another day, the next
+    # listed expiration -
     fund = menu_fund("standard"; options = "vertical_spreads", option_tickers = ["KO"], spread = "bear_call");
     naked = Order(:option, "KO", :sell, 1.0, [Leg("KO", :call, 52.0, expiration, :sell, 1)], "", "test");
-    calendar = Order(:option, "KO", :sell, 1.0, [Leg("KO", :call, 55.0, expiration + Day(7), :buy, 1),
+    later = expiration;
+    for k ∈ 1:length(v.expirations)
+        if later == expiration && v.expirations[k] > expiration
+            later = v.expirations[k];
+        end
+    end
+    calendar = Order(:option, "KO", :sell, 1.0, [Leg("KO", :call, 55.0, later, :buy, 1),
         Leg("KO", :call, 52.0, expiration, :sell, 1)], "", "test");
     notes = String[];
     @test isempty(check_orders([naked, calendar], v, new_book(100_000.0), fund, s0; notes = notes))
