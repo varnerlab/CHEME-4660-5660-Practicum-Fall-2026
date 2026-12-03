@@ -23,13 +23,13 @@ You will run one of your two funds in your own Alpaca paper account. The `run.jl
    code $HOME\.alpaca\apidata.toml
    ```
 
-3. In the copy, replace the key and secret placeholders with the key and secret of your paper account, keep the paper endpoint as given, and save the file. Treat the key and secret like passwords. The `run.jl paper` command refuses a credentials file inside the practicum folder, so that a submission never carries your keys. To keep the file somewhere else, set the environment variable `ALPACA_CREDENTIALS` to the absolute path of the file. When the variable is not set, the paper command reads `~/.alpaca/apidata.toml`, and when the variable is set but empty, the paper command stops.
+3. In the copy, replace the key and secret placeholders with the key and secret of your paper account, keep the paper endpoint as given, and save the file. Treat the key and secret like passwords. The `run.jl paper` command refuses a credentials file inside the practicum folder, so that a submission never carries your keys. To keep the file somewhere else, set the environment variable `ALPACA_CREDENTIALS` to the absolute path of the file. Without the variable, the paper command reads `~/.alpaca/apidata.toml`. With the variable set to an empty value, the paper command stops.
 4. Set `deploy` in [`config/funds.toml`](config/funds.toml) to the name of the fund you chose after comparing the backtest and stress test, such as `"fund_a"`. In the paper test, the fund's equity is the equity of the whole paper account, so the fund's weights split the whole account. Use the same fund settings throughout the paper test so the report describes one fund.
 5. Choose the type of the orders with the `order_type` line of `config/funds.toml`, above the first fund. The type applies to every order of every ticket, from the terminal and with an AI assistant.
    - The line `order_type = "limit"`, the default, makes each order a limit order, with its limit price at the middle of the bid and the ask, or USD 1.00 for USDG. A limit order fills only at its limit price or better, so it may not fill.
    - The line `order_type = "market"` makes each order a market order. A market order fills at the best price available when the order reaches the market, which can be far from the middle of the bid and the ask for an option.
 
-   A file without the line uses limit orders.
+   A `config/funds.toml` without the `order_type` line uses limit orders.
 
 ## Run and place a ticket
 
@@ -37,14 +37,14 @@ On each trading day of the paper test, run one of the two paper commands below f
 
 Each later time, the command asks Alpaca to cancel the open orders of earlier tickets and waits up to 20 seconds for the cancels to finish. When a cancel has not finished by then, the command stops and asks you to run it again in a minute. Otherwise, the command reads the fills and the positions, and updates the fund's books, its record of cash, shares, USDG tokens, and option positions. Last, the command writes a new ticket using the latest prices and quotes.
 
-Right after the 9:30 AM ET open, some stocks have not traded yet. The command leaves such a stock out of the day's prices, but when the fund trades or holds that stock, the command stops and asks you to run it again later.
+Right after the 9:30 AM ET open, some stocks have not traded yet. When the fund trades or holds a stock with no trade yet that day, the command stops and asks you to run it again later.
 
-A Standard or Advanced fund trades its equity and fixed income sleeves on pick days (see the [fund settings](4660/README.md#fund-settings)). In the paper test, the pick days count the trading days on which you run the paper command: the first such day, a day on which the market turns, and the 21st such day after the last pick. On the other days, the fund trades only its options sleeve and the shares that its covered calls need, so place every order of the first ticket.
+A Standard or Advanced fund trades its equity and fixed income sleeves only on pick days (see the [fund settings](4660/README.md#fund-settings)). The paper test counts only the trading days on which you run the paper command. Its pick days are the first of those days, each of those days on which the market turns from rising to falling or back, and the day that comes `repick_interval` of those days after the last pick (`21` in `config/defaults.toml`). On the other days, the fund trades only its options sleeve and the shares that its covered calls need. Place every order of the first ticket, because the fund buys its stocks and bonds on that day.
 
-When you run the paper command a second time on the same trading day, the command starts from the fund's state before that day's first ticket. The second ticket then holds every order that the account still needs, the stock and bond orders included. A Standard or Advanced fund opens no new option on a ticker while it holds an option on that ticker, so the fund keeps only the filled contracts of an option order that filled in part.
+When you run the paper command a second time on the same trading day, the new ticket holds the orders that take the account from its current positions to the fund's targets for that day, the stock and bond orders of a pick day included. An option order that filled in part keeps only its filled contracts, because a Standard or Advanced fund opens no new option on a ticker while it holds an option on that ticker.
 
 The ticket adjusts the orders to what Alpaca accepts:
-- When Alpaca does not list the fund's strike or expiration, the ticket moves the option to the nearest listed contract and records the change, or explains why it dropped the order. The ticket searches the contracts that expire within 21 calendar days of the fund's expiration, and none before today, with a strike from 90% to 110% of the fund's strike. The ticket drops a spread whose two legs move to the same contract or to two expirations.
+- When Alpaca does not list the fund's strike or expiration, the ticket moves the option to the nearest listed contract, or drops the order, and says which in the ticket's notes. The ticket searches the contracts that expire within 21 calendar days of the fund's expiration, and none before today, with a strike from 90% to 110% of the fund's strike. The ticket drops a spread whose two legs move to the same contract or to two expirations.
 - An option order whose legs both close and open positions becomes two ticket orders, one for the legs that close and one for the legs that open, each with its own tag.
 - The ticket rounds each quantity of shares, USDG tokens, or options down to a whole number, and leaves out an order that rounds to `0`. A sale of a whole long position keeps its exact quantity.
 - Alpaca accepts the sale of a covered call only when the account already holds the shares, so a ticket that buys the shares of a covered call leaves out the call. Run the paper command again once those shares fill, and the new ticket sells the call.
@@ -57,7 +57,7 @@ This way needs no AI assistant. The command below writes the ticket and then ask
 julia --project=. --startup-file=no run.jl paper --send
 ```
 
-To send a ticket that `run.jl paper` already wrote, add the ticket's path to the command, as the paper command prints it. This command writes no new ticket, and it sends only the newest ticket in `logs/paper`, on that ticket's trading day.
+To send a ticket that `run.jl paper` already wrote, add the ticket's path to the command, as the paper command prints it. This command writes no new ticket. It sends only the newest ticket in `logs/paper`, and only on that ticket's trading day.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send logs/paper/ticket-2026-12-03.md
@@ -74,13 +74,13 @@ julia --project=. --startup-file=no run.jl paper --send logs/paper/ticket-2026-1
 2. Open the Markdown ticket at the printed path. Review its orders, quantities, prices, and notes.
 3. Start Claude Code or Codex in the practicum folder and enable the bundled `alpaca` server when prompted. Start the assistant after you save the credentials file, because the server reads the file when it starts. Ask the assistant to **place the orders in the ticket path printed by the command**. Confirm the tool calls for that ticket. See the [Alpaca server guide](alpaca-mcp/README.md) for the setup of each assistant.
 
-The assistant's order tools add a row to `logs/paper/sent.csv` for each practicum order that they submit or replace, as `run.jl paper --send` does.
+The assistant's order tools add a row to `logs/paper/sent.csv` for each order with a `prac-` tag that they submit or replace, as `run.jl paper --send` does.
 
-Use one way to place a ticket. When you run the paper command again on the same day, it cancels the open orders of the earlier tickets, and the orders of the new ticket get new tags.
+Place each ticket in one way, from the terminal or with the AI assistant, so that no order is sent twice. When you run the paper command again on the same day, the command cancels the open orders of the earlier tickets and gives the orders of the new ticket new tags.
 
 ## Change or cancel an open order
 
-Each time you run the paper command, it cancels the open orders of earlier tickets. To change or cancel an order before then, use the `run.jl orders` command in a terminal in the practicum folder. Each change asks `y` or `n` first.
+Each time you run the paper command, the command cancels the open orders of earlier tickets. To change or cancel an open order before the next time you run the paper command, use the `run.jl orders` command in a terminal in the practicum folder. Each change asks `y` or `n` first.
 
 | Command | What it does |
 |:--|:--|
@@ -90,15 +90,15 @@ Each time you run the paper command, it cancels the open orders of earlier ticke
 | `julia --project=. --startup-file=no run.jl orders price <tag> <limit price>` | Changes the limit price of a practicum order. |
 | `julia --project=. --startup-file=no run.jl orders market <tag>` | Cancels a practicum order and sends the quantity that has not filled as a market order. |
 
-The price and market commands give the new order a new tag: the tag of its ticket order with `-1`, `-2`, and so on added, such as `prac-20261203-02-1`. The paper test counts the new order with its ticket order. For an order that has partly filled, the price command cancels the order and sends the quantity that has not filled as a new limit order.
+The price and market commands give the new order a new tag: the tag of its ticket order with `-1`, `-2`, and so on added, such as `prac-20261203-02-1`. The report and the checker count the new order as part of its ticket order. For an order that has partly filled, the price command cancels the order and sends the quantity that has not filled as a new limit order.
 
 The price command rounds the new price to the order's price step. The step is USD 0.01 for a stock, an ETF, or the net price of an option order with two to four legs, and USD 0.0001 for USDG. For an option order with one leg, the step is USD 0.05 below USD 3.00 and USD 0.10 at or above USD 3.00, or USD 0.01 on SPY, QQQ, and IWM. Only the net price of an order with two to four legs can be zero or negative, and a negative price is a credit: the price at which a credit spread sells.
 
-When Alpaca does not answer in time, run the same command again. The price and market commands also send the unfilled quantity of a canceled order of the newest ticket, such as an order that their first try canceled. They send nothing for an order of an older ticket, because the newest ticket replaced its orders.
+When Alpaca does not answer in time, run the same command again. When the first try canceled the order but sent no new order, the second try sends the quantity that has not filled. The price and market commands send nothing for an order of an older ticket, because the newest ticket replaced that ticket's orders.
 
 ## Read the paper results
 
-Run the paper test on at least five distinct trading days. Your paper test needs at least one filled ticket order, in any sleeve of the fund. A filled ticket order has a positive filled quantity, and its tag, symbol, side, and ordered quantity match an order of a ticket. A replacement order, whose tag adds `-1`, `-2`, and so on to a ticket tag, counts with its ticket order when it has the symbols and the sides of its ticket order, and the ticket order and its replacements together fill no more than the ticket's quantity. A partial fill counts from the first time the paper command finds the order filled, canceled, expired, rejected, or replaced at Alpaca. When the checker runs, `results/Report.md` says how many more trading days the paper test still needs, and whether it still needs a filled ticket order.
+Run the paper test on at least five distinct trading days. Your paper test needs at least one filled ticket order, in any sleeve of the fund. A filled ticket order has a positive filled quantity, and its tag, symbol, side, and ordered quantity match an order of a ticket. A replacement order, whose tag adds `-1`, `-2`, and so on to a ticket tag, counts with its ticket order when it has the symbols and the sides of its ticket order, and the ticket order and its replacements together fill no more than the ticket's quantity. A partly filled order counts once the paper command finds the order in a final state at Alpaca: filled, canceled, expired, rejected, or replaced. When the checker runs, `results/Report.md` says how many more trading days the paper test still needs, and whether it still needs a filled ticket order.
 
 An option that expires, is assigned, or is exercised has no row in `logs/paper/fills.csv`. The next time you run the paper command, it reads the shares and the cash that the expiration, assignment, or exercise left in the account into the fund's books.
 
@@ -127,7 +127,7 @@ Every date and time in these files is New York time, whatever the time zone of y
 | `books.csv` | One row each time the paper command writes a ticket, written before the command sends any order. |
 | `fills.csv` | One row for each order of an earlier ticket that Alpaca has filled, canceled, expired, rejected, or replaced, and one row for each order of an earlier day's ticket that never reached Alpaca. |
 | `ledger.csv` | The income and charges that the paper account does not book: distributions, dividends owed on shorts, USDG rewards, and margin interest, and the reversal of a row that Alpaca later books itself. |
-| `sent.csv` | One row for each practicum order that `run.jl paper --send` sent or skipped, that `run.jl orders` canceled or sent, or that the AI assistant's order tools submitted or replaced, and for each of these orders that Alpaca refused. An order that the paper command cancels when it starts, or that the AI assistant cancels, has no row. |
+| `sent.csv` | One row for each order with a `prac-` tag that `run.jl paper --send` sent or skipped, that `run.jl orders` canceled or sent, or that the AI assistant's order tools submitted or replaced, and for each of these orders that was not placed. An order that the paper command cancels when it starts, or that the AI assistant cancels, has no row. |
 | `state.toml` | What the fund keeps between days. The `[values]` table holds each entry, and the `[types]` table holds the Julia type of each entry. The `[day_start]` table holds the state before the day's first ticket, for a second ticket on that day. Without the file, the fund starts with an empty state. |
 
 | Column | What it holds |
@@ -143,7 +143,7 @@ Every date and time in these files is New York time, whatever the time zone of y
 | `fills.csv` `ordered`, `filled` | The quantity of the ticket order and the quantity Alpaca filled: shares, tokens, contracts, or, for an option order with two to four legs, structures. |
 | `fills.csv` `average_price` | Alpaca's average fill price (USD), or `0.0` with no fill. |
 | `fills.csv` `status` | `filled`, `partially_filled`, `canceled`, `expired`, `rejected`, `replaced`, or `not placed`. |
-| `fills.csv` `matched` | `true` when the order counts for its ticket order: the tag, the symbol and side of each leg, and the ordered quantity match the ticket, or the order is a replacement that matches as described above. |
+| `fills.csv` `matched` | `true` when the order counts for its ticket order: the tag, the symbol and side of each leg, and the ordered quantity match the ticket, or the order is a replacement that matches by the rule in [Read the paper results](#read-the-paper-results). |
 | `ledger.csv` `date` | The ex-date of a distribution or a dividend owed, and of its reversal; the date of Alpaca's interest entry for a reversal of margin interest; and each calendar day for a USDG reward or margin interest. The ledger books every day since the last ticket with the positions, cash, and USDG that the account holds when the command runs. |
 | `ledger.csv` `kind` | `distribution`, `dividend owed`, `usdg reward`, `margin interest`, `distribution reversed`, `dividend owed reversed`, or `margin interest reversed`. |
 | `ledger.csv` `symbol` | The ticker of the position for a dividend, `USDG` for a reward, and `USD` for margin interest. |

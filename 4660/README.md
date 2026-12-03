@@ -61,7 +61,7 @@ The `equity_weight` and `fixed_income_weight` settings set the fractions of the 
 
 Each option expires on the listed expiration nearest to `days_to_expiration` calendar days after the day the fund opens it. A ticker with `false` in the `weekly_options` column of the [list of available tickers](../data/universe.csv) lists one expiration each month: the third Friday, or the trading day before it when the market is closed that Friday.
 
-The equity and fixed income sleeves trade on **pick days**: the first trading day, each day the market turns from rising to falling or back, judged from the SPY closes, and 21 trading days after the last pick. The options sleeve trades every trading day, and opens a new option on each option ticker with no option open. Between pick days, a covered-call fund trades only the shares its calls need.
+The equity and fixed income sleeves trade on **pick days**: the first trading day, each day the market turns from rising to falling or back, judged from the SPY closes, and `repick_interval` trading days after the last pick (`21` in `config/defaults.toml`). The options sleeve trades every trading day, and opens a new option on each option ticker with no option open. Between pick days, a covered-call fund trades only the shares its calls need.
 
 ## Step 1. Backtest both funds
 
@@ -105,15 +105,15 @@ Both tests use past or synthetic prices. Before the firm trades the USD 100,000,
 
 Pick one of your two funds. How does that fund do when its orders fill at live market prices?
 
-An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled order, in any sleeve of the fund. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
+An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled ticket order, in any sleeve of the fund. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
 
-Each time you run the paper command, it writes a ticket, the day's orders. The `order_type` line in `config/funds.toml` makes every order of the ticket a limit order (`"limit"`, the default) or a market order (`"market"`). You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
+Each time you run the paper command, the command writes a ticket: the day's orders. The `order_type` line in `config/funds.toml` makes every order of the ticket a limit order (`"limit"`, the default) or a market order (`"market"`). You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send
 ```
 
-To place the orders with an AI assistant instead, write the ticket with this command. Then start Claude Code or Codex in the practicum folder and ask the assistant to place the orders in the ticket path that the command prints. The command also prints how to send the same ticket from the terminal instead.
+To place the orders with an AI assistant instead, write the ticket with this command. Then start Claude Code or Codex in the practicum folder and ask the assistant to place the orders in the ticket path that the command prints. The command also prints the command that sends the same ticket from the terminal.
 
 ```text
 julia --project=. --startup-file=no run.jl paper
@@ -121,7 +121,7 @@ julia --project=. --startup-file=no run.jl paper
 
 To list, cancel, or reprice the open orders of your tickets, or to change an order to a market order, use the `run.jl orders` command in the [paper-trading guide](../PAPER-TRADING.md#change-or-cancel-an-open-order).
 
-Each time you run the paper command, it reads the fills of the earlier tickets from Alpaca. After the last time you run the paper command, run `julia --project=. --startup-file=no run.jl report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Stress test** and **Paper test** sections.
+Each time you run the paper command, the command reads the fills of the earlier tickets from Alpaca, so the fills of your last ticket count only after you run the paper command once more. Then run `julia --project=. --startup-file=no run.jl report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Stress test** and **Paper test** sections.
 
 ## Check and submit your work
 

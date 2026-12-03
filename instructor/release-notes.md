@@ -4,7 +4,7 @@
 
 ## Release 2026.2
 
-This release replaces release 2026.1. It adds commands for the paper test, fixes the paper test and the menu, and documents every setting. The due date has not changed.
+This release replaces release 2026.1. It adds commands for the paper test, fixes bugs in the paper test, the backtest, and the stress test, and documents every setting. The due date has not changed.
 
 ### Move your work to this release
 
@@ -29,11 +29,12 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
 ### What changed
 
 **The paper test**
-- When you run the paper command a second time on the same trading day, the new ticket now keeps every order that the account still needs, the stock and bond orders included. In release 2026.1, the second ticket held only the option orders.
+- When you run the paper command a second time on the same trading day, the new ticket now holds the orders that take the account from its current positions to the fund's targets for that day, the stock and bond orders included. In release 2026.1, the second ticket held only the option orders.
 - The new `julia --project=. --startup-file=no run.jl paper --send <ticket>` command sends a ticket that `run.jl paper` already wrote, on the ticket's trading day. The paper command prints this command with the ticket's path.
 - The new `order_type` line in `config/funds.toml` makes every order of a ticket a limit order (`"limit"`, the default) or a market order (`"market"`).
 - The new `julia --project=. --startup-file=no run.jl orders` command lists, cancels, and reprices the open orders, and changes an order to a market order. A changed order gets the tag of its ticket order with `-1`, `-2`, and so on added, and counts with its ticket order.
-- The new file `logs/paper/sent.csv` records each practicum order that `run.jl paper --send` or `run.jl orders` sends, skips, or cancels, and each one that the AI assistant's order tools submit or replace, with Alpaca's status or its reason for a refusal. The `--send` prompt also accepts `yes`.
+- The new file `logs/paper/sent.csv` records each order with a `prac-` tag that `run.jl paper --send` or `run.jl orders` sends, skips, or cancels, and each one that the AI assistant's order tools submit or replace. Each row gives Alpaca's status of the order, or the reason that the order was not placed. The `--send` prompt also accepts `yes`.
+- The AI assistant's `replace_order` tool gives the new order the tag of its ticket order with `-1`, `-2`, and so on added, keeps the ticket's quantity, and refuses an order that has partly filled.
 - Every date in `logs/paper` is a New York date, whatever the time zone of your computer.
 - The paper command waits up to 20 seconds for its cancels to finish before it reads the account, and stops when a cancel has not finished by then.
 - A position outside `data/universe.csv` now stops the paper command with a message that names the position and tells you to close it in the Alpaca paper dashboard.
@@ -42,12 +43,12 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
 - An option on a ticker with `false` in the `weekly_options` column of `data/universe.csv` now expires on a monthly expiration, the third Friday of the month, as on Alpaca. Release 2026.1 gave these tickers weekly expirations.
 - The wheel now records the assignment of a put that expires on the next trading day, and then sells calls.
 - Bull-call and bear-put spreads are now sized with the bid-ask costs that their fills pay.
-- A fund with `leverage = 1.0` now buys shares only with its cash.
-- The report lists every error and every dropped order before the other notes, and its margin formula includes USDG.
+- A fund with `leverage = 1.0` now buys shares and USDG tokens only with its cash.
+- The report lists every error and every dropped order before the other notes, and its maintenance requirement includes the full value of USDG.
 
 **The Expert track**
 - The `decide(...)` function gets a copy of the fund's `expert_settings` table, so a change to the table no longer stops `run.jl report`.
-- The new `ticker_expirations(view, ticker)` function returns the expirations in `view.expirations` that one ticker has.
+- The new `ticker_expirations(view, ticker)` function returns the expirations in `view.expirations` on which a ticker lists options.
 - Each test drops an option order with legs on two tickers, or with a leg whose expiration is not in `view.expirations` or is not after today.
 - The backtest and the stress test stop when the `state` dictionary holds an entry that `logs/paper/state.toml` cannot hold, such as a `Float32`.
 

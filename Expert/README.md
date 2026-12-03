@@ -34,7 +34,7 @@ The paper test saves `state` in `logs/paper/state.toml`, so each entry of `state
 - a list (`Vector`) or a table (`Dict` with `String` keys) of one of these types, a list of lists, a table of lists, or a table of tables;
 - a `Vector{Any}` or a `Dict{String,Any}`.
 
-The backtest and the stress test stop and name an entry of any other type, such as a `Float32` or a `Symbol`. From the second trading day on, the backtest and the stress test also keep the entry `"margin_shortfall"` in `state`, the margin shortfall at the last close (USD). The paper test does not set this entry.
+The backtest and the stress test stop and name an entry of any other type, such as a `Float32` or a `Symbol`. From the second trading day on, the backtest and the stress test also keep the entry `"margin_shortfall"` in `state`: the amount by which the fund's equity fell short of the maintenance requirement at the last close (USD), or `0.0`. The paper test does not set this entry.
 
 A fund can trade one, two, or all three sleeves. The supplied example trades all three: it holds SPY, the exchange-traded fund that tracks the S&P 500, and TLT, which holds long-term US Treasury bonds, and it sells covered calls on its TLT shares.
 
@@ -46,7 +46,7 @@ A fund can trade one, two, or all three sleeves. The supplied example trades all
 
 Your strategy can use any picking rule, which chooses the stocks to hold, and any weighting rule, which splits the money among them. Two supplied functions in [`src/Menu.jl`](../src/Menu.jl) build on the market view's single-index estimates. The `gamma_scores(...)` function gives the preference weight of each ticker, and the `gamma_basket(...)` function picks the stocks with the highest preference weights in each sector. Pass `0.1`, the value in `config/defaults.toml`, as the `β_floor` argument of `gamma_scores(...)`.
 
-The `ticker_expirations(view, ticker)` function in [`src/Menu.jl`](../src/Menu.jl) returns the expirations in `view.expirations` that one ticker has. For a ticker with `true` in the `weekly_options` column of the [list of available tickers](../data/universe.csv), these are all the expirations in `view.expirations`. For any other ticker, these are the monthly expirations: the third Friday of each month, or the trading day before it when the market is closed that Friday. Choose each option's expiration from this list, so that the backtest trades the contracts that the paper test can trade.
+The `ticker_expirations(view, ticker)` function in [`src/Menu.jl`](../src/Menu.jl) returns the expirations in `view.expirations` on which a ticker lists options. For a ticker with `true` in the `weekly_options` column of the [list of available tickers](../data/universe.csv), these are all the expirations in `view.expirations`. For any other ticker, these are the monthly expirations: the third Friday of each month, or the trading day before it when the market is closed that Friday. Choose each option's expiration from this list, so that the backtest trades the contracts that the paper test can trade.
 
 Each test checks every order with the `check_orders(...)` function in [`src/Menu.jl`](../src/Menu.jl) and drops an order that breaks one of the rules below. The report lists each dropped order with the reason, and a dropped order fails the checker's backtest and stress test checks.
 
@@ -62,7 +62,7 @@ Use only the prices through today. A fund that borrows or sells short follows th
 2. Start with the example in [`src/Expert.jl`](../src/Expert.jl). Replace the `error("Complete decide: ...")` line with the example code in the TODO comment above it, and delete the `#` at the start of each line of that code. Then adapt `decide` to your strategy. Keep the function signature.
 3. In [`config/funds.toml`](../config/funds.toml), delete fund A and fund B. At the bottom of the file, delete the `#` at the start of each table name and setting line of the two Expert example funds, such as `# [fund_a]` and `# spy_weight = 0.60`. Keep `design = "expert"`, and give the two funds different values of a setting that your `decide(...)` function reads, in their `expert_settings` tables.
 
-Each evening, the teaching team runs the checker on your `src/Expert.jl` only after a safety check of the file. The file may hold only docstrings, `function` definitions, constants written as `const NAME = value` with a plain value, and a `using Dates` line. Your functions may call:
+Each evening, the teaching team runs the checker on your `src/Expert.jl` only after a safety check of the file. The file may hold only docstrings, `function` definitions, constants whose value is a number, text, or a list of these, such as `const CAP = 0.25` or `const TICKERS = ["SPY", "QQQ"]`, and a `using Dates` line. Your functions may call:
 - your own functions and constants;
 - Julia's arithmetic, math, collection, and string functions, and the `@assert` macro;
 - the `Dates` functions `Date`, `Day`, `Week`, `Month`, `Year`, `year`, `month`, `day`, `week`, `dayofweek`, `dayofmonth`, `dayofyear`, `firstdayofmonth`, `lastdayofmonth`, and `daysinmonth`, written with or without `Dates.`, and `Dates.value`;
@@ -113,15 +113,15 @@ Both tests use past or synthetic prices. Before the firm trades the USD 100,000,
 
 Pick one of your two funds. How does that fund do when its orders fill at live market prices?
 
-An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled order, in any sleeve of the fund. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
+An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled ticket order, in any sleeve of the fund. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
 
-Each time you run the paper command, it writes a ticket, the day's orders. The `order_type` line in `config/funds.toml` makes every order of the ticket a limit order (`"limit"`, the default) or a market order (`"market"`). You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
+Each time you run the paper command, the command writes a ticket: the day's orders. The `order_type` line in `config/funds.toml` makes every order of the ticket a limit order (`"limit"`, the default) or a market order (`"market"`). You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send
 ```
 
-To place the orders with an AI assistant instead, write the ticket with this command. Then start Claude Code or Codex in the practicum folder and ask the assistant to place the orders in the ticket path that the command prints. The command also prints how to send the same ticket from the terminal instead.
+To place the orders with an AI assistant instead, write the ticket with this command. Then start Claude Code or Codex in the practicum folder and ask the assistant to place the orders in the ticket path that the command prints. The command also prints the command that sends the same ticket from the terminal.
 
 ```text
 julia --project=. --startup-file=no run.jl paper
@@ -129,7 +129,7 @@ julia --project=. --startup-file=no run.jl paper
 
 To list, cancel, or reprice the open orders of your tickets, or to change an order to a market order, use the `run.jl orders` command in the [paper-trading guide](../PAPER-TRADING.md#change-or-cancel-an-open-order).
 
-Each time you run the paper command, it reads the fills of the earlier tickets from Alpaca. After the last time you run the paper command, run `julia --project=. --startup-file=no run.jl report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Stress test** and **Paper test** sections.
+Each time you run the paper command, the command reads the fills of the earlier tickets from Alpaca, so the fills of your last ticket count only after you run the paper command once more. Then run `julia --project=. --startup-file=no run.jl report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Stress test** and **Paper test** sections.
 
 ## Check and submit your work
 
