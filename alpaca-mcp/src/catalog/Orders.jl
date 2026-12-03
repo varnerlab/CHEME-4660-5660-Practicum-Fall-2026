@@ -62,10 +62,46 @@ function _ticket_tag(tag::String)::String
     return tag;
 end
 
-# The tag of a replacement order: the ticket tag with the first number, counting from 1, that no order of the account
-# uses, e.g., prac-20261203-02-1, then prac-20261203-02-2. The account's orders since the day before the ticket's date
-# hold every tag of the ticket -
-function _replacement_tag(client::Alpaca.AlpacaClient, tag::String)::String
+# The number K that a replacement tag adds to its ticket tag, e.g., 2 for prac-20261203-02-2, and 0 for a ticket tag -
+function _replacement_number(tag::String)::Int
+
+    if (occursin(REPLACEMENT_TAG_PATTERN, tag) == true)
+        last_dash = findlast('-', tag);
+        return parse(Int, tag[(last_dash + 1):end]);
+    end
+    return 0;
+end
+
+# The tags in logs/paper/sent.csv, the third field of each row after the header. The date and the time come first and
+# hold no comma, so the third field is the tag. A file that is missing or cannot be read gives no tags -
+function _sent_log_tags(configuration::AbstractDict)::Array{String,1}
+
+    tags = Array{String,1}();
+    path = get(configuration, "sent_log", "");
+    if (isa(path, AbstractString) == false || isfile(path) == false)
+        return tags;
+    end
+    try
+        lines = readlines(String(path));
+        for k ∈ 2:length(lines)
+            fields = split(lines[k], ","; limit = 4);
+            if (length(fields) >= 3)
+                push!(tags, String(fields[3]));
+            end
+        end
+    catch exception
+        if (isa(exception, InterruptException) == true)
+            rethrow();
+        end
+    end
+    return tags;
+end
+
+# The tag of a replacement order: the ticket tag with the number after the largest number in use, e.g.,
+# prac-20261203-02-1, then prac-20261203-02-2. The tags in use are the order's own tag, the tags of the account's
+# orders since the day before the ticket's date, and the tags in logs/paper/sent.csv. run.jl orders price picks the
+# same tag -
+function _replacement_tag(client::Alpaca.AlpacaClient, tag::String, configuration::AbstractDict)::String
 
     # the ticket tag, and the day before the ticket's date, e.g., 2026-12-02 for prac-20261203-02 -
     ticket = _ticket_tag(tag);
@@ -78,8 +114,9 @@ function _replacement_tag(client::Alpaca.AlpacaClient, tag::String)::String
         end
     end
 
-    # the tags in use: the order's own tag, and the tag of each order of the account since that day -
-    used = Set{String}();
+    # the tags in use: the order's own tag, the tag of each order of the account since that day, and the tags in
+    # sent.csv, which also hold the tags of refused orders -
+    used = Array{String,1}();
     push!(used, tag);
     model = Alpaca.MyOrdersEndpointModel(status = "all", limit = 500, after = after, direction = "desc");
     df = Alpaca.api(client, model);
@@ -90,13 +127,18 @@ function _replacement_tag(client::Alpaca.AlpacaClient, tag::String)::String
             end
         end
     end
-
-    # the first number whose tag no order uses -
-    number = 1;
-    while ((ticket * "-" * string(number)) in used)
-        number = number + 1;
+    for logged ∈ _sent_log_tags(configuration)
+        push!(used, logged);
     end
-    return ticket * "-" * string(number);
+
+    # the number after the largest number in use among the tags of this ticket order -
+    largest = 0;
+    for used_tag ∈ used
+        if (_ticket_tag(used_tag) == ticket && _replacement_number(used_tag) > largest)
+            largest = _replacement_number(used_tag);
+        end
+    end
+    return ticket * "-" * string(largest + 1);
 end
 
 # The underlying of an option contract symbol: its root, the letters before the expiration, e.g., AAPL for
@@ -559,7 +601,7 @@ end
 # replace_order: change the quantity, the prices, or the time in force of an open order, which gets a new identifier.
 # The limit price of a multi-leg order can be negative, which is a credit. The replacement of a practicum order keeps
 # the tag of its ticket order with a number added: prac-20261203-02 becomes prac-20261203-02-1, and a second
-# replacement becomes prac-20261203-02-2 -
+# replacement becomes prac-20261203-02-2. A practicum order with a fill is refused before any replacement -
 function _replace_order(arguments::AbstractDict, configuration::AbstractDict)::Dict{String,Any}
 
     # read the arguments -
@@ -597,15 +639,9 @@ function _replace_order(arguments::AbstractDict, configuration::AbstractDict)::D
             "limit_price, which is a credit"));
     end
 
-    # the replacement of a practicum order gets the next tag of its ticket order, unless the call gives a
-    # client_order_id -
-    old_tag = _row_text(order, "client_order_id");
-    if (isnothing(client_order_id) == true && _practicum_tag(old_tag) == true)
-        client_order_id = _replacement_tag(client, old_tag);
-    end
-
     # the row of the replacement in sent.csv: the symbol of the order, or the underlying of a multi-leg order, and the
     # new quantity and limit price, or the old ones when the call does not change them -
+    old_tag = _row_text(order, "client_order_id");
     record_symbol = _row_text(order, "symbol");
     if (structure == true && length(original) > 1)
         record_symbol = _option_underlying(_row_text(original[2], "symbol"));
@@ -617,6 +653,33 @@ function _replace_order(arguments::AbstractDict, configuration::AbstractDict)::D
     record_price = limit_price;
     if (isnothing(record_price) == true)
         record_price = _row_number(order, "limit_price");
+    end
+
+    # a practicum order with a fill is not replaced, because Alpaca's replacement of a partly filled order can buy or
+    # sell more than the ticket asks. The refusal gets a row under the order's own tag, and the message gives the
+    # unfilled quantity and the tag for the new order -
+    ordered = _row_number(order, "qty");
+    filled = _row_number(order, "filled_qty");
+    if (_practicum_tag(old_tag) == true && isnothing(filled) == false && filled > 0)
+        refusal = (tag = old_tag, symbol = record_symbol, side = _row_text(order, "side"), qty = record_qty,
+            type = _row_text(order, "type"), limit_price = record_price, structure = structure);
+        reason = "the order $(old_tag) has filled all $(_log_number(filled)), so it has nothing left to replace.";
+        if (isnothing(ordered) == false && ordered > filled)
+            new_tag = _replacement_tag(client, old_tag, configuration);
+            reason = "the order $(old_tag) has $(_log_number(filled)) filled, and replacing a partly filled order " *
+                "can buy or sell more than the ticket asks. Cancel the order with cancel_order, then submit the " *
+                "$(_log_number(ordered - filled)) that have not filled as a new order with the client_order_id " *
+                "$(new_tag), or run julia --project=. --startup-file=no run.jl orders price $(old_tag) " *
+                "<limit price> in the practicum folder.";
+        end
+        _record_order(configuration, refusal, "refused", reason);
+        throw(ArgumentError(reason));
+    end
+
+    # the replacement of a practicum order gets the next tag of its ticket order, unless the call gives a
+    # client_order_id -
+    if (isnothing(client_order_id) == true && _practicum_tag(old_tag) == true)
+        client_order_id = _replacement_tag(client, old_tag, configuration);
     end
     record = (tag = client_order_id, symbol = record_symbol, side = _row_text(order, "side"), qty = record_qty,
         type = _row_text(order, "type"), limit_price = record_price, structure = structure);
@@ -842,7 +905,8 @@ function _add_orders_tools!(tools::Array{MyMCPToolModel,1})::Nothing
         description = "Replace an open order of the paper account with new values, and return the new order, which has a new " *
             "identifier. Give at least one change. The new order of a practicum order gets the tag of its ticket order " *
             "with the next number added, e.g., prac-20261203-02-1 for prac-20261203-02, and the server adds a row for it " *
-            "to logs/paper/sent.csv. Alpaca answers \"pending replacement\" when the order is replaced " *
+            "to logs/paper/sent.csv. A practicum order with a fill cannot be replaced: cancel it and submit the unfilled " *
+            "quantity as a new order. Alpaca answers \"pending replacement\" when the order is replaced " *
             "or canceled again before Alpaca has accepted the last change: wait, and try again.",
         inputschema = _input_schema(properties, ["order_id"]), handler = _replace_order)));
 
