@@ -26,12 +26,12 @@ A fund can hold one, two, or three **sleeves**: an equity sleeve, an options sle
 | Options | Use **covered calls**, **cash-secured puts**, **protective puts**, or **vertical spreads** from the Standard menu. The **wheel** sells a cash-secured put, writes covered calls on the shares bought at assignment, and returns to selling puts after the shares are called away. |
 | Fixed income | **TLT** holds long-term US Treasury bonds. **SGOV** holds short-term Treasury bills. **USDG** is a stablecoin that earns the fund a daily reward. |
 
-- Choose fixed estimates fitted on the 2016–2024 prices or updated estimates of the single-index model. Updated estimates use exponentially weighted least squares to give recent trading days more weight. To give a fund updated estimates, add the line `estimates = "updated"` to that fund's table in `config/funds.toml`.
-- Betting against beta sells stocks short, so list only stocks with `true` in the `shortable` and `easy_to_borrow` columns of the [list of available tickers](../data/universe.csv).
-- For a wheel in the paper test, choose tickers with `true` in the `weekly_options` column of the [list of available tickers](../data/universe.csv), because the wheel sells options that expire within a week. The paper run stops and names any wheel ticker without weekly options.
+- Choose fixed estimates fitted on the 2016–2024 prices or updated estimates of the single-index model. Updated estimates use exponentially weighted least squares to give recent trading days more weight. To give a fund updated estimates, change the line `estimates = "fixed"` to `estimates = "updated"` in that fund's table in `config/funds.toml`.
+- Betting against beta sells stocks short, so list only stocks with `true` in the `shortable` and `easy_to_borrow` columns of the [list of available tickers](../data/universe.csv). Betting against beta needs at least two tickers, and an empty `tickers` list uses every stock with `true` in both columns.
+- The wheel sells options that expire within a week, so change the line `days_to_expiration = 30` to `days_to_expiration = 7` in that fund's table. A wheel ticker cannot also be one of the fund's tickers. For a wheel in the paper test, choose tickers with `true` in the `weekly_options` column of the [list of available tickers](../data/universe.csv). The paper command stops and names any wheel ticker without weekly options.
 - The `leverage` setting in each fund's table of `config/funds.toml` ranges from `1.0` to `2.0` and multiplies the equity sleeve's share of the fund. A fund that borrows or sells short follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income).
 
-See the list of [available tickers](../data/universe.csv) and the [Standard menu](../4660/README.md#design-two-funds).
+See the list of [available tickers](../data/universe.csv), the [Standard menu](../4660/README.md#design-two-funds), and the [fund settings](../4660/README.md#fund-settings), which list every setting, its allowed values, and the pick days of the equity and fixed income sleeves.
 
 Choose two funds that differ in the settings you want to test.
 
@@ -74,6 +74,8 @@ The **Stress test** section of the report shows the range of each fund's wealth 
 When your fund uses updated estimates, the comparison fund runs the same design with fixed estimates. When your fund uses fixed estimates, the comparison fund is the 60% SPY and 40% TLT benchmark.
 
 Answer Question 2 with the gate results in the **Stress test** section. You can deploy a fund that fails a gate and make the case to the investor in Question 3.
+
+The backtest command saves its results in `results/backtest.jld2`, and the stress command saves its results in `results/stress.jld2`. The report command reads both files and writes `results/FundReport.html`. After you change `config/funds.toml` or `src/Advanced.jl`, run the backtest and the stress test again before the report. The report stops and names the command to run when a saved result comes from other fund settings.
 
 Both tests use past or synthetic prices. Before the firm trades the USD 100,000, you will trade one fund in a paper account at live market prices.
 

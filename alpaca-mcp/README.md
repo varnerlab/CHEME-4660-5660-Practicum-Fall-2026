@@ -16,6 +16,8 @@ Open a terminal in the practicum folder, the folder above this one, and start yo
 * __Claude Code:__ Run `claude`. Claude Code finds the `alpaca` server in the practicum folder's `.mcp.json` and asks whether to use it. Choose __Use this MCP server__, and type `/mcp` to check that the server is connected.
 * __Codex:__ Run `codex`. If Codex asks whether to trust the practicum folder, answer yes, so that Codex reads the practicum folder's `.codex/config.toml`. Type `/mcp` to check that the server is connected.
 
+The files `alpaca-mcp/.mcp.json` and `alpaca-mcp/.codex/config.toml` start the same server when you start the assistant in this folder instead.
+
 ___
 
 ## Placing a Ticket

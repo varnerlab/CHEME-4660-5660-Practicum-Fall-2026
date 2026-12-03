@@ -86,6 +86,8 @@ The **Stress test** section of the report shows the range of each fund's wealth 
 
 Answer Question 2 with the gate results in the **Stress test** section. You can deploy a fund that fails a gate and make the case to the investor in Question 3.
 
+The backtest command saves its results in `results/backtest.jld2`, and the stress command saves its results in `results/stress.jld2`. The report command reads both files and writes `results/FundReport.html`. After you change `config/funds.toml` or `src/Expert.jl`, run the backtest and the stress test again before the report. The report stops and names the command to run when a saved result comes from other fund settings.
+
 Both tests use past or synthetic prices. Before the firm trades the USD 100,000, you will trade one fund in a paper account at live market prices.
 
 ## Step 3. Paper test one fund

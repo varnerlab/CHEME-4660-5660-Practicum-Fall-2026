@@ -32,7 +32,36 @@ Choose two funds that differ in the settings you want to test.
 
 1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Standard.md).
 2. Complete the six functions in [`src/Standard.jl`](../src/Standard.jl). Two functions weight the equity sleeve, and four choose the strikes of the option orders. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments.
-3. Edit the two example funds in [`config/funds.toml`](../config/funds.toml) to choose the sleeves, the tickers, and each sleeve's share of the fund.
+3. Edit the two example funds in [`config/funds.toml`](../config/funds.toml) to choose the sleeves, the tickers, and each sleeve's share of the fund. The table below lists every setting.
+
+### Fund settings
+
+Each fund is a table in `config/funds.toml` that starts with its name in square brackets, such as `[fund_a]`, and holds one line for each setting. To change a setting, edit its line, because a second line for the same setting stops every command with an error. A fund can leave out a setting that has a default. Above the first fund, the `deploy` line names the fund you deploy to the paper test, and the `order_type` line sets the type of its orders (see Step 3).
+
+| Setting | Allowed values | Default | Read by |
+|:--|:--|:--|:--|
+| `design` | `"menu"`; `"expert"` on the Expert track | `"menu"` | every fund |
+| `equity` | `"minimum_variance"`, `"utility_basket"`, `"none"`; `"betting_against_beta"` on the Advanced track | required | the equity sleeve |
+| `equity_weight` | `0.0` to `1.0`; `0.0` when `equity = "none"` | required | the equity sleeve |
+| `tickers` | tickers from the [list of available tickers](../data/universe.csv), in capitals, each listed once; at least two for minimum variance and betting against beta; empty when `equity = "none"` | `[]`, every stock in the list without its ETFs | the equity sleeve |
+| `basket_per_sector` | a whole number of at least `1` | `3` | the utility basket |
+| `estimates` | `"fixed"`; `"updated"` on the Advanced track | `"fixed"` | every fund |
+| `options` | `"none"`, `"covered_calls"`, `"cash_secured_puts"`, `"protective_puts"`, `"vertical_spreads"`; `"wheel"` on the Advanced track | required | the options sleeve |
+| `option_tickers` | tickers from the list, each listed once; at least one for covered calls, cash-secured puts, vertical spreads, and the wheel; each one also in `tickers` for protective puts | `[]` | the options sleeve |
+| `put_kind` | `"each_stock"`, or `"spy"` for SPY puts on the whole equity sleeve | `"each_stock"` | protective puts |
+| `moneyness` | `0.0` to less than `1.0`: the distance from the stock's price to the strike, as a fraction of the price | `0.05` | covered calls, cash-secured puts, protective puts, the wheel |
+| `spread` | `"bull_call"`, `"bear_put"`, `"bull_put"`, `"bear_call"` | `"bull_put"` | vertical spreads |
+| `width` | more than `0.0` and less than `1.0`: the distance between the two strikes, as a fraction of the stock's price | `0.05` | vertical spreads |
+| `days_to_expiration` | a whole number of calendar days, at least `1` | `30` | every options sleeve |
+| `fixed_income` | `"TLT"`, `"SGOV"`, `"USDG"`; not in `tickers` or `option_tickers` | required | the fixed income sleeve |
+| `fixed_income_weight` | `0.0` to `1.0` | required | the fixed income sleeve |
+| `leverage` | `1.0` to `2.0` | `1.0` | the equity sleeve |
+
+The `equity_weight` and `fixed_income_weight` settings set the fractions of the fund's equity in the equity and fixed income sleeves, and the two weights add up to at most `1.0`. The equity sleeve holds `equity_weight` times `leverage` of the fund's equity. The rest of the fund's equity stays in cash for the options sleeve. Covered calls buy their shares with that cash, protective puts and vertical spreads pay for their options with it, and cash-secured puts hold it as collateral, together with the fund's SGOV and TLT shares. With `leverage = 1.0`, the fund never buys more than its cash.
+
+Each option expires on the listed expiration nearest to `days_to_expiration` calendar days after the day the fund opens it. A ticker with `false` in the `weekly_options` column of the [list of available tickers](../data/universe.csv) lists one expiration each month: the third Friday, or the trading day before it when the market is closed that Friday.
+
+The equity and fixed income sleeves trade on **pick days**: the first trading day, each day the market turns from rising to falling or back, judged from the SPY closes, and 21 trading days after the last pick. The options sleeve trades every trading day, and opens a new option on each option ticker with no option open. Between pick days, a covered-call fund trades only the shares its calls need.
 
 ## Step 1. Backtest both funds
 
@@ -67,6 +96,8 @@ The **Stress test** section of the report shows the range of each fund's wealth 
 | Conditional value at risk (CVaR), the average loss on the worst 5% of paths, where a path's loss is minus its NPV | At most 20% of the starting capital |
 
 Answer Question 2 with the gate results in the **Stress test** section. You can deploy a fund that fails a gate and make the case to the investor in Question 3.
+
+The backtest command saves its results in `results/backtest.jld2`, and the stress command saves its results in `results/stress.jld2`. The report command reads both files and writes `results/FundReport.html`. After you change `config/funds.toml` or `src/Standard.jl`, run the backtest and the stress test again before the report. The report stops and names the command to run when a saved result comes from other fund settings.
 
 Both tests use past or synthetic prices. Before the firm trades the USD 100,000, you will trade one fund in a paper account at live market prices.
 
