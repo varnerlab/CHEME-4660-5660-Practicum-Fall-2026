@@ -42,7 +42,17 @@ const OPTION_SYMBOL_PATTERN = r"^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}$";
 const PRACTICUM_TAG_PREFIX = "prac-";
 const REPLACEMENT_TAG_PATTERN = r"^prac-\d{8}-\d{2,}-\d+$";
 
-# Check whether a tag is the tag of a practicum order, e.g., prac-20261203-02 -
+"""
+    _practicum_tag(tag::Union{Nothing,String}) -> Bool
+
+Check whether a tag is the tag of a practicum order, e.g., `prac-20261203-02`.
+
+### Arguments
+- `tag::Union{Nothing,String}`: the client order id of an order, or `nothing` when the order has none.
+
+### Returns
+- `Bool`: `true` when the tag starts with `prac-`, and `false` otherwise, also for `nothing`.
+"""
 function _practicum_tag(tag::Union{Nothing,String})::Bool
 
     if (isnothing(tag) == true)
@@ -51,8 +61,19 @@ function _practicum_tag(tag::Union{Nothing,String})::Bool
     return startswith(tag, PRACTICUM_TAG_PREFIX);
 end
 
-# The ticket tag of an order: a replacement tag without its added number, so prac-20261203-02-1 becomes
-# prac-20261203-02. Any other tag comes back unchanged. The ticket_tag(...) function of src/Paper.jl has the same rule -
+"""
+    _ticket_tag(tag::String) -> String
+
+Find the ticket tag of an order: a replacement tag without its added number. The `ticket_tag(...)` function of
+`src/Paper.jl` has the same rule.
+
+### Arguments
+- `tag::String`: the client order id of an order, e.g., `prac-20261203-02-1`.
+
+### Returns
+- `String`: the tag without its added number, e.g., `prac-20261203-02` for `prac-20261203-02-1`. Any other tag,
+  e.g., a ticket tag or a tag of the student's own, comes back unchanged.
+"""
 function _ticket_tag(tag::String)::String
 
     if (occursin(REPLACEMENT_TAG_PATTERN, tag) == true)
@@ -62,7 +83,17 @@ function _ticket_tag(tag::String)::String
     return tag;
 end
 
-# The number K that a replacement tag adds to its ticket tag, e.g., 2 for prac-20261203-02-2, and 0 for a ticket tag -
+"""
+    _replacement_number(tag::String) -> Int
+
+Find the number K that a replacement tag adds to its ticket tag.
+
+### Arguments
+- `tag::String`: the client order id of an order, e.g., `prac-20261203-02-2`.
+
+### Returns
+- `Int`: the added number, e.g., `2` for `prac-20261203-02-2`, and `0` for a tag without one, e.g., a ticket tag.
+"""
 function _replacement_number(tag::String)::Int
 
     if (occursin(REPLACEMENT_TAG_PATTERN, tag) == true)
@@ -72,8 +103,19 @@ function _replacement_number(tag::String)::Int
     return 0;
 end
 
-# The tags in logs/paper/sent.csv, the third field of each row after the header. The date and the time come first and
-# hold no comma, so the third field is the tag. A file that is missing or cannot be read gives no tags -
+"""
+    _sent_log_tags(configuration::AbstractDict) -> Array{String,1}
+
+Read the tags of the rows in `logs/paper/sent.csv`.
+
+### Arguments
+- `configuration::AbstractDict`: the configuration of the server. Its `"sent_log"` entry is the path of `sent.csv`.
+
+### Returns
+- `Array{String,1}`: the tag of each row after the header, in the order of the file. The tag is the third field,
+  because the date and the time come first and hold no comma. A file that is missing or cannot be read, or a
+  configuration without a `"sent_log"` entry, gives no tags.
+"""
 function _sent_log_tags(configuration::AbstractDict)::Array{String,1}
 
     tags = Array{String,1}();
@@ -97,10 +139,22 @@ function _sent_log_tags(configuration::AbstractDict)::Array{String,1}
     return tags;
 end
 
-# The tag of a replacement order: the ticket tag with the number after the largest number in use, e.g.,
-# prac-20261203-02-1, then prac-20261203-02-2. The tags in use are the order's own tag, the tags of the account's
-# orders since the day before the ticket's date, and the tags in logs/paper/sent.csv. run.jl orders price picks the
-# same tag -
+"""
+    _replacement_tag(client::Alpaca.AlpacaClient, tag::String, configuration::AbstractDict) -> String
+
+Find the tag of the replacement of a practicum order: its ticket tag with the number after the largest number in
+use, e.g., `prac-20261203-02-1`, then `prac-20261203-02-2`. The command `run.jl orders price` picks the same tag.
+
+### Arguments
+- `client::Alpaca.AlpacaClient`: the client of the paper account, to list the account's orders.
+- `tag::String`: the tag of the order to replace, e.g., `prac-20261203-02` or `prac-20261203-02-1`.
+- `configuration::AbstractDict`: the configuration of the server. Its `"sent_log"` entry is the path of `sent.csv`.
+
+### Returns
+- `String`: the ticket tag with the next number added. The tags in use are the order's own tag, the tags of the
+  account's orders since the day before the ticket's date (`MyOrdersEndpointModel`, up to 500 orders), and the tags
+  in `logs/paper/sent.csv`, which also hold the tags of refused orders. An error of the order list goes to the caller.
+"""
 function _replacement_tag(client::Alpaca.AlpacaClient, tag::String, configuration::AbstractDict)::String
 
     # the ticket tag, and the day before the ticket's date, e.g., 2026-12-02 for prac-20261203-02 -
@@ -141,8 +195,18 @@ function _replacement_tag(client::Alpaca.AlpacaClient, tag::String, configuratio
     return ticket * "-" * string(largest + 1);
 end
 
-# The underlying of an option contract symbol: its root, the letters before the expiration, e.g., AAPL for
-# AAPL261218C00355000. Any other symbol comes back unchanged -
+"""
+    _option_underlying(symbol::String) -> String
+
+Find the underlying of an option contract symbol.
+
+### Arguments
+- `symbol::String`: a symbol, e.g., the option contract symbol `AAPL261218C00355000`.
+
+### Returns
+- `String`: the root of an option contract symbol, the letters before the expiration, e.g., `AAPL`. Any other symbol
+  comes back unchanged.
+"""
 function _option_underlying(symbol::String)::String
 
     if (occursin(OPTION_SYMBOL_PATTERN, symbol) == true)
@@ -151,7 +215,18 @@ function _option_underlying(symbol::String)::String
     return symbol;
 end
 
-# The text of one field of a row from _rows, or "" when the row has no text there -
+"""
+    _row_text(row::AbstractDict, name::String) -> String
+
+Read the text of one field of a row from `_rows(...)`.
+
+### Arguments
+- `row::AbstractDict`: one row of an Alpaca result, e.g., an order.
+- `name::String`: the name of the field, e.g., `"client_order_id"`.
+
+### Returns
+- `String`: the text of the field, or `""` when the row has no text there.
+"""
 function _row_text(row::AbstractDict, name::String)::String
 
     value = get(row, name, nothing);
@@ -161,7 +236,18 @@ function _row_text(row::AbstractDict, name::String)::String
     return "";
 end
 
-# The number of one field of a row from _rows, or nothing when the row has no number there -
+"""
+    _row_number(row::AbstractDict, name::String) -> Union{Nothing,Float64}
+
+Read the number of one field of a row from `_rows(...)`.
+
+### Arguments
+- `row::AbstractDict`: one row of an Alpaca result, e.g., an order.
+- `name::String`: the name of the field, e.g., `"filled_qty"`.
+
+### Returns
+- `Union{Nothing,Float64}`: the number of the field, or `nothing` when the row has no number there.
+"""
 function _row_number(row::AbstractDict, name::String)::Union{Nothing,Float64}
 
     value = get(row, name, nothing);
@@ -171,8 +257,19 @@ function _row_number(row::AbstractDict, name::String)::Union{Nothing,Float64}
     return nothing;
 end
 
-# Write a quantity or a price for sent.csv: a whole number without a decimal point, e.g., 12, any other number as
-# it is, e.g., -2.84, and nothing as an empty field -
+"""
+    _log_number(value::Union{Nothing,Real}) -> String
+
+Write a quantity or a price for `sent.csv` and for the messages of the order tools.
+
+### Arguments
+- `value::Union{Nothing,Real}`: a quantity or a price, or `nothing` when the order has none, e.g., the limit price
+  of a market order.
+
+### Returns
+- `String`: a whole number without a decimal point, e.g., `12`, any other number as it is, e.g., `-2.84`, and `""`
+  for `nothing`.
+"""
 function _log_number(value::Union{Nothing,Real})::String
 
     if (isnothing(value) == true)
@@ -184,9 +281,19 @@ function _log_number(value::Union{Nothing,Real})::String
     return string(Float64(value));
 end
 
-# Alpaca's reason for an order that did not go through, for the message column of sent.csv. An error that is not an
-# answer of Alpaca, e.g., a request that timed out, is named by its type only, because the text of such an error can
-# hold the request and its headers -
+"""
+    _refusal_reason(exception) -> String
+
+Write the reason for an order that did not go through, for the message column of `sent.csv`.
+
+### Arguments
+- `exception`: the error of the Alpaca call.
+
+### Returns
+- `String`: Alpaca's message for an `Alpaca.AlpacaError`, or its status when the message is empty, and the message
+  of an `ArgumentError`. Any other error, e.g., a request that timed out, is named by its type only, because the text
+  of such an error can hold the request and its headers.
+"""
 function _refusal_reason(exception)::String
 
     if (isa(exception, Alpaca.AlpacaError) == true)
@@ -201,9 +308,22 @@ function _refusal_reason(exception)::String
     return "the request stopped before Alpaca answered ($(nameof(typeof(exception))))";
 end
 
-# The order of a ticket in logs/paper whose tag is the ticket tag of a tag, e.g., the order prac-20261203-02 of
-# ticket-2026-12-03.toml for the tag prac-20261203-02-1. The result is nothing when no ticket holds the tag, or when the
-# server has no logs/paper folder. A ticket that cannot be read is skipped -
+"""
+    _ticket_order(configuration::AbstractDict, tag::String) -> Union{Nothing,AbstractDict}
+
+Find the order of a ticket in `logs/paper` whose tag is the ticket tag of a tag, e.g., the order `prac-20261203-02`
+of `ticket-2026-12-03.toml` for the tag `prac-20261203-02-1`.
+
+### Arguments
+- `configuration::AbstractDict`: the configuration of the server. Its `"sent_log"` entry is the path of `sent.csv`,
+  whose folder holds the tickets.
+- `tag::String`: the tag of an order, a ticket tag or a replacement tag.
+
+### Returns
+- `Union{Nothing,AbstractDict}`: the order of the ticket file, with its entries, e.g., `symbol` and `side`. The result
+  is `nothing` when no ticket holds the tag, or when the server has no `logs/paper` folder. A ticket that cannot be
+  read is skipped.
+"""
 function _ticket_order(configuration::AbstractDict, tag::String)::Union{Nothing,AbstractDict}
 
     # the logs/paper folder, which holds sent.csv and the tickets -
@@ -238,12 +358,29 @@ function _ticket_order(configuration::AbstractDict, tag::String)::Union{Nothing,
     return nothing;
 end
 
-# Add the row of a practicum order to logs/paper/sent.csv. The order is a NamedTuple with the fields tag, symbol,
-# side, qty, type, limit_price, and structure, which is true for an option order of two or more legs. The status is
-# sent or refused, and the message is Alpaca's status of the order or Alpaca's reason for the refusal.
-# An order whose tag does not start with prac- gets no row. Neither does an order of a server without a sent_log
-# entry in its configuration, or of a practicum folder without a logs/paper folder. A row that cannot be written is
-# a warning on the standard error stream: the order was already sent or refused, and the tool result does not change -
+"""
+    _record_order(configuration::AbstractDict, order::NamedTuple, status::String, message::String) -> Nothing
+
+Add the row of a practicum order to `logs/paper/sent.csv`, with the New York date and time and the route `assistant`.
+
+### Arguments
+- `configuration::AbstractDict`: the configuration of the server. Its `"sent_log"` entry is the path of `sent.csv`.
+- `order::NamedTuple`: the order, with the fields `tag`, `symbol`, `side`, `qty`, `type`, `limit_price`, and
+  `structure`, which is `true` for an option order of two or more legs.
+- `status::String`: `"sent"` or `"refused"`.
+- `message::String`: Alpaca's status of the order, e.g., `accepted`, or the reason for the refusal.
+
+### Returns
+- `nothing`. An order whose tag does not start with `prac-` gets no row. Neither does an order of a server without
+  a `"sent_log"` entry in its configuration, or of a practicum folder without a `logs/paper` folder. A row that cannot
+  be written is a warning on the standard error stream: the order was already sent or refused, and the tool result
+  does not change.
+
+### Method
+A structure takes its symbol and side from its ticket order (`_ticket_order(...)`). Without a ticket order, a negative
+limit price is a credit, which sells the structure, and a positive one is a debit, which buys it. The key and the
+secret are hidden in the message (`_hide_credentials(...)`).
+"""
 function _record_order(configuration::AbstractDict, order::NamedTuple, status::String, message::String)::Nothing
 
     # only a practicum order gets a row -
@@ -485,6 +622,7 @@ function _submit_option_order(arguments::AbstractDict, configuration::AbstractDi
     closing = Array{Alpaca.MyOptionLegModel,1}();
     leg_symbols = Array{String,1}(); # the contract symbol of each leg, in the order of the call
     leg_sides = Array{String,1}(); # the side of each leg, in the order of the call
+    leg_ratios = Array{Int,1}(); # the ratio of each leg, in the order of the call
     for leg_argument ∈ legs_argument
         if (isa(leg_argument, AbstractDict) == false)
             throw(ArgumentError("each leg must be an object with a symbol, a side, and optionally a ratio and a position_intent"));
@@ -501,6 +639,7 @@ function _submit_option_order(arguments::AbstractDict, configuration::AbstractDi
         end
         push!(leg_symbols, leg_symbol);
         push!(leg_sides, leg_side);
+        push!(leg_ratios, leg_ratio);
     end
 
     # check the order before any request -
@@ -514,17 +653,20 @@ function _submit_option_order(arguments::AbstractDict, configuration::AbstractDi
         throw(ArgumentError("a structure that closes some legs and opens others cannot use extended_hours"));
     end
 
-    # the row of a practicum order in sent.csv: the contract symbol and the side of a one-leg order, or the underlying
-    # of a structure of two or more legs, whose side comes from its ticket order (see _record_order) -
+    # the row of a practicum order in sent.csv: the contract symbol, the side, and the contracts of a one-leg order,
+    # which are qty times the ratio of the leg, as Alpaca fills them. A structure of two or more legs records its
+    # underlying and qty structures, and its side comes from its ticket order (see _record_order) -
     record_symbol = leg_symbols[1];
     record_side = leg_sides[1];
+    record_qty = qty * leg_ratios[1];
     structure = false;
     if (length(leg_symbols) > 1)
         record_symbol = _option_underlying(leg_symbols[1]);
         record_side = "";
+        record_qty = qty;
         structure = true;
     end
-    record = (tag = client_order_id, symbol = record_symbol, side = record_side, qty = qty, type = type,
+    record = (tag = client_order_id, symbol = record_symbol, side = record_side, qty = record_qty, type = type,
         limit_price = limit_price, structure = structure);
 
     # call Alpaca: submit opens every leg, close closes every leg, and roll closes some legs and opens the others in one
@@ -676,10 +818,19 @@ function _replace_order(arguments::AbstractDict, configuration::AbstractDict)::D
         throw(ArgumentError(reason));
     end
 
-    # the replacement of a practicum order gets the next tag of its ticket order, unless the call gives a
-    # client_order_id -
-    if (isnothing(client_order_id) == true && _practicum_tag(old_tag) == true)
-        client_order_id = _replacement_tag(client, old_tag, configuration);
+    # the replacement of a practicum order gets the next tag of its ticket order, so that its fills count with the
+    # ticket order. Any other client_order_id is refused, with a row under the order's own tag -
+    if (_practicum_tag(old_tag) == true)
+        next_tag = _replacement_tag(client, old_tag, configuration);
+        if (isnothing(client_order_id) == false && client_order_id != next_tag)
+            refusal = (tag = old_tag, symbol = record_symbol, side = _row_text(order, "side"), qty = record_qty,
+                type = _row_text(order, "type"), limit_price = record_price, structure = structure);
+            reason = "the order $(old_tag) is a practicum order, so its replacement gets the tag $(next_tag), which " *
+                "counts with its ticket order. Leave out client_order_id.";
+            _record_order(configuration, refusal, "refused", reason);
+            throw(ArgumentError(reason));
+        end
+        client_order_id = next_tag;
     end
     record = (tag = client_order_id, symbol = record_symbol, side = _row_text(order, "side"), qty = record_qty,
         type = _row_text(order, "type"), limit_price = record_price, structure = structure);

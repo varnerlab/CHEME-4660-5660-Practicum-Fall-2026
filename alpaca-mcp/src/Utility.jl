@@ -21,15 +21,35 @@ const SENT_LOG_COLUMNS = ["date", "time", "tag", "symbol", "side", "qty", "type"
     "message"];
 
 # --- PRIVATE METHODS BELOW HERE ------------------------------------------------------------------------------- #
-# The first Sunday on or after a date. Dates.dayofweek counts Monday as 1 and Sunday as 7 -
+"""
+    _first_sunday(date::Dates.Date) -> Dates.Date
+
+Find the first Sunday on or after a date. The function `Dates.dayofweek(...)` counts Monday as `1` and Sunday as `7`.
+
+### Arguments
+- `date::Dates.Date`: a date, e.g., `Dates.Date(2026, 11, 1)`.
+
+### Returns
+- `Dates.Date`: the date itself when it is a Sunday, and the next Sunday otherwise.
+"""
 function _first_sunday(date::Dates.Date)::Dates.Date
 
     days_to_sunday = mod(7 - Dates.dayofweek(date), 7);
     return date + Dates.Day(days_to_sunday);
 end
 
-# Write one field of a CSV line. A field that holds a comma, a double quote, or a line break goes inside double
-# quotes, with each double quote written twice, so that a message with commas stays one field -
+"""
+    _csv_field(text::String) -> String
+
+Write one field of a CSV line.
+
+### Arguments
+- `text::String`: the text of the field, e.g., a message of Alpaca.
+
+### Returns
+- `String`: the text as it is, or, for a text that holds a comma, a double quote, or a line break, the text inside
+  double quotes with each double quote written twice, so that a message with commas stays one field.
+"""
 function _csv_field(text::String)::String
 
     needs_quotes = false;
@@ -44,8 +64,20 @@ function _csv_field(text::String)::String
     return text;
 end
 
-# Append one row to a CSV file, with the columns of SENT_LOG_COLUMNS. A new or empty file gets the header line first.
-# An error, e.g., a folder that cannot be written, goes to the caller -
+"""
+    _append_csv_row(path::String, values::Array{String,1}) -> Nothing
+
+Append one row to a CSV file with the columns of `SENT_LOG_COLUMNS`. A new or empty file gets the header line first.
+
+### Arguments
+- `path::String`: the path of the file, e.g., `logs/paper/sent.csv`.
+- `values::Array{String,1}`: the fields of the row, one for each column, in the order of `SENT_LOG_COLUMNS`.
+
+### Returns
+- `nothing`. The file is opened to append, so an existing row is never changed. A row with the wrong number of
+  fields throws an `ArgumentError`, and an error of the file, e.g., a folder that cannot be written, goes to the
+  caller.
+"""
 function _append_csv_row(path::String, values::Array{String,1})::Nothing
 
     # one field for each column -
