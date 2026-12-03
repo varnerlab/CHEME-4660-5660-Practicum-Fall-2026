@@ -35,7 +35,7 @@ You will run one of your two funds in your own Alpaca paper account. The `run.jl
 
 On each trading day of the paper test, run one of the two paper commands below from the practicum folder after 10:00 AM ET, while the market is open. The first time, the command checks for a fresh account.
 
-Each later time, the command asks Alpaca to cancel the open orders of earlier tickets, waits up to 20 seconds for the cancels to finish, and records the fills of the orders that have finished. When a cancel has not finished by then, the command stops and asks you to run it again in a minute. Otherwise, the command reads the positions, updates the fund's books, its record of cash, shares, USDG tokens, and option positions, and writes a new ticket using the latest prices and quotes.
+Each later time, the command asks Alpaca to cancel the open orders of earlier tickets, waits up to 20 seconds for the cancels to finish, and records the fills of the orders that have finished. Then the command reads the positions, updates the fund's books, its record of cash, shares, USDG tokens, and option positions, and writes a new ticket using the latest prices and quotes. When a cancel has not finished within the 20 seconds, the command stops before it reads the positions. Run the paper command again in a minute. If the order stays open, cancel the order with the `run.jl orders cancel` command in [Change or cancel an open order](#change-or-cancel-an-open-order), and then run the paper command again.
 
 Right after the 9:30 AM ET open, some stocks have not traded yet. When the fund trades or holds a stock with no trade yet that day, the command stops and asks you to run it again later.
 
@@ -94,7 +94,7 @@ The price and market commands give the new order a new tag: the tag of its ticke
 
 The price command rounds the new price to the order's price step. The step is USD 0.01 for a stock, an ETF, or the net price of an option order with two to four legs, and USD 0.0001 for USDG. For an option order with one leg, the step is USD 0.05 below USD 3.00 and USD 0.10 at or above USD 3.00, or USD 0.01 on SPY, QQQ, and IWM. Only the net price of an order with two to four legs can be zero or negative, and a negative price is a credit: the price at which a credit spread sells.
 
-When Alpaca does not answer in time, run the same command again. When the first try canceled the order but sent no new order, the second try sends the quantity that has not filled. The price and market commands send nothing for an order of an older ticket, because the newest ticket replaced that ticket's orders.
+When Alpaca does not answer in time, run the same command again. When the first try canceled the order but sent no new order, the second try sends the ticket's quantity, less what the ticket order and its replacements filled. The price and market commands change nothing for an order of a ticket that is not the newest ticket in `logs/paper`, because the newest ticket holds the orders that take the account to the fund's targets. The cancel command still cancels such an order.
 
 ## Read the paper results
 
