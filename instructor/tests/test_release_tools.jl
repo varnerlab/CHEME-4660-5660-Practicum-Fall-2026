@@ -394,8 +394,8 @@ end
         @test result["structuredContent"]["order"]["client_order_id"] == "prac-20261203-03-2"
         @test occursin("status=all", tools_list_targets[end]) && occursin("2026-12-02", tools_list_targets[end])
 
-        # A stock order gets its first replacement tag, with the new quantity and price -
-        result = tools_call(server, "replace_order", Dict{String,Any}("order_id" => "stock-1", "qty" => 4,
+        # A stock order gets its first replacement tag, with its own quantity and a new price -
+        result = tools_call(server, "replace_order", Dict{String,Any}("order_id" => "stock-1", "qty" => 3,
             "limit_price" => 717.0))
         @test tools_error(result) == "" && tools_patches[end]["client_order_id"] == "prac-20261203-01-1"
 
@@ -425,7 +425,7 @@ end
         rows = CSV.read(log, DataFrame; types = String, missingstring = nothing)
         @test rows.tag == ["prac-20261203-03-2", "prac-20261203-01-1", "prac-20261203-03-3"]
         @test rows.symbol == ["AAPL", "SPY", "AAPL"] && rows.side == ["sell", "buy", "sell"]
-        @test rows.qty == ["2", "4", "2"] && rows.type == ["limit", "limit", "limit"]
+        @test rows.qty == ["2", "3", "2"] && rows.type == ["limit", "limit", "limit"]
         @test rows.limit_price == ["-2.5", "717", "-9.99"]
         @test rows.status == ["sent", "sent", "refused"]
         @test rows.message == ["pending_new", "pending_new", "order is not open, it filled"]
@@ -445,8 +445,8 @@ end
         mkpath(paper)
         write(joinpath(paper, "ticket-2026-12-03.toml"), TOOLS_TICKET)
         log = joinpath(paper, "sent.csv")
-        server = AlpacaMCP.build_alpaca_server(Dict{String,Any}("client" => client, "key" => "TEST", "secret" => "TEST",
-            "sent_log" => log))
+        configuration = Dict{String,Any}("client" => client, "key" => "TEST", "secret" => "TEST", "sent_log" => log)
+        server = AlpacaMCP.build_alpaca_server(configuration)
 
         # The stock order prac-20261203-01 was replaced three times. Alpaca refused -1, never saw -2, and -3 is open
         # with 30 of 100 shares filled. sent.csv holds -1 and -3 -
@@ -472,24 +472,27 @@ end
         push!(tools_listed, tools_known["mleg-part"])
         empty!(tools_patches)
 
-        # The partly filled stock order: the message gives the fill, the unfilled shares, and the next tag, which
-        # comes after the largest number in use, -3. No replacement goes to Alpaca -
+        # The next tag of the stock order comes after the largest number in use, -3, as run.jl orders price picks it -
+        @test AlpacaMCP._replacement_tag(client, "prac-20261203-01-3", configuration) == "prac-20261203-01-4"
+
+        # The partly filled stock order: the message gives the fill and the run.jl orders command for the order. No
+        # replacement goes to Alpaca -
         message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "part-1",
             "limit_price" => 717.25)))
         reason = "the order prac-20261203-01-3 has 30 filled, and replacing a partly filled order can buy or sell " *
-            "more than the ticket asks. Cancel the order with cancel_order, then submit the 70 that have not filled " *
-            "as a new order with the client_order_id prac-20261203-01-4, or run julia --project=. --startup-file=no " *
-            "run.jl orders price prac-20261203-01-3 <limit price> in the practicum folder."
+            "more than the ticket asks. In the practicum folder, run julia --project=. --startup-file=no run.jl " *
+            "orders price prac-20261203-01-3 <limit price>, which cancels the order, waits for the cancel, and sends " *
+            "the quantity that has not filled as a new order."
         @test message == "ArgumentError: " * reason
         @test isempty(tools_patches)
 
-        # The partly filled spread, a quantity change included -
+        # The partly filled spread, a quantity change included: the fill is checked first -
         message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "mleg-part",
             "qty" => 1, "limit_price" => -2.5)))
         spread_reason = "the order prac-20261203-03-1 has 1 filled, and replacing a partly filled order can buy or " *
-            "sell more than the ticket asks. Cancel the order with cancel_order, then submit the 1 that have not " *
-            "filled as a new order with the client_order_id prac-20261203-03-2, or run julia --project=. " *
-            "--startup-file=no run.jl orders price prac-20261203-03-1 <limit price> in the practicum folder."
+            "sell more than the ticket asks. In the practicum folder, run julia --project=. --startup-file=no run.jl " *
+            "orders price prac-20261203-03-1 <limit price>, which cancels the order, waits for the cancel, and sends " *
+            "the quantity that has not filled as a new order."
         @test message == "ArgumentError: " * spread_reason
         @test isempty(tools_patches)
 
@@ -514,6 +517,57 @@ end
         @test all(refused.route .== "assistant") && all(refused.status .== "refused")
         @test refused.message == [reason, spread_reason,
             "the order prac-20261203-04 has filled all 10, so it has nothing left to replace."]
+    finally
+        with_logger(NullLogger()) do
+            close(mock)
+        end
+    end
+end
+
+@testset "replace_order keeps the quantity of a practicum order" begin
+    (mock, client) = tools_mock()
+    try
+        folder = mktempdir()
+        paper = joinpath(folder, "logs", "paper")
+        mkpath(paper)
+        write(joinpath(paper, "ticket-2026-12-03.toml"), TOOLS_TICKET)
+        log = joinpath(paper, "sent.csv")
+        server = AlpacaMCP.build_alpaca_server(Dict{String,Any}("client" => client, "key" => "TEST", "secret" => "TEST",
+            "sent_log" => log))
+
+        # An open stock order of the ticket for 3 shares, and an order of the student's own for 5 shares -
+        tools_known["stock-2"] = tools_order_text("stock-2", "prac-20261203-02", "SPY"; qty = "3", limit_price = "716.89",
+            status = "new")
+        tools_known["plain-2"] = tools_order_text("plain-2", "my-order", "KO"; qty = "5", limit_price = "60",
+            status = "new")
+        empty!(tools_listed)
+        push!(tools_listed, tools_known["stock-2"])
+        empty!(tools_patches)
+
+        # Another quantity is refused before any replacement, a larger one and a smaller one -
+        reason = "the order prac-20261203-02 is a practicum order, so its replacement keeps the quantity 3 of the " *
+            "ticket order. Leave out qty."
+        for qty ∈ (5, 1)
+            message = tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "stock-2",
+                "qty" => qty, "limit_price" => 717.5)))
+            @test message == "ArgumentError: " * reason
+        end
+        @test isempty(tools_patches)
+
+        # The order's own quantity is accepted. An order of the student's own takes a new quantity, as before -
+        @test tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "stock-2", "qty" => 3,
+            "limit_price" => 717.5))) == ""
+        @test tools_patches[end]["client_order_id"] == "prac-20261203-02-1"
+        @test tools_error(tools_call(server, "replace_order", Dict{String,Any}("order_id" => "plain-2", "qty" => 7))) == ""
+        @test length(tools_patches) == 2 && parse(Float64, string(tools_patches[end]["qty"])) == 7.0
+
+        # Each refusal gets a row under the order's own tag, with the asked-for quantity, and the replacement gets its
+        # row. The order of the student's own gets no row -
+        rows = CSV.read(log, DataFrame; types = String, missingstring = nothing)
+        @test rows.tag == ["prac-20261203-02", "prac-20261203-02", "prac-20261203-02-1"]
+        @test rows.qty == ["5", "1", "3"] && rows.status == ["refused", "refused", "sent"]
+        @test rows.message == [reason, reason, "pending_new"]
+        @test all(rows.route .== "assistant")
     finally
         with_logger(NullLogger()) do
             close(mock)
