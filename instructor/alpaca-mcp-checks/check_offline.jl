@@ -7,7 +7,8 @@
 # request. It checks every tool for a unique name, a valid input schema, an error
 # for an unknown argument, and the right start of the description of each tool
 # that writes to the account, and it checks the position_intent arguments of
-# submit_order and submit_option_order.
+# submit_order and submit_option_order, the negative limit price of
+# replace_order, the New York time, and the path of logs/paper/sent.csv.
 #
 #   julia --startup-file=no instructor/alpaca-mcp-checks/check_offline.jl
 #
@@ -254,6 +255,40 @@ function _check_text_budget_refusal()::Array{String,1}
     end
     return failures;
 end
+
+# Check the New York time on both sides of the two daylight time changes of 2026, and on a winter evening, when the
+# New York date is the day before the UTC date -
+function _check_new_york_time()::Array{String,1}
+
+    failures = Array{String,1}();
+    cases = [
+        (AlpacaMCP.Dates.DateTime(2026, 3, 8, 6, 59, 59), AlpacaMCP.Dates.DateTime(2026, 3, 8, 1, 59, 59)),
+        (AlpacaMCP.Dates.DateTime(2026, 3, 8, 7, 0, 0), AlpacaMCP.Dates.DateTime(2026, 3, 8, 3, 0, 0)),
+        (AlpacaMCP.Dates.DateTime(2026, 11, 1, 5, 59, 59), AlpacaMCP.Dates.DateTime(2026, 11, 1, 1, 59, 59)),
+        (AlpacaMCP.Dates.DateTime(2026, 11, 1, 6, 0, 0), AlpacaMCP.Dates.DateTime(2026, 11, 1, 1, 0, 0)),
+        (AlpacaMCP.Dates.DateTime(2026, 12, 4, 2, 30, 0), AlpacaMCP.Dates.DateTime(2026, 12, 3, 21, 30, 0))];
+    for case ∈ cases
+        found = AlpacaMCP.new_york_time(case[1]);
+        if (found != case[2])
+            push!(failures, "New York time: $(case[1]) UTC is $(found), not $(case[2])");
+        end
+    end
+    return failures;
+end
+
+# Check that the path of sent.csv is the same for a server started from the practicum folder and from alpaca-mcp/ -
+function _check_sent_log_path()::Array{String,1}
+
+    failures = Array{String,1}();
+    expected = joinpath(PRACTICUM_ROOT, "logs", "paper", "sent.csv");
+    for root ∈ (joinpath(PRACTICUM_ROOT, "alpaca-mcp"), joinpath(PRACTICUM_ROOT, "alpaca-mcp", ""))
+        found = AlpacaMCP.sent_log_path(root);
+        if (normpath(found) != normpath(expected))
+            push!(failures, "sent.csv: the path for the server folder $(root) is $(found), not $(expected)");
+        end
+    end
+    return failures;
+end
 # --- PRIVATE METHODS ABOVE HERE ------------------------------------------------------------------------------- #
 
 # build the server with no credentials. Every tool reports the setup error, so no call goes to Alpaca -
@@ -301,6 +336,12 @@ append!(failures, _check_argument_error(server, "submit_option_order", Dict{Stri
     "qty" => 1, "type" => "limit", "limit_price" => -0.25, "extended_hours" => true), "extended_hours"));
 append!(failures, _check_argument_error(server, "submit_option_order", Dict{String,Any}("legs" => roll_legs,
     "qty" => 1, "type" => "limit", "limit_price" => -0.25), "offline check"));
+# replace_order reads a negative limit price, the credit of a multi-leg order, and asks Alpaca for the order before it
+# decides whether the order takes that price. Offline, the request stops at the setup error -
+append!(failures, _check_argument_error(server, "replace_order", Dict{String,Any}("order_id" => "abc",
+    "limit_price" => -1.10), "offline check"));
+append!(failures, _check_argument_error(server, "replace_order", Dict{String,Any}("order_id" => "abc"),
+    "at least one change"));
 for tool ∈ tools
     if (tool["name"] == "submit_order" && haskey(tool["inputSchema"]["properties"], "position_intent") == false)
         push!(failures, "submit_order has no position_intent argument");
@@ -353,6 +394,10 @@ append!(failures, _check_image_redaction());
 # the guards on the size of a result: a next page token, and the article text -
 append!(failures, _check_next_page_token());
 append!(failures, _check_text_budget_refusal());
+
+# the New York time of the rows of sent.csv, and the path of the file -
+append!(failures, _check_new_york_time());
+append!(failures, _check_sent_log_path());
 
 # the number of tools. Raise this number when the server gains tools -
 expected_tools = 74;

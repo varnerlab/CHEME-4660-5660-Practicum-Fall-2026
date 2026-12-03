@@ -91,7 +91,8 @@ end
 
 """
 Write a paper log in `dir` as `run.jl paper` writes it: five trading days in books.csv, one ticket whose orders carry
-the tags `prac-20261201-01` to `-03`, and a matched fill of each order in fills.csv. `tags` replaces the fill tags.
+the tags `prac-20261201-01` to `-03`, a matched fill of each order in fills.csv, and a row for each order in sent.csv.
+`tags` replaces the fill tags.
 """
 function grading_test_paper(dir::String, track::String; tags::Vector{String} = String[])::Nothing
     mkpath(dir);
@@ -127,6 +128,14 @@ function grading_test_paper(dir::String, track::String; tags::Vector{String} = S
         fills *= "2026-12-01,$(tags[k]),$(fill_symbols[k]),$(fill_sides[k]),1,1,100,filled,true\n";
     end
     write(joinpath(dir, "fills.csv"), fills);
+
+    # The record of the orders that were sent, as the MCP server and run.jl paper --send write it -
+    sent = "date,time,tag,symbol,side,qty,type,limit_price,route,status,message\n";
+    for k ∈ 1:3
+        sent *= "2026-12-01,10:0$(k):00,$(ticket_tags[k]),$(fill_symbols[k]),$(fill_sides[k]),1,limit,100,assistant," *
+            "sent,accepted\n";
+    end
+    write(joinpath(dir, "sent.csv"), sent);
     return nothing;
 end
 
@@ -332,8 +341,9 @@ end
         @test occursin("fund_orders", grading_test_lint(work, "expert", expert * replaced, lint_names; funds = expert_funds));
         @test occursin("spy_share", grading_test_lint(work, "standard", starter * GRADING_TEST_HELPER, lint_names));
 
-        # Only docstrings, long-form function definitions, and on Expert a constant may appear at the top level -
-        for text ∈ ("x = 1\n", "using Dates\n", "import Dates\n", "export decide\n", "global q = 1\n", "h(x) = 1\n",
+        # Only docstrings, long-form function definitions, a plain using Dates line, and on Expert a constant may
+        # appear at the top level -
+        for text ∈ ("x = 1\n", "using Statistics\n", "import Dates\n", "export decide\n", "global q = 1\n", "h(x) = 1\n",
             "module M end\n", "macro m() end\n", "struct S end\n", "mutable struct S end\n", "abstract type A end\n",
             "function Main.decide() end\n", "function Base.show(io, x) end\n", "@doc \"text\" x\n",
             "begin\n    q = 1;\nend\n")
@@ -397,8 +407,8 @@ end
         typed = grading_test_body("q = 1"; signature = "spy_share(exit, settings::exit(0))::Float64");
         @test occursin("plain type", grading_test_lint(work, "expert", expert * typed, lint_names; funds = expert_funds));
 
-        # Base.f passes only when f is on the allowlist, and every other module prefix fails -
-        for code ∈ ("Base.run(`ls`)", "Base.exit(0)", "Base.Filesystem.rm(\"x\")", "Dates.year(Date(2026, 1, 1))",
+        # Base.f and Dates.f pass only when f is on the allowlist, and every other module prefix fails -
+        for code ∈ ("Base.run(`ls`)", "Base.exit(0)", "Base.Filesystem.rm(\"x\")", "Dates.now()",
             "Statistics.mean([1.0])")
             @test grading_test_lint(work, "expert", expert * grading_test_body(code), lint_names;
                 funds = expert_funds) != "";

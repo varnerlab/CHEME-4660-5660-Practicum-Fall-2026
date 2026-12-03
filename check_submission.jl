@@ -209,8 +209,7 @@ function write_check_report(root::String, track::String, checks::Vector{NamedTup
     if haskey(PRACTICUM_PART_COUNTS, track)
         issues = response_issues(joinpath(root, "responses", titlecase(track) * ".md"));
     end
-    defaults = joinpath(root, "config", "defaults.toml");
-    defaults_changed = !isfile(defaults) || bytes2hex(open(sha256, defaults)) != PRACTICUM_DEFAULTS_SHA256;
+    defaults_changed = !supplied_defaults(joinpath(root, "config", "defaults.toml"));
 
     # Store the same report for the student and the grading tool -
     folder = joinpath(root, "results");

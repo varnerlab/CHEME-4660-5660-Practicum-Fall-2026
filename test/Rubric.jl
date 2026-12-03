@@ -5,14 +5,22 @@
 #   number_passed     counts the checks that pass
 #   rubric_score      turns the check results into a score from 0 to 4
 #   response_issues   finds the answers that are missing, empty, or still hold a TODO
+#   supplied_defaults finds whether config/defaults.toml is one of the supplied copies
 #
 # Names: checks holds one record per check with name, passed, and detail.
 # Julia notes: try/catch records a failed call and lets the checker continue to the next one.
 
 using SHA: sha256;
 
-# The SHA-256 of the supplied config/defaults.toml -
+# The SHA-256 of the config/defaults.toml of release 2026.1, which a student who keeps the old file still has -
 const PRACTICUM_DEFAULTS_SHA256 = "1046cd514180127e4f00be0e9d79177b61cc785b840f65b9eed04f1da42d9e45";
+
+# The SHA-256 of the config/defaults.toml of release 2026.2. TO-BE-SET: replace this text with the 64-character SHA-256
+# of the new file. The text is not a SHA-256, so it never matches a file -
+const PRACTICUM_DEFAULTS_SHA256_NEW = "TO-BE-SET";
+
+# Every supplied copy of config/defaults.toml. The checker accepts a file whose SHA-256 is on this list -
+const PRACTICUM_DEFAULTS_SHA256_LIST = [PRACTICUM_DEFAULTS_SHA256, PRACTICUM_DEFAULTS_SHA256_NEW];
 
 """
 Run a check and record its error message if it fails.
@@ -156,4 +164,41 @@ function response_issues(path::String)::Vector{String}
         end
     end
     return issues;
+end
+
+"""
+Return whether a settings file is one of the supplied copies of config/defaults.toml.
+
+### Arguments
+
+path is the settings file, such as config/defaults.toml in the practicum folder.
+
+### Returns
+
+True when the file exists and its SHA-256 is on PRACTICUM_DEFAULTS_SHA256_LIST. False otherwise.
+
+### Method
+
+Compute the SHA-256 of the file and compare it with each entry of the list. An entry that is not 64 hexadecimal
+digits, such as the placeholder TO-BE-SET, is skipped, so it never matches a file.
+
+### Course references
+
+None.
+"""
+function supplied_defaults(path::String)::Bool
+    # A missing file is not a supplied copy -
+    if !isfile(path)
+        return false;
+    end
+
+    # Compare the SHA-256 of the file with each supplied SHA-256 that is set -
+    found = bytes2hex(open(sha256, path));
+    for k ∈ 1:length(PRACTICUM_DEFAULTS_SHA256_LIST)
+        known = PRACTICUM_DEFAULTS_SHA256_LIST[k];
+        if occursin(r"^[0-9a-f]{64}$", known) && found == known
+            return true;
+        end
+    end
+    return false;
 end
