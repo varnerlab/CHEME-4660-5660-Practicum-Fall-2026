@@ -75,7 +75,10 @@ import SHA;
     # check_submission.jl warns that config/defaults.toml differs when the hash in test/Rubric.jl does not match the
     # supplied file, so a change to config/defaults.toml needs a new hash -
     rubric = read(joinpath(_ROOT, "test", "Rubric.jl"), String);
-    found = match(r"PRACTICUM_DEFAULTS_SHA256 = \"([0-9a-f]{64})\"", rubric);
+    found = match(r"PRACTICUM_DEFAULTS_SHA256_NEW = \"([0-9a-f]{64})\"", rubric);
     @test !isnothing(found)
     @test found.captures[1] == bytes2hex(open(SHA.sha256, joinpath(_ROOT, "config", "defaults.toml")))
+
+    # The checker also accepts the file of release 2026.1, which a student who keeps the old file still has -
+    @test occursin("PRACTICUM_DEFAULTS_SHA256 = \"1046cd514180127e4f00be0e9d79177b61cc785b840f65b9eed04f1da42d9e45\"", rubric)
 end

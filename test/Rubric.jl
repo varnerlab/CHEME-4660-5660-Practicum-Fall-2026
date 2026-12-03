@@ -15,9 +15,8 @@ using SHA: sha256;
 # The SHA-256 of the config/defaults.toml of release 2026.1, which a student who keeps the old file still has -
 const PRACTICUM_DEFAULTS_SHA256 = "1046cd514180127e4f00be0e9d79177b61cc785b840f65b9eed04f1da42d9e45";
 
-# The SHA-256 of the config/defaults.toml of release 2026.2. TO-BE-SET: replace this text with the 64-character SHA-256
-# of the new file. The text is not a SHA-256, so it never matches a file -
-const PRACTICUM_DEFAULTS_SHA256_NEW = "TO-BE-SET";
+# The SHA-256 of the config/defaults.toml of release 2026.2, which adds the allowed values to the comments -
+const PRACTICUM_DEFAULTS_SHA256_NEW = "e03c783d6c7751cece063910b233665c982c723af75b146f9eb6453a7528b43f";
 
 # Every supplied copy of config/defaults.toml. The checker accepts a file whose SHA-256 is on this list -
 const PRACTICUM_DEFAULTS_SHA256_LIST = [PRACTICUM_DEFAULTS_SHA256, PRACTICUM_DEFAULTS_SHA256_NEW];
@@ -180,7 +179,7 @@ True when the file exists and its SHA-256 is on PRACTICUM_DEFAULTS_SHA256_LIST. 
 ### Method
 
 Compute the SHA-256 of the file and compare it with each entry of the list. An entry that is not 64 hexadecimal
-digits, such as the placeholder TO-BE-SET, is skipped, so it never matches a file.
+digits is skipped, so it never matches a file.
 
 ### Course references
 

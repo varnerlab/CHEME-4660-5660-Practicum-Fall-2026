@@ -121,7 +121,7 @@ const LINT_SUPPLIED_NAMES = Set([
     "strike_step", "nearest_expiration",
     "book_equity", "usdg_value", "book_option_value", "view_option_value", "option_value", "ticker_index",
     "listed_expirations", "realized_volatility", "path_volatility", "net_short_calls", "net_short_contracts",
-    "collateral_requirement", "fixed_income_value",
+    "collateral_requirement", "fixed_income_value", "ticker_expirations",
 ]);
 
 # The only macro a function body may use: @assert, which checks a condition and stops with an error when it is false -

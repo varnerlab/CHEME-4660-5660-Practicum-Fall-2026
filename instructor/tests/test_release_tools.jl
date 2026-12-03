@@ -508,7 +508,8 @@ end
     @test rubric.PRACTICUM_DEFAULTS_SHA256 ∈ rubric.PRACTICUM_DEFAULTS_SHA256_LIST
     @test rubric.PRACTICUM_DEFAULTS_SHA256_NEW ∈ rubric.PRACTICUM_DEFAULTS_SHA256_LIST
     new_value = rubric.PRACTICUM_DEFAULTS_SHA256_NEW
-    @test new_value == "TO-BE-SET" || occursin(r"^[0-9a-f]{64}$", new_value)
+    @test occursin(r"^[0-9a-f]{64}$", new_value)
+    @test new_value == found
 
     # An edited file and a missing file are not supplied copies -
     folder = mktempdir()
