@@ -104,6 +104,11 @@ end
         message = try paper_client(); "" catch e; e.msg end
         @test occursin("inside the practicum folder", message) && occursin("ALPACA_CREDENTIALS", message)
 
+        # A variable that is set but empty is refused with a message that names the variable -
+        ENV["ALPACA_CREDENTIALS"] = ""
+        message = try paper_client(); "" catch e; e.msg end
+        @test occursin("ALPACA_CREDENTIALS is set but empty", message)
+
         # A missing file, and a file with the live endpoint, are refused with a message that says how to fix it -
         dir = mktempdir()
         ENV["ALPACA_CREDENTIALS"] = joinpath(dir, "missing.toml")

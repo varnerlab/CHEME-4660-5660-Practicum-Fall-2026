@@ -607,6 +607,12 @@ function paper_client()::AlpacaClient
     # The credentials path: the environment variable ALPACA_CREDENTIALS, or the default file in the home folder -
     path = expanduser(get(ENV, "ALPACA_CREDENTIALS", joinpath(homedir(), ".alpaca", "apidata.toml")));
 
+    # A variable that is set but empty names no file -
+    if path == ""
+        throw(ArgumentError("The environment variable ALPACA_CREDENTIALS is set but empty. Set it to the absolute " *
+            "path of your credentials file, or remove it so that the paper command reads ~/.alpaca/apidata.toml."));
+    end
+
     # The keys must never be inside the practicum folder -
     if inside_folder(path, _ROOT)
         throw(ArgumentError("The credentials file $(path) is inside the practicum folder. Move the file out of the " *
