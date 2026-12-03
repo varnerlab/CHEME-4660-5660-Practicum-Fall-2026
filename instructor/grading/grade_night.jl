@@ -97,21 +97,35 @@ const LINT_BASE_NAMES = Set([
 ]);
 
 # Pure names of the Dates and Statistics standard libraries. The Expert starter uses year and month. A file writes
-# these plain; Dates.name and Statistics.name fail, like every module prefix other than Base -
-const LINT_LIBRARY_NAMES = Set([
+# these plain. A file may also write a Dates name as Dates.name, such as Dates.month, with the names of
+# LINT_DATES_PREFIXED_NAMES. Statistics.name fails, like every module prefix other than Base and Dates -
+const LINT_DATES_NAMES = Set([
     "Date", "Day", "Week", "Month", "Year", "year", "month", "day", "week", "dayofweek", "dayofmonth", "dayofyear",
-    "firstdayofmonth", "lastdayofmonth", "daysinmonth", "mean", "median", "std", "var", "cov", "cor", "quantile",
+    "firstdayofmonth", "lastdayofmonth", "daysinmonth",
 ]);
+const LINT_STATISTICS_NAMES = Set(["mean", "median", "std", "var", "cov", "cor", "quantile"]);
+const LINT_LIBRARY_NAMES = union(LINT_DATES_NAMES, LINT_STATISTICS_NAMES);
+
+# The names a file may write after Dates.: the Dates names above, and Dates.value, which gives the whole number of a
+# period, such as the days between two dates. Dates does not export value, so value alone fails -
+const LINT_DATES_PREFIXED_NAMES = union(LINT_DATES_NAMES, Set(["value"]));
 
 # Names of the supplied code that a track file may call. Each one only reads its arguments or builds a value: the
-# order, leg, book, and market view types, the closes and stock values of src/Book.jl, the preference weights and the
-# utility basket of src/Menu.jl, and the strike grid and the expiration choice of src/Pricing.jl, so that an Expert
-# strategy can build on them, as the Expert example does. A file may also call its own functions and read its own
-# constants -
+# order, leg, book, and market view types; the closes, the ticker index, the stock values, the USDG value, the option
+# values, the equity, and the net short calls of src/Book.jl; the preference weights, the utility basket, the
+# collateral of the short options, and the fixed income value of src/Menu.jl; and the option value, the volatility,
+# the strike grid, the listed expirations, and the expiration choice of src/Pricing.jl, so that an Expert strategy can
+# build on them, as the Expert example does. A file may also call its own functions and read its own constants -
 const LINT_SUPPLIED_NAMES = Set([
     "Order", "Leg", "Book", "MarketView", "ticker_close", "stock_values", "gamma_scores", "gamma_basket",
     "strike_step", "nearest_expiration",
+    "book_equity", "usdg_value", "book_option_value", "view_option_value", "option_value", "ticker_index",
+    "listed_expirations", "realized_volatility", "path_volatility", "net_short_calls", "net_short_contracts",
+    "collateral_requirement", "fixed_income_value",
 ]);
+
+# The only macro a function body may use: @assert, which checks a condition and stops with an error when it is false -
+const LINT_ALLOWED_MACROS = Set(["@assert"]);
 
 # Fields a file may read after a dot: the fields the trusted starters and references read, and the documented fields of
 # the market view, the books, an option position, an order, and a leg. No allowed field is a field of a type, a
@@ -1045,9 +1059,10 @@ A named tuple `(problem, line)`: the first problem in `node`, or an empty `probl
 ### Method
 
 Walk the expression in order. Each name must be a local or on the allowlist (`lint_symbol`). Numbers, text, and
-quoted symbols, such as `:buy`, are data. A macro call fails, and so does any expression kind that is not on
-`LINT_ALLOWED_HEADS`. A dot reads a field on `LINT_ALLOWED_FIELDS`, qualifies a name on `LINT_BASE_NAMES` as
-`Base.name`, or broadcasts a call, as in `f.(x)`. The key of a keyword argument or of a named tuple names no
+quoted symbols, such as `:buy`, are data. A macro call fails, except `@assert` inside a function with a condition and
+an optional message that pass. Any expression kind that is not on `LINT_ALLOWED_HEADS` fails. A dot reads a field on
+`LINT_ALLOWED_FIELDS`, qualifies a name on `LINT_BASE_NAMES` as `Base.name` or a name on `LINT_DATES_PREFIXED_NAMES`
+as `Dates.name`, or broadcasts a call, as in `f.(x)`. The key of a keyword argument or of a named tuple names no
 variable, so only its value is checked. Loops, blocks, generators, functions, and assignments go to `lint_scope`,
 `lint_function`, and `lint_assignment`.
 
@@ -1081,11 +1096,23 @@ function lint_expression(node, line::Int, scopes::Vector{Set{Symbol}}, allowed::
         return (problem = "holds a $(nameof(typeof(node))), which the lint does not allow", line = line);
     end
 
-    # A macro call fails: no starter or reference uses a macro inside a function. The parser writes a backtick command
-    # as Core.@cmd and a string such as r"x" as a macro call -
+    # A macro call fails, except @assert with a condition and an optional message. The parser writes a backtick
+    # command as Core.@cmd and a string such as r"x" as a macro call, so these fail too. The condition and the message
+    # of @assert run as code inside the function, so each one must pass -
     if node.head == :macrocall
         if length(node.args) >= 2 && node.args[2] isa LineNumberNode
             line = node.args[2].line;
+        end
+        is_assert = node.args[1] isa Symbol && String(node.args[1]) in LINT_ALLOWED_MACROS;
+        if is_assert && in_function && length(node.args) >= 3 && length(node.args) <= 4
+            for k ∈ 3:length(node.args)
+                found = lint_expression(node.args[k], line, scopes, allowed, in_function);
+                if found.problem != ""
+                    return found;
+                end
+                line = found.line;
+            end
+            return (problem = "", line = line);
         end
         return (problem = "uses the macro $(node.args[1]), which the lint does not allow", line = line);
     end
@@ -1128,7 +1155,16 @@ function lint_expression(node, line::Int, scopes::Vector{Set{Symbol}}, allowed::
             return (problem = "uses Base.$(name), which is not on the allowlist", line = line);
         end
 
-        # A field read checks the object, then the field. A module prefix, such as Dates., fails as a name -
+        # Dates.name passes only for a name on the Dates list, so Dates.month passes and Dates.now fails -
+        if node.args[1] === :Dates && !is_local_name(:Dates, scopes)
+            if String(name) in LINT_DATES_PREFIXED_NAMES
+                return (problem = "", line = line);
+            end
+            return (problem = "uses Dates.$(name), which is not on the allowlist", line = line);
+        end
+
+        # A field read checks the object, then the field. Any other module prefix, such as Statistics., fails as a
+        # name -
         found = lint_expression(node.args[1], line, scopes, allowed, in_function);
         if found.problem != ""
             return found;
@@ -1276,11 +1312,11 @@ An empty string when the file passes, or a message that names the line and the p
 A file whose parse tree nests more than `LINT_MAX_DEPTH` levels deep fails (`syntax_depth`). Then parse the file
 without running it. A line that ends with `end;` holds a `toplevel` expression, so read the parts of each one. A
 syntax error fails. Each top-level expression must be a docstring of plain text, a long-form `function` definition,
-or, on Expert, a constant: `const NAME = value`, where the value is plain (`is_literal`). A docstring with `\$(...)`
-interpolation or a string macro fails, because it runs code while the file loads. Each function must pass
-`lint_function`: every name is a local, a function or constant of the file, or on the allowlist. On Standard and
-Advanced, each function must be one of the track's starter functions. On Expert, a new helper or constant must not
-reuse a name that the supplied code already defines.
+a plain `using Dates` line, or, on Expert, a constant: `const NAME = value`, where the value is plain (`is_literal`).
+A docstring with `\$(...)` interpolation or a string macro fails, because it runs code while the file loads. Each
+function must pass `lint_function`: every name is a local, a function or constant of the file, or on the allowlist.
+On Standard and Advanced, each function must be one of the track's starter functions. On Expert, a new helper or
+constant must not reuse a name that the supplied code already defines.
 
 ### Course references
 
@@ -1398,13 +1434,19 @@ function lint_track_file(path::String, track::String, lint_names::Dict{String,Se
             continue;
         end
 
+        # A plain using Dates line passes on every track. Include.jl already loads Dates, so the line changes nothing -
+        if definition isa Expr && definition.head == :using && length(definition.args) == 1 &&
+            definition.args[1] isa Expr && definition.args[1].head == :. && definition.args[1].args == Any[:Dates]
+            continue;
+        end
+
         # Anything else at the top level fails -
         kind = string(nameof(typeof(definition)));
         if definition isa Expr
             kind = "$(definition.head) expression";
         end
         return "line $(line) holds a top-level $(kind), which is not a docstring of plain text, a function " *
-            "definition, or an Expert constant.";
+            "definition, a using Dates line, or an Expert constant.";
     end
     return "";
 end

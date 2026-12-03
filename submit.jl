@@ -26,11 +26,18 @@ using Pkg;
 
 ### Returns
 
-Paths to the selected source, answers, settings, and saved results and paper logs.
+Paths to the selected source, answers, settings, fund report, and saved results and paper logs.
+
+### Errors
+
+An `ArgumentError` that names the missing file when a required file is missing. A missing
+`results/FundReport.html` gets the command that writes the report.
 
 ### Method
 
-Require the selected track files. Add the files written by the practicum when they exist.
+Require the selected track files and the fund report. Add the other files written by the practicum when they exist:
+the saved results, the checker's report, and in `logs/paper` the logs `fills.csv`, `books.csv`, `ledger.csv`,
+`sent.csv`, and `state.toml` and the tickets.
 
 ### Course references
 
@@ -46,6 +53,14 @@ function submission_files(root::String, track::String)::Vector{String}
         end
     end
 
+    # The answers are graded against the fund report, so the submission needs it -
+    report = joinpath("results", "FundReport.html");
+    if !isfile(joinpath(root, report))
+        throw(ArgumentError("The submission is missing results/FundReport.html. Run " *
+            "julia --project=. --startup-file=no run.jl report to write the report, then run " *
+            "julia --project=. --startup-file=no submit.jl again."));
+    end
+
     # Add the output files written by the checker and the three tests -
     outputs = ["backtest.jld2", "stress.jld2", "FundReport.html", "Report.md"];
     for k ∈ 1:length(outputs)
@@ -55,13 +70,14 @@ function submission_files(root::String, track::String)::Vector{String}
         end
     end
 
-    # The paper log files and the tickets, by name, from logs/paper -
+    # The paper log files and the tickets, by name, from logs/paper. The file sent.csv records each practicum order
+    # that was sent or refused -
     paper = joinpath(root, "logs", "paper");
     if isdir(paper)
         paper_files = readdir(paper);
         for k ∈ 1:length(paper_files)
             file = paper_files[k];
-            if file in ("fills.csv", "books.csv", "ledger.csv", "state.toml") ||
+            if file in ("fills.csv", "books.csv", "ledger.csv", "sent.csv", "state.toml") ||
                occursin(r"^ticket-\d{4}-\d{2}-\d{2}(?:-\d+)?\.(toml|md)$", file)
                 push!(paths, joinpath("logs", "paper", file));
             end

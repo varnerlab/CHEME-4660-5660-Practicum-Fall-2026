@@ -18,7 +18,9 @@ RESULTS = {
     "results/FundReport.html",
     "results/Report.md",
 }
-PAPER_INPUTS = {"logs/paper/" + name for name in ("books.csv", "fills.csv", "ledger.csv")}
+# The paper logs that submit.jl ships and the checker may read. sent.csv records each practicum order that was sent,
+# skipped, canceled, or refused.
+PAPER_INPUTS = {"logs/paper/" + name for name in ("books.csv", "fills.csv", "ledger.csv", "sent.csv")}
 
 
 class SubmissionError(Exception):
