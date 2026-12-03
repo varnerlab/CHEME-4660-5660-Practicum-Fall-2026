@@ -55,9 +55,9 @@ Each fund is a table in `config/funds.toml` that starts with its name in square 
 | `days_to_expiration` | a whole number of calendar days, at least `1` | `30` | every options sleeve |
 | `fixed_income` | `"TLT"`, `"SGOV"`, `"USDG"`; not in `tickers` or `option_tickers` | required | the fixed income sleeve |
 | `fixed_income_weight` | `0.0` to `1.0` | required | the fixed income sleeve |
-| `leverage` | `1.0` to `2.0` | `1.0` | the equity sleeve |
+| `leverage` | `1.0` to `2.0` | `1.0` | the equity sleeve, and at `1.0`, every purchase of shares or USDG |
 
-The `equity_weight` and `fixed_income_weight` settings set the fractions of the fund's equity in the equity and fixed income sleeves, and the two weights add up to at most `1.0`. The equity sleeve holds `equity_weight` times `leverage` of the fund's equity. The rest of the fund's equity stays in cash for the options sleeve. Covered calls buy their shares with that cash, protective puts and vertical spreads pay for their options with it, and cash-secured puts hold it as collateral, together with the fund's SGOV and TLT shares. With `leverage = 1.0`, the fund buys shares only with its cash. A put that is assigned can still buy shares with a margin loan, because SGOV and TLT shares also secure short puts.
+The `equity_weight` and `fixed_income_weight` settings set the fractions of the fund's equity in the equity and fixed income sleeves, and the two weights add up to at most `1.0`. The equity sleeve holds `equity_weight` times `leverage` of the fund's equity. The rest of the fund's equity stays in cash for the options sleeve. Covered calls buy their shares with that cash, protective puts and vertical spreads pay for their options with it, and cash-secured puts hold it as collateral, together with the fund's SGOV and TLT shares. With `leverage = 1.0`, the fund buys shares and USDG tokens only with its cash. A put that is assigned can still buy shares with a margin loan, because SGOV and TLT shares also secure short puts.
 
 Each option expires on the listed expiration nearest to `days_to_expiration` calendar days after the day the fund opens it. A ticker with `false` in the `weekly_options` column of the [list of available tickers](../data/universe.csv) lists one expiration each month: the third Friday, or the trading day before it when the market is closed that Friday.
 

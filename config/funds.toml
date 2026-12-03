@@ -90,7 +90,7 @@ fixed_income = "SGOV"
 fixed_income_weight = 0.40
 
 # The fund does not borrow to buy stock: the equity sleeve holds 1.0 times its share of the equity. The leverage is
-# from 1.0 to 2.0, and only the equity sleeve reads it. With leverage = 1.0, the fund buys shares only with its cash.
+# from 1.0 to 2.0. With leverage = 1.0, the fund buys shares and USDG tokens only with its cash.
 # A put that is assigned can still buy shares with a loan, because SGOV and TLT shares also secure short puts.
 leverage = 1.0
 
@@ -186,7 +186,8 @@ leverage = 1.0
 # sell a put again after the calls take the shares away. The wheel sells options that expire in about a week,
 # so replace the fund's line days_to_expiration = 30 with the line days_to_expiration = 7 below. A wheel ticker
 # cannot also be one of the fund's tickers. Choose wheel tickers with true in the weekly_options column of
-# data/universe.csv, because the paper command stops and names any wheel ticker without weekly options.
+# data/universe.csv, because the paper command stops on a day when a wheel ticker has no option that expires within
+# 10 days.
 # options = "wheel"
 # days_to_expiration = 7
 

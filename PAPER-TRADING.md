@@ -151,7 +151,7 @@ Every date and time in these files is New York time, whatever the time zone of y
 | `sent.csv` `symbol`, `side`, `qty` | The ticker, `USDG/USD`, or the contract of an option order with one leg, and the underlying of an option order with two to four legs; `buy` or `sell`; and the quantity: shares, tokens, contracts, or structures. |
 | `sent.csv` `type`, `limit_price` | `limit` or `market`, and the limit price (USD), which is empty for a market order. |
 | `sent.csv` `route` | `send` for `run.jl paper --send`, `orders` for `run.jl orders`, or `assistant` for the AI assistant's order tools. |
-| `sent.csv` `status`, `message` | `sent`, with Alpaca's status of the order, such as `accepted`; `skipped`, with no message; `canceled`, with Alpaca's last status; or `refused`, with Alpaca's reason. |
+| `sent.csv` `status`, `message` | `sent`, with Alpaca's status of the order, such as `accepted`; `skipped`, with no message; `canceled`, with Alpaca's last status; or `refused`, with the reason that the order was not placed. |
 
 | Ticket key | What it holds |
 |:--|:--|

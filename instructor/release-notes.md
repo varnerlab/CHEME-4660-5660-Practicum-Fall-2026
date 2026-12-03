@@ -14,6 +14,8 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
    - your track file, `src/Standard.jl`, `src/Advanced.jl`, or `src/Expert.jl`;
    - your response file, `responses/Standard.md`, `responses/Advanced.md`, or `responses/Expert.md`;
    - the whole `logs/paper` folder, if you have started the paper test.
+
+   Your old `config/funds.toml` has no `order_type` line, so its tickets use limit orders. To use market orders, add the line `order_type = "market"` below the `deploy` line. If you use an AI assistant, close it and start it again in the new folder, so that it uses the new order tools.
 3. Run the backtest, the stress test, and the report again in the new folder:
 
    ```text
