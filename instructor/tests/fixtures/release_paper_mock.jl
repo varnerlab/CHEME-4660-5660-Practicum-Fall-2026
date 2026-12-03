@@ -7,8 +7,8 @@
 # rp_mock["read_fills"] takes a fill at a given read of it by its id, as an order that fills while a question waits.
 # A new order is accepted, or refused when its tag was seen before, when its symbol is in rp_mock["refuse_symbols"],
 # or with no answer when rp_mock["drop_posts"] is true. A function in rp_mock["list_hook"] runs once, at the next list of
-# all orders, as a paper run that writes a newer ticket while a command waits. The mock needs no network and no
-# credentials, and every client holds the keys "TEST".
+# all orders, as a paper run that writes a newer ticket while a command waits. With rp_mock["no_spy_trade"], the latest
+# trades leave out SPY. The mock needs no network and no credentials, and every client holds the keys "TEST".
 import Alpaca
 using DataFrames, TOML, Logging, CSV
 
@@ -43,6 +43,7 @@ function rp_reset!(; cash::Float64 = 100000.0)
     rp_mock["refuse_replace"] = false
     rp_mock["drop_posts"] = false
     rp_mock["list_hook"] = nothing
+    rp_mock["no_spy_trade"] = false
     return nothing
 end
 rp_reset!();
@@ -322,6 +323,9 @@ function rp_respond(request)
     if path == "/v2/stocks/trades/latest"
         trades = Dict{String,Any}()
         for symbol ∈ symbols
+            if symbol == "SPY" && rp_mock["no_spy_trade"]
+                continue
+            end
             trades[symbol] = Dict{String,Any}("p" => rp_trade(rp_column[symbol], rp_mock["day"]), "s" => 100, "t" => stamp,
                 "x" => "V", "c" => ["@"], "i" => 0, "z" => "C")
         end
