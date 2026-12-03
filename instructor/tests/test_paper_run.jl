@@ -395,7 +395,7 @@ end
 # ---------------------------------------------------------------------------------------------------------
 # Fund A: two paper days. TLT and one stock of the basket's pool have no data (c), the state round trip (b), the
 # ticket holds the checked orders with the notes (d), the second day reconciles the first ticket (e), and an order in
-# pending_cancel waits for the next run (fix a).
+# pending_cancel stops the run before its ticket, until the cancel finishes (fix a).
 # ---------------------------------------------------------------------------------------------------------
 
 @testset "fund A: two paper days" begin
@@ -447,12 +447,18 @@ end
         e["qty"] > 2][1:1]
     pr_place_ticket!(toml_path; working = working)
 
-    # Day 2: the books hold the fills -
+    # Day 2: the cancel of the working order has not finished, so the run stops after fills.csv gets the rows of the
+    # orders that are done, and before it writes a ticket, a row of books.csv, or the state -
     pr_mock["day"] = 2
     state_before = pr.load_state(dir)
+    state_text = read(joinpath(dir, "state.toml"), String)
     caught = pr_run(pr, pr_fund_a, dir, pr_client)
-    @test caught === nothing
-    @test pr_message(caught) == ""
+    @test pr_message(caught) == "ArgumentError: Alpaca has not finished canceling the order $(working[1]) (status " *
+        "pending_cancel) of an earlier ticket, so the paper command stopped before it wrote a new ticket. Run " *
+        "julia --project=. --startup-file=no run.jl paper again in a minute."
+    @test !isfile(joinpath(dir, "ticket-$(pr_days[2]).toml"))
+    @test nrow(pr.read_log(joinpath(dir, "books.csv"))) == 1
+    @test read(joinpath(dir, "state.toml"), String) == state_text
 
     # (e) The run reconciled each tag of the first ticket: matched, filled at the ticket's quantity. The working order
     # was canceled, and Alpaca still lists it as pending_cancel, so its row waits for the next run (fix a) -
@@ -469,18 +475,22 @@ end
     @test any(t -> occursin("/v2/orders/", t), pr_mock["targets"])
     @test [o["status"] for o ∈ pr_mock["orders"] if o["client_order_id"] == working[1]] == ["pending_cancel"]
 
-    # The cancel completes after 2 shares filled. The next reconcile records the order once, with its final fill -
+    # The cancel completes after 2 shares filled. The run again records the order once, with its final fill, and the
+    # other orders keep their single rows -
     for order ∈ pr_mock["orders"]
         if order["client_order_id"] == working[1]
             order["status"] = "canceled"
             order["filled_qty"] = "2.0"
         end
     end
-    rows = redirect_stdout(devnull) do
-        pr.reconcile!(pr_client, dir; today = pr_days[2])
-    end
-    @test rows.tag == working && rows.status == ["partially_filled"] && rows.filled == [2.0] && rows.matched == [true]
-    @test rows.ordered == [Float64(entries[findfirst(e -> e["tag"] == working[1], entries)]["qty"])]
+    caught = pr_run(pr, pr_fund_a, dir, pr_client)
+    @test caught === nothing
+    @test pr_message(caught) == ""
+    fills = pr.read_log(joinpath(dir, "fills.csv"))
+    @test sort(fills.tag) == sort(first_tags)
+    row = fills[findfirst(==(working[1]), fills.tag), :]
+    @test row.status == "partially_filled" && row.filled == 2.0 && row.matched
+    @test row.ordered == Float64(entries[findfirst(e -> e["tag"] == working[1], entries)]["qty"])
 
     # (d) The second ticket holds the checked orders of the oracle, from the state of the first run. The account now
     # holds the shares, so the ticket sells the two covered calls -

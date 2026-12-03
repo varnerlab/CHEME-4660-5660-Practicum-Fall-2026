@@ -95,15 +95,17 @@
 #  71. usd_text            writes an amount in USD with commas, such as 98,900.00
 #  72. fresh_account_check checks that the paper account is fresh before the first run
 #  73. held_tickers_check  checks that the universe holds every stock, ETF, and option underlying the account holds
-#  74. weekly_options_check checks that each ticker of a wheel fund lists weekly options
-#  75. drop_unheld_calls   leaves out each call sale that the shares the account holds do not cover yet
-#  76. state_types         the Julia types the state file can hold, by name
-#  77. typed_state_entries converts the entries of a state that TOML read back to the Julia type of each entry
-#  78. load_state          reads the fund's state from the last run, each entry in its own type
-#  79. load_day_start      reads the fund's state as it was before the first run of the last run's date
-#  80. check_state         checks that the state file can hold each entry of the fund's state
-#  81. save_state          writes the fund's state, and its state before the day's first run, for the next run
-#  82. paper_run           runs one day of the paper test
+#  74. unfinished_cancels_check stops the run while a practicum order of an earlier ticket is still open
+#  75. earlier_release_check stops a second run on a day whose ticket the earlier release wrote
+#  76. weekly_options_check checks that each ticker of a wheel fund lists weekly options
+#  77. drop_unheld_calls   leaves out each call sale that the shares the account holds do not cover yet
+#  78. state_types         the Julia types the state file can hold, by name
+#  79. typed_state_entries converts the entries of a state that TOML read back to the Julia type of each entry
+#  80. load_state          reads the fund's state from the last run, each entry in its own type
+#  81. load_day_start      reads the fund's state as it was before the first run of the last run's date
+#  82. check_state         checks that the state file can hold each entry of the fund's state
+#  83. save_state          writes the fund's state, and its state before the day's first run, for the next run
+#  84. paper_run           runs one day of the paper test
 #
 # Names used in this file, with their units:
 #   PAPER_ENDPOINT  String        the address of Alpaca's paper trading API, the only endpoint the paper test uses
@@ -4255,6 +4257,7 @@ Match the orders at Alpaca to the tickets by tag, cancel the practicum orders th
    the next run does not fill later at a stale price.
 2. Wait up to `cancel_wait` seconds for the cancels to finish, with `wait_for_cancels`, so that a partly filled order
    gets its row in this run, and the positions that the run reads next hold an order that filled during its cancel.
+   After this function, `paper_run` stops while a practicum order is still open (see `unfinished_cancels_check`).
 3. Read the orders Alpaca received since the day before the first ticket, newest first, with `orders_with_legs` and
    `alpaca_orders`.
    An order that still works or has a cancel pending gets its row in a later run, once Alpaca reports its final fill.
@@ -5179,6 +5182,127 @@ function held_tickers_check(book::Book, tickers::Vector{String})::Nothing
 end
 
 """
+    unfinished_cancels_check(client::AlpacaClient) -> Nothing
+
+Check that no practicum order of an earlier ticket is still open after `reconcile!` canceled it.
+
+### Arguments
+
+- `client`: The client of the paper account.
+
+### Returns
+
+- `nothing` when the paper account has no open order whose tag starts with `prac-`.
+
+### Errors
+
+- An `ArgumentError` that names each open practicum order with its status, such as `pending_cancel`, and asks you to
+  run the paper command again in a minute.
+
+### Method
+
+The `reconcile!` function cancels every open practicum order and waits up to 20 seconds for the cancels. Read the open
+orders again. A practicum order that is still open, such as an order whose cancel Alpaca has not finished, can still
+fill. The new ticket would then order the same quantity a second time, so the run stops before it reads the positions,
+and before it writes the books, the state, or a ticket. The rows of the orders that are done are already in
+`fills.csv`. An order whose cancel Alpaca refused because it had filled is no longer open, so it does not stop the run.
+
+### Course references
+
+None. This function checks the broker's orders and uses no method from the lectures.
+"""
+function unfinished_cancels_check(client::AlpacaClient)::Nothing
+
+    # The practicum orders that are still open, each with its status -
+    open_orders = alpaca_orders(alpaca_call(api, "the open orders (MyOrdersEndpointModel)", client,
+        MyOrdersEndpointModel(status = "open", limit = 500)));
+    still_open = String[];
+    for k ∈ 1:nrow(open_orders)
+        if startswith(open_orders.tag[k], "prac-")
+            push!(still_open, "$(open_orders.tag[k]) (status $(open_orders.status[k]))");
+        end
+    end
+    if isempty(still_open)
+        return nothing;
+    end
+
+    # The message names each order: one order, two orders joined by "and", or a list -
+    named = still_open[1];
+    if length(still_open) == 2
+        named = still_open[1] * " and " * still_open[2];
+    elseif length(still_open) > 2
+        named = join(still_open[1:(end - 1)], ", ") * ", and " * still_open[end];
+    end
+    message = "Alpaca has not finished canceling the order $(named) of an earlier ticket, so the paper command " *
+        "stopped before it wrote a new ticket.";
+    if length(still_open) > 1
+        message = "Alpaca has not finished canceling the orders $(named) of earlier tickets, so the paper command " *
+            "stopped before it wrote a new ticket.";
+    end
+    throw(ArgumentError(message * " Run julia --project=. --startup-file=no run.jl paper again in a minute."));
+end
+
+"""
+    earlier_release_check(client::AlpacaClient, dir::String) -> Nothing
+
+Check that a run of the earlier release did not already write today's ticket without the state of the day's start.
+
+### Arguments
+
+- `client`: The client of the paper account.
+- `dir`: The folder of the tickets and the logs, such as `logs/paper`.
+
+### Returns
+
+- `nothing` when `state.toml` has a `day_start` table, when the folder holds no ticket, or when the newest ticket is
+  not of today's view date.
+
+### Errors
+
+- An `ArgumentError` when `state.toml` has no `day_start` table and the newest ticket is of today's view date. The
+  message says to run the paper command again on the next trading day, and gives the command that sends today's
+  ticket.
+- A `PaperRequestError` when the latest trade of SPY cannot be read (see `alpaca_call`).
+
+### Method
+
+A run of this release saves the fund's state before the first run of the day in the `day_start` table of
+`state.toml` (see `save_state`), so that a second run on the same day starts from that state. The earlier release did
+not save it. After a run of the earlier release today, a second run would start from the state after today's ticket:
+today would count twice in the state, and the stock and bond orders of the pick would be lost. So the run stops before
+it changes anything, and the next trading day's run starts as usual. Today's view date is the New York date of SPY's
+latest trade (see `latest_trade_date`). It is read only when `state.toml` has no `day_start` table and the folder
+holds a ticket, so a first run makes no extra request.
+
+### Course references
+
+None. This function checks the logs and uses no method from the lectures.
+"""
+function earlier_release_check(client::AlpacaClient, dir::String)::Nothing
+
+    # A state with the day's start, or a folder without a ticket, needs no check -
+    day_start = load_day_start(dir);
+    if !isnothing(day_start.date)
+        return nothing;
+    end
+    newest = newest_ticket(dir);
+    if newest == ""
+        return nothing;
+    end
+
+    # Today's view date, from SPY's latest trade. A newest ticket of an earlier date needs no stop -
+    trades = stock_request(client, "trades", ["SPY"], new_york_today(), new_york_today());
+    view_date = latest_trade_date(trades);
+    if !startswith(basename(newest), "ticket-" * Dates.format(view_date, "yyyy-mm-dd"))
+        return nothing;
+    end
+    ticket = "logs/paper/" * basename(newest);
+    throw(ArgumentError("The paper command of the earlier release already wrote the ticket $(ticket) today, and its " *
+        "state.toml does not record the fund's state before that ticket. Run the paper command again on the next " *
+        "trading day. To send today's ticket, run julia --project=. --startup-file=no run.jl paper --send $(ticket)."));
+end
+
+"""
     weekly_options_check(client::AlpacaClient, fund::NamedTuple, date::Date) -> Nothing
 
 Check that each option ticker of a wheel fund lists weekly options.
@@ -5679,12 +5803,17 @@ day's ticket.
 - An `ArgumentError` on a first run in an account that is not fresh (see `fresh_account_check`), for a wheel fund
   whose ticker lists no weekly options (see `weekly_options_check`), and for an account that holds a stock, an ETF, or
   an option underlying outside `data/universe.csv` (see `held_tickers_check`). The run stops before it writes a ticket.
+- An `ArgumentError` when a practicum order of an earlier ticket is still open after the wait for its cancel (see
+  `unfinished_cancels_check`), and when the earlier release already wrote today's ticket (see
+  `earlier_release_check`). The run stops before it writes a ticket, a row of `books.csv`, or the state.
 - A `PaperRequestError` when a request to Alpaca fails (see `alpaca_call`).
 
 ### Method
 
-1. Match the orders of the earlier tickets with `reconcile!`, which cancels the practicum orders that still work and
-   waits up to `cancel_wait` seconds for the cancels to finish.
+1. Stop with `earlier_release_check` when the earlier release already wrote today's ticket, before any change.
+   Match the orders of the earlier tickets with `reconcile!`, which cancels the practicum orders that still work and
+   waits up to `cancel_wait` seconds for the cancels to finish. Stop with `unfinished_cancels_check` when a practicum
+   order is still open, so that the new ticket cannot order its quantity a second time.
 2. Book the income and the interest since the last run with `update_ledger!`.
 3. Read the account and the positions. A first run, with no row in `books.csv`, needs a fresh account: no
    positions, no open orders, and equity of at least 99% of the starting capital.
@@ -5719,8 +5848,11 @@ function paper_run(fund::NamedTuple, settings::NamedTuple; send::Bool = false, o
     client::AlpacaClient = paper_client(), dir::String = joinpath(_ROOT, "logs", "paper"),
     today::Date = new_york_today(), cancel_wait::Real = 20.0)::Nothing
 
-    # 1. Match the orders of the earlier tickets, and cancel the practicum orders that still work -
+    # 1. A ticket of today from the earlier release stops the run before any change -
     mkpath(dir);
+    earlier_release_check(client, dir);
+
+    # Match the orders of the earlier tickets, and cancel the practicum orders that still work -
     fills = reconcile!(client, dir; today = today, cancel_wait = cancel_wait);
     unmatched = 0;
     for k ∈ 1:nrow(fills)
@@ -5729,6 +5861,9 @@ function paper_run(fund::NamedTuple, settings::NamedTuple; send::Bool = false, o
         end
     end
     println("Reconciled $(nrow(fills)) orders into fills.csv, $(unmatched) of them not matched to a ticket.");
+
+    # A practicum order that is still open could fill after the new ticket orders its quantity again -
+    unfinished_cancels_check(client);
 
     # 2. Book the income and the interest since the last run -
     booked = update_ledger!(client, dir, settings; today = today);

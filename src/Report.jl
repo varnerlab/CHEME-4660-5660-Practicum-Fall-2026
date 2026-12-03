@@ -1824,15 +1824,17 @@ credited.
    reads the first row.
 2. Draw the fund's wealth and Alpaca's equity at each run with `svg_lines`, beside the tiles.
 3. Write one row per row of `fills.csv`: what the ticket asked for, what Alpaca filled, and the status. The label
-   of a row comes from its status and from its filled quantity: Not placed, Not filled (with Alpaca's status, such
-   as expired), Partly filled, or Filled. A row that does not match its ticket gets a second label, Not matched. The
-   limit is the limit of the ticket order, or "market" for a market order. Quantities and prices show the decimals
-   they need, such as a fractional quantity of USDG tokens.
+   of a row comes from the row's own status: Not placed, Filled, Partly filled, or Not filled (with Alpaca's status,
+   such as expired). A replacement order shows the quantity of its ticket order as ordered, so its own status, not
+   its filled quantity, says whether it filled. A row that does not match its ticket gets a second label, Not
+   matched. The limit is the limit of the ticket order, or "market" for a market order. Quantities and prices show
+   the decimals they need, such as a fractional quantity of USDG tokens.
    The summary counts each ticket order once, with its replacement orders, whose tags add `-1`, `-2`, and so on to the
    ticket tag (see `ticket_tag`), and with any later row of the same tag. A ticket order with a matched row counts as
    filled in full, in part, or not at all, by the total that its matched rows filled. A ticket order without a matched
    row counts as not matched, and so does each order outside the tickets. The four counts add up to the orders of the
-   log.
+   log. The summary always states the rule of the replacement orders, so that a ticket order whose only row is a
+   replacement is explained too.
 4. Add up the rows of `ledger.csv` by kind.
 
 ### Course references
@@ -1972,16 +1974,17 @@ function paper_html(results::NamedTuple)::String
                 end
             end
 
-            # The label of the status, from Alpaca's status and the filled quantity -
+            # The label of the row, from the row's own status in fills.csv. The Ordered column of a replacement order
+            # holds the quantity of its ticket order, so the filled quantity alone cannot tell a full fill -
             labels = "";
             if status == "not placed"
                 labels = pill_html("bad", "Not placed");
-            elseif filled <= 0.0
-                labels = pill_html("bad", "Not filled (" * replace(status, "_" => " ") * ")");
-            elseif filled < ordered
+            elseif status == "filled"
+                labels = pill_html("good", "Filled");
+            elseif status == "partially_filled"
                 labels = pill_html("warn", "Partly filled");
             else
-                labels = pill_html("good", "Filled");
+                labels = pill_html("bad", "Not filled (" * replace(status, "_" => " ") * ")");
             end
 
             # A row that does not match its ticket order gets a second label -
@@ -2016,14 +2019,11 @@ function paper_html(results::NamedTuple)::String
             "$(not_filled) did not fill, and $(unmatched_text) not matched. A matched order has the tag, the symbol, " *
             "the side, and the quantity of its ticket order. An order is not matched when Alpaca never received it, " *
             "or when Alpaca's order has no ticket tag or differs from its ticket order in symbol, side, or " *
-            "quantity.";
-        if length(group_names) < nrow(fills)
-            summary = summary * " A replacement order, whose tag adds -1, -2, and so on to the tag of its ticket " *
-                "order, counts with that ticket order, and so does a later row of the same tag. A replacement order " *
-                "is matched when it has the symbol and the side of its ticket order, and the ticket order and its " *
-                "replacements together fill no more than the ticket's quantity. Each ticket order counts once, by " *
-                "the total that its matched rows filled.";
-        end
+            "quantity. A replacement order, whose tag adds -1, -2, and so on to the tag of its ticket order, shows " *
+            "the ticket's quantity as ordered and counts with that ticket order. A replacement order is matched when " *
+            "it has the symbol and the side of its ticket order, and the ticket order and its replacements together " *
+            "fill no more than the ticket's quantity. Each ticket order counts once, by the total that its matched " *
+            "rows filled.";
         push!(parts, """<p class="note">""" * summary * "</p>");
         push!(parts, table_html(["Tag", "Date", "Symbol", "Side", "Ordered", "Filled", "Ticket limit (USD)",
             "Average fill (USD)", "Status"], [false, false, false, false, true, true, true, true, false], rows));
