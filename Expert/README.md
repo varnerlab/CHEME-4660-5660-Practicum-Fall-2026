@@ -24,10 +24,17 @@ You will write one function, `decide(...)`, which the backtest, the stress test,
 |:--|:--|
 | The market view, `view` | Today's prices, the price history through today, the T-bill rate, the listed option expirations, and the single-index estimates of each ticker |
 | The fund's books, `book` | The fund's cash, shares, USDG tokens, and option positions |
-| The fund's settings, `settings` | The fund's `expert_settings` table |
+| The fund's settings, `settings` | A copy of the fund's `expert_settings` table |
 | The state, `state` | A dictionary that keeps values from one trading day to the next |
 
 The function returns the day's orders, a list of `Order` objects. See the `MarketView`, `Book`, and `Order` types in [`src/Types.jl`](../src/Types.jl).
+
+The paper test saves `state` in `logs/paper/state.toml`, so each entry of `state` must have a type that the file can hold:
+- text (`String`), a whole number (`Int64`), a number (`Float64`), `true` or `false` (`Bool`), or a `Date`;
+- a list (`Vector`) or a table (`Dict` with `String` keys) of one of these types, a list of lists, a table of lists, or a table of tables;
+- a `Vector{Any}` or a `Dict{String,Any}`.
+
+The backtest and the stress test stop and name an entry of any other type, such as a `Float32` or a `Symbol`. From the second trading day on, the backtest and the stress test also keep the entry `"margin_shortfall"` in `state`, the margin shortfall at the last close (USD). The paper test does not set this entry.
 
 A fund can trade one, two, or all three sleeves. The supplied example trades all three: it holds SPY, the exchange-traded fund that tracks the S&P 500, and TLT, which holds long-term US Treasury bonds, and it sells covered calls on its TLT shares.
 
@@ -39,18 +46,30 @@ A fund can trade one, two, or all three sleeves. The supplied example trades all
 
 Your strategy can use any picking rule, which chooses the stocks to hold, and any weighting rule, which splits the money among them. Two supplied functions in [`src/Menu.jl`](../src/Menu.jl) build on the market view's single-index estimates. The `gamma_scores(...)` function gives the preference weight of each ticker, and the `gamma_basket(...)` function picks the stocks with the highest preference weights in each sector. Pass `0.1`, the value in `config/defaults.toml`, as the `β_floor` argument of `gamma_scores(...)`.
 
+The `ticker_expirations(view, ticker)` function in [`src/Menu.jl`](../src/Menu.jl) returns the expirations that Alpaca lists for one ticker. For a ticker with `true` in the `weekly_options` column of the [list of available tickers](../data/universe.csv), these are all the expirations in `view.expirations`. For any other ticker, these are the monthly expirations: the third Friday of each month, or the trading day before it when the market is closed that Friday. Choose each option's expiration from this list, so that the backtest trades the contracts that the paper test can trade.
+
 Each test checks every order with the `check_orders(...)` function in [`src/Menu.jl`](../src/Menu.jl) and drops an order that breaks one of the rules below. The report lists each dropped order with the reason, and a dropped order fails the checker's backtest and stress test checks.
 
 - Sell short only stocks with `true` in the `shortable` and `easy_to_borrow` columns of the [list of available tickers](../data/universe.csv).
 - Give an option order at most four legs.
 - Cover each short call with 100 shares for each contract, and set aside collateral for each short put. In a spread, a long option of the same kind and expiration covers the short option, and the collateral covers the most the spread can lose.
 - Keep the gross stock value, the long plus the short stock value, at most `2.0` times the fund's equity.
+- Put all legs of an option order on one ticker, and give each leg an expiration in `view.expirations` after today.
 
-Use only the prices through today. Put all legs of an option order on one ticker, at a listed expiration. A fund that borrows or sells short follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income).
+Use only the prices through today. A fund that borrows or sells short follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income).
 
 1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Expert.md).
 2. Start with the example in [`src/Expert.jl`](../src/Expert.jl). Replace the `error("Complete decide: ...")` line with the example code in the TODO comment above it, and delete the `#` at the start of each line of that code. Then adapt `decide` to your strategy. Keep the function signature.
-3. In [`config/funds.toml`](../config/funds.toml), delete fund A and fund B. At the bottom of the file, delete the `#` at the start of each table name and setting line of the two Expert example funds, such as `# [fund_a]` and `# spy_weight = 0.60`. Keep `design = "expert"` and give the two funds different values in their `expert_settings` tables.
+3. In [`config/funds.toml`](../config/funds.toml), delete fund A and fund B. At the bottom of the file, delete the `#` at the start of each table name and setting line of the two Expert example funds, such as `# [fund_a]` and `# spy_weight = 0.60`. Keep `design = "expert"`, and give the two funds different values of a setting that your `decide(...)` function reads, in their `expert_settings` tables.
+
+Each evening, the teaching team runs the checker on your `src/Expert.jl` only after a safety check of the file. The file may hold only docstrings, `function` definitions, constants written as `const NAME = value` with a plain value, and a `using Dates` line. Your functions may call:
+- your own functions and constants;
+- Julia's arithmetic, math, collection, and string functions, and the `@assert` macro;
+- the `Dates` functions `Date`, `Day`, `Week`, `Month`, `Year`, `year`, `month`, `day`, `week`, `dayofweek`, `dayofmonth`, `dayofyear`, `firstdayofmonth`, `lastdayofmonth`, and `daysinmonth`, written with or without `Dates.`, and `Dates.value`;
+- the statistics functions `mean`, `median`, `std`, `var`, `cov`, `cor`, and `quantile`;
+- the supplied `Order`, `Leg`, `Book`, `MarketView`, `ticker_close`, `ticker_index`, `stock_values`, `book_equity`, `usdg_value`, `book_option_value`, `view_option_value`, `option_value`, `gamma_scores`, `gamma_basket`, `strike_step`, `listed_expirations`, `nearest_expiration`, `ticker_expirations`, `realized_volatility`, `path_volatility`, `net_short_calls`, `net_short_contracts`, `collateral_requirement`, and `fixed_income_value`.
+
+A file that fails the safety check gets no feedback that evening, and the instructor reviews the file instead.
 
 ## Step 1. Backtest both funds
 

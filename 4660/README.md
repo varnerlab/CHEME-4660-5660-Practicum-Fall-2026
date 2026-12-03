@@ -31,7 +31,7 @@ Both funds use fixed estimates of the single-index model fitted on the 2016–20
 Choose two funds that differ in the settings you want to test.
 
 1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Standard.md).
-2. Complete the six functions in [`src/Standard.jl`](../src/Standard.jl). Two functions weight the equity sleeve, and four choose the strikes of the option orders. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments.
+2. Complete the six functions in [`src/Standard.jl`](../src/Standard.jl). Two functions weight the equity sleeve, and four choose the strikes of the option orders. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments, and add no other functions, because the teaching team's nightly check runs a file that holds only these six functions.
 3. Edit the two example funds in [`config/funds.toml`](../config/funds.toml) to choose the sleeves, the tickers, and each sleeve's share of the fund. The table below lists every setting.
 
 ### Fund settings

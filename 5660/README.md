@@ -36,7 +36,7 @@ See the list of [available tickers](../data/universe.csv), the [Standard menu](.
 Choose two funds that differ in the settings you want to test.
 
 1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Advanced.md).
-2. Complete the nine functions in [`src/Advanced.jl`](../src/Advanced.jl): the six Standard functions, `ewls_update` for updated estimates, `bab_weights` for betting against beta, and `wheel_next` for the wheel. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments.
+2. Complete the nine functions in [`src/Advanced.jl`](../src/Advanced.jl): the six Standard functions, `ewls_update` for updated estimates, `bab_weights` for betting against beta, and `wheel_next` for the wheel. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments, and add no other functions, because the teaching team's nightly check runs a file that holds only these nine functions.
 3. Edit the two example funds in [`config/funds.toml`](../config/funds.toml) to choose the sleeves, the tickers, and each sleeve's share of the fund.
 
 ## Step 1. Backtest both funds
