@@ -1051,8 +1051,9 @@ end
     stopped = rp_run(rp_fund_a, dir)
     @test sprint(showerror, stopped.error) == "ArgumentError: The paper command of the earlier release already wrote " *
         "the ticket logs/paper/ticket-$(rp_days[1]).toml today, and its state.toml does not record the fund's state " *
-        "before that ticket. Run the paper command again on the next trading day. To send today's ticket, run " *
-        "julia --project=. --startup-file=no run.jl paper --send logs/paper/ticket-$(rp_days[1]).toml."
+        "before that ticket. On the next trading day, run julia --project=. --startup-file=no run.jl paper again. " *
+        "To send today's ticket, run julia --project=. --startup-file=no run.jl paper --send " *
+        "logs/paper/ticket-$(rp_days[1]).toml."
 
     # Nothing changed: the same files with the same text, and no request other than SPY's latest trade -
     @test Dict(name => read(joinpath(dir, name), String) for name ∈ readdir(dir)) == files_before

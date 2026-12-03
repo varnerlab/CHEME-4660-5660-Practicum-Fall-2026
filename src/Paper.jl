@@ -5304,8 +5304,9 @@ function earlier_release_check(client::AlpacaClient, dir::String)::Nothing
     end
     ticket = "logs/paper/" * basename(newest);
     throw(ArgumentError("The paper command of the earlier release already wrote the ticket $(ticket) today, and its " *
-        "state.toml does not record the fund's state before that ticket. Run the paper command again on the next " *
-        "trading day. To send today's ticket, run julia --project=. --startup-file=no run.jl paper --send $(ticket)."));
+        "state.toml does not record the fund's state before that ticket. On the next trading day, run julia " *
+        "--project=. --startup-file=no run.jl paper again. To send today's ticket, run julia --project=. " *
+        "--startup-file=no run.jl paper --send $(ticket)."));
 end
 
 """

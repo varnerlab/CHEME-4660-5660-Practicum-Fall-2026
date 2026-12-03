@@ -1089,7 +1089,7 @@ Write the notes of a backtest or a stress test: a lead that counts them, then th
 
 An error note starts with `"error"`, such as the note of a fund whose code stopped on one day. A note of a dropped
 order holds `": dropped the order to "`, as `check_orders` (src/Menu.jl) writes it. These notes are never cut, because
-each one changes what the fund traded. The other notes, such as the notes of an order cut to the cash, are capped at 8,
+each one changes what the fund traded. The other notes, such as the notes of an option settled in cash, are capped at 8,
 so that a long run does not fill the page.
 
 ### Course references
