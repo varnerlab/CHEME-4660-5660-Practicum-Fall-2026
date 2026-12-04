@@ -16,7 +16,7 @@ RELEASE_FILES = (
     "Include.jl", "check_submission.jl", "run.jl", "submit.jl",
     "config/defaults.toml", "config/funds.toml",
     "data/beta-drift.csv", "data/estimates.csv", "data/generator.jld2",
-    "data/model-vs-market.csv", "data/nyse-holidays.csv", "data/prices.jld2",
+    "data/nyse-holidays.csv", "data/prices.jld2",
     "data/tbill.csv", "data/universe-dropped.csv", "data/universe.csv",
     "src/Advanced.jl", "src/Backtest.jl", "src/Book.jl", "src/Config.jl",
     "src/Data.jl", "src/Engine.jl", "src/Estimates.jl", "src/Expert.jl",

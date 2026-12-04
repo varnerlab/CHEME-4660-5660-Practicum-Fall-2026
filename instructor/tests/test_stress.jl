@@ -57,17 +57,24 @@ end
     # The stress result of fund A from the sandbox, with its gates, in the entry that the report reads -
     entry = (fund = stress_sandbox.fund_a, backtest = nothing, benchmarks = nothing, stress = stress_sandbox.first_run,
         gates = stress_sandbox.gates(stress_sandbox.first_run, stress_sandbox.s));
-    html = stress_html(entry, _SETTINGS);
+    html = stress_html((settings = _SETTINGS, funds = [entry]));
     @test occursin("<svg", html)
     @test occursin("Median terminal wealth versus 60/40", html)
-    @test occursin("60/40 (the comparison fund)", html)
+    @test occursin("60/40, the comparison fund of the fourth gate", html)
     @test occursin("CVaR of the loss", html)
 
-    # The comparison fund of an updated fund keeps its name after "versus " -
+    # The comparison fund of an updated fund keeps its name after "versus ", and its row names it -
     updated_entry = merge(entry, (stress = stress_sandbox.updated_run,
         gates = stress_sandbox.gates(stress_sandbox.updated_run, stress_sandbox.s)));
     @test comparison_label(updated_entry.gates) == "the same fund with fixed estimates"
-    @test occursin("the same fund with fixed estimates (the comparison fund)", stress_html(updated_entry, _SETTINGS))
+    html = stress_html((settings = _SETTINGS, funds = [updated_entry]));
+    @test occursin("The comparison fund of the fourth gate", html)
+    @test occursin("(the same fund with fixed estimates)", html)
+
+    # Two funds with different comparison funds share one gate row, and each cell holds its own limit -
+    html = stress_html((settings = _SETTINGS, funds = [entry, updated_entry]));
+    @test occursin("Median terminal wealth versus the comparison fund", html)
+    @test count("(at least USD ", html) == 2
 end
 
 @testset "a stress result without a median Sharpe ratio, and a wealth that is not a number" begin
@@ -79,7 +86,7 @@ end
     @test gate_value_text("Median Sharpe", -Inf) == "no Sharpe ratio on half or more of the paths"
     @test gate_value_text("Median Sharpe", 0.4321) == "0.43"
     entry = (fund = stress_sandbox.fund_a, backtest = nothing, benchmarks = nothing, stress = no_sharpe, gates = table);
-    html = stress_html(entry, _SETTINGS);
+    html = stress_html((settings = _SETTINGS, funds = [entry]));
     @test occursin("no Sharpe ratio on half or more of the paths", html) && !occursin("-Inf", html)
 
     # A wealth that is not a number stops the percentiles with a message that names the fund, the path, and the day -

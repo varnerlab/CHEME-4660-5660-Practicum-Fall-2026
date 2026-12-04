@@ -637,7 +637,8 @@ end
 
 """
     svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colors::Vector{String}; title::String,
-        ylabel::String, dates::Vector{Date} = Date[], xlabel::String = "Trading day") -> String
+        ylabel::String, dates::Vector{Date} = Date[], xlabel::String = "Trading day",
+        y_range::Tuple{Float64,Float64} = (NaN, NaN)) -> String
 
 Draw a line chart of one or more series on one y axis.
 
@@ -652,6 +653,8 @@ Draw a line chart of one or more series on one y axis.
 - `ylabel`: What the y axis measures, with its unit, such as `"Wealth (USD)"`.
 - `dates`: The date of each point. The default, an empty list, numbers the points as trading days from 0.
 - `xlabel`: The label under an x axis of trading days. An axis of dates needs no label.
+- `y_range`: The lowest and the highest value that the y axis must cover, such as the range of two charts that sit
+  side by side, so that both charts share one y axis. The default, `(NaN, NaN)`, covers the values of the chart only.
 
 ### Returns
 
@@ -665,7 +668,8 @@ Draw a line chart of one or more series on one y axis.
 
 ### Method
 
-1. Find the lowest and the highest finite value of all the series, and choose the y ticks with `nice_ticks`.
+1. Find the lowest and the highest finite value of all the series and of `y_range`, and choose the y ticks with
+   `nice_ticks`.
 2. Draw the title, the legend, the label of the y axis, the gridlines and their labels, and the x axis with its ticks:
    the first trading day of each quarter for a long axis of dates (see `date_ticks`), or every 63, 21, or 5 trading
    days (see `day_ticks`).
@@ -679,7 +683,8 @@ Draw a line chart of one or more series on one y axis.
 None. This function draws a chart and uses no method from the lectures.
 """
 function svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colors::Vector{String}; title::String,
-    ylabel::String, dates::Vector{Date} = Date[], xlabel::String = "Trading day")::String
+    ylabel::String, dates::Vector{Date} = Date[], xlabel::String = "Trading day",
+    y_range::Tuple{Float64,Float64} = (NaN, NaN))::String
 
     # One label and one color for each series -
     number_of_series = length(series);
@@ -715,6 +720,14 @@ function svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colo
     end
     if !isfinite(lowest)
         throw(ArgumentError("The series of svg_lines hold no finite value."));
+    end
+
+    # The y axis also covers the range that the caller asks for, such as the range of a chart beside this one -
+    if isfinite(y_range[1])
+        lowest = min(lowest, y_range[1]);
+    end
+    if isfinite(y_range[2])
+        highest = max(highest, y_range[2]);
     end
 
     # The y ticks, and the y axis from the first tick to the last. An axis that reaches 10,000 counts thousands, and
@@ -878,7 +891,8 @@ end
 """
     svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int} = [5, 25, 50, 75, 95],
         ylabel::String = "Wealth (USD)", xlabel::String = "Trading days from the start of the stress path",
-        reference::Float64 = NaN, reference_label::String = "Starting capital") -> String
+        reference::Float64 = NaN, reference_label::String = "Starting capital",
+        y_range::Tuple{Float64,Float64} = (NaN, NaN)) -> String
 
 Draw a fan chart of the percentiles of the stress paths: shaded bands between pairs of percentiles, and a line for the
 median.
@@ -895,6 +909,8 @@ median.
 - `reference`: A value to mark with a thin horizontal line, such as the starting capital. The default, `NaN`, draws
   no line.
 - `reference_label`: The label of the reference line.
+- `y_range`: The lowest and the highest value that the y axis must cover, such as the range of two fans that sit side
+  by side, so that both fans share one y axis. The default, `(NaN, NaN)`, covers the values of the chart only.
 
 ### Returns
 
@@ -907,7 +923,7 @@ median.
 
 ### Method
 
-1. Choose the y ticks with `nice_ticks` from the lowest and the highest percentile and the reference.
+1. Choose the y ticks with `nice_ticks` from the lowest and the highest percentile, the reference, and `y_range`.
 2. Draw the title, the legend, the gridlines, and the x axis with a tick every 63, 21, or 5 trading days (see
    `day_ticks`).
 3. Pair the columns from the outside in: the first with the last, the second with the second to last, and so on. Each
@@ -924,7 +940,8 @@ None. This function draws a chart and uses no method from the lectures. The stre
 """
 function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int} = [5, 25, 50, 75, 95],
     ylabel::String = "Wealth (USD)", xlabel::String = "Trading days from the start of the stress path",
-    reference::Float64 = NaN, reference_label::String = "Starting capital")::String
+    reference::Float64 = NaN, reference_label::String = "Starting capital",
+    y_range::Tuple{Float64,Float64} = (NaN, NaN))::String
 
     # One column per level, at least one day, and every value a finite number -
     n = size(percentiles, 1);
@@ -952,10 +969,16 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
         end
     end
 
-    # Step 1: the y ticks cover the percentiles and the reference -
+    # Step 1: the y ticks cover the percentiles, the reference, and the range that the caller asks for -
     if isfinite(reference)
         lowest = min(lowest, reference);
         highest = max(highest, reference);
+    end
+    if isfinite(y_range[1])
+        lowest = min(lowest, y_range[1]);
+    end
+    if isfinite(y_range[2])
+        highest = max(highest, y_range[2]);
     end
     ticks = nice_ticks(lowest, highest, 5);
     low = ticks[1];

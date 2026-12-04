@@ -110,20 +110,30 @@ end
     @test occursin("Standard track", html)
     @test occursin("Deployed", html)
 
-    # The option trades show the gap for an archive ticker (AAPL calls) and say when a ticker is not in the archive -
-    @test occursin("-0.97%", html)
-    @test occursin("not in the archive", html)
+    # Each section that the fixture needs: fund_b borrows, so the margin calls show, and both funds trade options -
+    for id ∈ ["backtest", "stress", "margin", "options", "paper", "settings"]
+        @test occursin("<section id=\"$(id)\">", html)
+    end
+    @test occursin("Black–Scholes formula", html)
+    @test !occursin("not in the archive", html) && !occursin("Contract quotes", html)
+    @test occursin("No option of fund_a reached its expiration in the backtest.", html)
+    @test occursin("Equal weight holds the stocks of the fund's <code>tickers</code> setting", html)
 
-    # The paper test shows the partial fills, the orders with no fill, the order never placed, the order outside the
-    # ticket, and the income. The four counts of the summary add up to the 9 orders of the log -
-    @test occursin("The file logs/paper/fills.csv holds 9 orders: 3 matched orders filled in full, 2 filled in part, 2 did not fill, " *
-        "and 2 orders are not matched.", html)
+    # One table holds the backtest measures of both funds, so each measure has one row -
+    @test count("Maximum drawdown (share of the peak wealth)", html) == 1
+    @test count("Terminal wealth of SPY", html) == 1
+
+    # The paper test counts the 8 ticket orders and leaves out the order without a practicum tag (KO) -
+    @test occursin("The tickets hold 8 orders: 3 filled in full, 2 filled in part, 2 not filled, and 1 not placed. " *
+        "The table leaves out 1 order in the account without a practicum tag, such as an order placed before the " *
+        "paper test.", html)
+    @test !occursin(">KO<", html)
     @test count("<span class=\"pill warn\">! Partly filled</span>", html) == 2
     @test occursin("<span class=\"pill bad\">✗ Not filled (expired)</span>", html)
     @test occursin("<span class=\"pill bad\">✗ Not filled (canceled)</span>", html)
     @test occursin("<span class=\"pill bad\">✗ Not placed</span>", html)
-    @test count("<span class=\"pill bad\">✗ Not matched</span>", html) == 2
-    @test count("<span class=\"pill good\">✓ Filled</span>", html) == 4
+    @test !occursin("Not matched", html)
+    @test count("<span class=\"pill good\">✓ Filled</span>", html) == 3
     @test occursin("14.62", html)
 
     # A fractional USDG order shows its quantities, its limit, and its average fill with the decimals they need -
@@ -132,17 +142,20 @@ end
     @test occursin(">0.9998<", html)
     @test occursin(">0.9997<", html)
 
-    # The comparison row is the median of comparison_terminal, not of the 60/40 benchmark, and 60/40 is listed once -
+    # 60/40 is the comparison fund of both funds, so its row holds the median of comparison_terminal, not of the 60/40
+    # benchmark, and the table has no separate comparison row -
     stress_a = results.funds[1].stress
-    @test occursin("60/40 (the comparison fund)</td><td class=\"num\">" *
+    @test occursin("60/40, the comparison fund of the fourth gate</td><td class=\"num\">" *
         money_text(median(stress_a.comparison_terminal), 0), html)
     @test !occursin(money_text(median(stress_a.benchmarks["60/40"]), 0), html)
-    @test count("(the comparison fund)", html) == 2
+    @test !occursin("The comparison fund of the fourth gate", html)
 
-    # The archive's ticker count and sessions come from the data -
-    @test occursin("For the 31 tickers of the course options archive", html)
-    @test occursin("from 2026-04-13 to 2026-11-06", html)
-    @test occursin("Contract quotes", html)
+    # The fund settings: one row per setting, and a label on each setting that differs -
+    @test occursin("<code>equity</code> <span class=\"pill neutral\">· Differs</span>", html)
+    @test occursin("<code>&quot;utility_basket&quot;</code>", html)
+    @test occursin("<code>basket_per_sector</code>", html)
+    @test !occursin("<code>put_kind</code>", html)
+    @test occursin("<code>design</code></td>", html)
 
     # A count takes the plural for two -
     @test occursin("The backtest of fund_a recorded 2 notes:", html)
@@ -192,9 +205,9 @@ end
     @test occursin("The percentile table of the wealth of fund_a holds a value that is not a number, so the report " *
         "leaves out the fan chart.", html)
     days = length(entry_a.backtest.records)
-    @test occursin("The benchmark SPY holds $(days - 1) daily values for the $(days) days of the backtest, so the " *
-        "chart and the table leave SPY out.", html)
-    @test count("Terminal wealth of SPY", html) == 1
+    @test occursin("The benchmark SPY of fund_a holds $(days - 1) daily values for the $(days) days of the backtest, " *
+        "so the chart and the table leave it out.", html)
+    @test occursin("Terminal wealth of SPY</td><td class=\"num\">none</td>", html)
     @test occursin("The stress results of fund_b hold no count of margin calls per path, so the table leaves the " *
         "stress columns of fund_b blank.", html)
 
@@ -202,14 +215,60 @@ end
     @test occursin("The backtest of fund_a recorded 1 note:", html)
 end
 
-@testset "model-vs-market file" begin
-    table = load_model_vs_market(joinpath(_ROOT, "data", "model-vs-market.csv"))
-    @test names(table) == ["ticker", "kind", "median_gap_pct", "contracts", "first_session", "last_session"]
-    @test all(table.first_session .<= table.last_session)
-    @test nrow(table) == 62
-    @test length(unique(table.ticker)) == 31
-    @test sort(unique(table.kind)) == ["call", "put"]
-    @test all(table.contracts .> 0)
+@testset "notes, sections, and settings" begin
+    # The notes of the options that ended at their expiration leave the list, and the option section counts them -
+    @test is_settlement_note("2025-01-31: the short SMCI call with strike 37.0 (contracts: -3) expired worthless.")
+    @test is_settlement_note("2025-02-28: the short SMCI call with strike 32.0 (contracts: -3) was called away, so " *
+        "the fund delivered 300 shares at the strike.")
+    @test is_settlement_note("2025-01-31: the long SMCI put with strike 29.0 (contracts: 3) settled in cash at its " *
+        "intrinsic value of USD 0.48 a share, a cash flow of USD 144.0.")
+    @test !is_settlement_note("2025-03-03: dropped the order \"collar\" on SMCI: the fund holds no shares.")
+    @test run_notes_html("The backtest of fund_a", ["2025-01-31: the long SMCI put with strike 29.0 (contracts: 3) " *
+        "expired worthless."]) == ""
+    @test occursin("recorded 1 note:", run_notes_html("The backtest of fund_a", ["error: 2025-01-02: stopped.",
+        "2025-01-31: the long SMCI put with strike 29.0 (contracts: 3) expired worthless."]))
+
+    # The margin calls show only when a fund borrows or has a margin call, and the option trades only when a fund
+    # trades options -
+    results = report_results(joinpath(mktempdir(), "paper"))
+    entry_a = results.funds[1]
+    @test shows_margin(results)
+    @test !shows_margin(merge(results, (funds = [entry_a],)))
+    @test shows_options(results)
+    stock_trades = entry_a.backtest.trades[string.(entry_a.backtest.trades.asset) .!= "option", :]
+    no_options = merge(entry_a, (backtest = merge(entry_a.backtest, (trades = stock_trades,)),))
+    @test !shows_options(merge(results, (funds = [no_options],)))
+    html = options_html(merge(results, (funds = [no_options],)))
+    @test html == ""
+
+    # The option trades name each way that an option ended, with its count -
+    settled = merge(entry_a, (backtest = merge(entry_a.backtest, (notes = ["2025-01-31: the long SMCI put with " *
+        "strike 29.0 (contracts: 3) expired worthless.", "2025-02-28: the short SMCI call with strike 32.0 " *
+        "(contracts: -3) was called away, so the fund delivered 300 shares at the strike."],)),))
+    @test occursin("At their expiration, 1 option expired worthless, and 1 call was called away.",
+        option_summary_html(settled))
+
+    # A changed order that does not match its ticket order gets the Not matched label and its sentence -
+    fills = copy(results.paper.fills)
+    fills.matched[1] = false
+    html = paper_html(merge(results, (paper = merge(results.paper, (fills = fills,)),)))
+    @test count("Not matched", html) == 2
+    @test occursin("An order marked Not matched does not count toward its ticket order, because its symbol, side, or " *
+        "quantity differs from that order, or its fill would go past the ticket's quantity.", html)
+
+    # A value that rounds to its limit gets more decimals -
+    @test gate_precise_text("Median Sharpe", 0.2993) == "0.2993"
+    @test gate_precise_text("CVaR of the loss", 0.20004) == "20.004%"
+
+    # The values of the settings read as config/funds.toml writes them, and an Expert fund lists its expert_settings -
+    @test setting_text(["SMCI", "INTC"]) == "[\"SMCI\", \"INTC\"]"
+    @test setting_text(String[]) == "[]"
+    @test setting_text(0.1) == "0.1"
+    @test setting_text(Dict{String,Any}("b" => 2, "a" => "x")) == "{a = \"x\", b = 2}"
+    expert = merge(entry_a.fund, (design = "expert", expert_settings = Dict{String,Any}("weights" => [0.6, 0.4])))
+    values = fund_settings(expert)
+    @test sort(collect(keys(values))) == ["design", "expert_settings.weights"]
+    @test values["expert_settings.weights"] == "[0.6, 0.4]"
 end
 
 @testset "read_paper_log" begin
@@ -222,6 +281,7 @@ end
     @test nrow(log.books) == 6
     @test nrow(log.fills) == 9
     @test nrow(log.ledger) == 1
+    @test nrow(log.sent) == 0
     @test nrow(log.tickets) == 8
     @test log.tickets.limit_price[log.tickets.tag .== "prac-20261130-04"] == [4.35]
     @test log.tickets.limit_price[log.tickets.tag .== "prac-20261130-06"] == [0.9998]

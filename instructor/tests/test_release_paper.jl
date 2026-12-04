@@ -634,8 +634,7 @@ end
     # The report counts the ticket order once, filled in full -
     write(joinpath(dir, "books.csv"), "date,alpaca_equity,income,interest,fund_value\n$(day),100000.0,0.0,0.0,100000.0\n")
     html = paper_html((deploy = "fund_a", paper = read_paper_log(dir)))
-    @test occursin("holds 2 rows for 1 order: 1 matched order filled in full, 0 filled in part, 0 did not fill, and " *
-        "0 orders are not matched.", html)
+    @test occursin("The tickets hold 1 order: 1 filled in full, 0 filled in part, and 0 not filled.", html)
 end
 
 @testset "orders: market" begin
@@ -954,21 +953,17 @@ end
     @test rows.filled[by_tag["prac-20261125-02"]] == 3.0 && rows.matched[by_tag["prac-20261125-02"]]
     @test rows.matched[by_tag["prac-20261125-03"]] && !rows.matched[by_tag["prac-20261125-03-1"]]
 
-    # The report counts each ticket order once, shows the ticket's limit for a replacement, and names its ticket order -
+    # The report counts each ticket order once, shows the ticket's limit for a replacement without a row in sent.csv,
+    # and says how a changed order counts. The replacement -03-1 would fill past the ticket's 3 shares, so it is not
+    # matched, and the summary says why -
     write(joinpath(dir, "books.csv"), "date,alpaca_equity,income,interest,fund_value\n$(day),100000.0,0.0,0.0,100000.0\n")
     paper = read_paper_log(dir)
     html = paper_html((deploy = "fund_a", paper = paper))
-    @test occursin("The file logs/paper/fills.csv holds 5 rows for 3 orders: 2 matched orders filled in full, 1 filled " *
-        "in part, 0 did not fill, and 0 orders are not matched.", html)
-    @test occursin("A replacement order, whose tag adds -1, -2, and so on to the tag of its ticket order, shows the " *
-        "ticket's quantity as ordered and counts with that ticket order.", html)
-
-    # The lead gives the rule of the ticket orders, and the next paragraph gives the rule of the replacement orders -
-    @test occursin("0 orders are not matched. An order with the tag of its ticket order is matched when it has the " *
-        "symbol, the side, and the quantity of that ticket order. A replacement order matches by the rule in the next " *
-        "paragraph. Every other order is not matched, such as an order that Alpaca never received or an order without " *
-        "a ticket tag.</p><p class=\"note\">A replacement order, whose tag adds", replace(html, r">\s+<" => "><"))
-    @test !occursin("differs from its ticket order", html)
+    @test occursin("The tickets hold 3 orders: 2 filled in full, 1 filled in part, and 0 not filled. A tag that ends in " *
+        "-1, -2, and so on is an order that <code>julia --project=. --startup-file=no run.jl orders</code> changed, and " *
+        "it counts with its ticket order. An order marked Not matched does not count toward its ticket order, because " *
+        "its symbol, side, or quantity differs from that order, or its fill would go past the ticket's quantity.", html)
+    @test count("Not matched</span>", html) == 1
 
     # Each row's label comes from its own status: the replacement -01-1 filled its 6 shares, so it reads Filled -
     replacement_row = split(split(html, "<code>prac-20261125-01-1</code>")[2], "</tr>")[1]
@@ -981,12 +976,10 @@ end
         "$(day),prac-20261125-01-1,SPY,buy,10.0,6.0,716.5,filled,true\n")
     write(joinpath(lone, "books.csv"), "date,alpaca_equity,income,interest,fund_value\n$(day),100000.0,0.0,0.0,100000.0\n")
     lone_html = paper_html((deploy = "fund_a", paper = read_paper_log(lone)))
-    @test occursin("holds 1 order: 0 matched orders filled in full, 1 filled in part, 0 did not fill", lone_html)
-    @test occursin("A replacement order, whose tag adds -1, -2, and so on to the tag of its ticket order, shows the " *
-        "ticket's quantity as ordered and counts with that ticket order.", lone_html)
-    @test occursin("(for <code>prac-20261125-01</code>)", lone_html) && occursin("Filled</span>", lone_html)
-    @test occursin("<code>prac-20261125-01-1</code> (for <code>prac-20261125-01</code>)", html)
-    @test occursin("Ticket limit (USD)", html)
+    @test occursin("The tickets hold 1 order: 0 filled in full, 1 filled in part, and 0 not filled.", lone_html)
+    @test occursin("A tag that ends in -1, -2, and so on is an order that", lone_html)
+    @test occursin("<code>prac-20261125-01-1</code>", lone_html) && occursin("Filled</span>", lone_html)
+    @test occursin("Limit (USD)", html)
     limit_spy = exact_text(paper.tickets.limit_price[1], 2, 4)
     @test count(">$(limit_spy)<", html) == 2
 
@@ -1420,12 +1413,12 @@ end
     short = run_notes_html("The stress test", notes[1:3])
     @test occursin("The stress test recorded 3 notes:", short) && !occursin("leaves out", short)
 
-    # The backtest section uses the same list, and both maintenance texts add the full value of USDG -
+    # The backtest section uses the same list, and the maintenance text adds the full value of USDG -
     results = report_results(joinpath(mktempdir(), "paper"))
     entry_a = merge(results.funds[1], (backtest = merge(results.funds[1].backtest, (notes = notes,)),))
-    @test occursin("The list leaves out 2 other notes.", backtest_html(entry_a, results.settings))
-    @test occursin("of the value of its short stock, plus the full value of any USDG.", margin_html(results))
-    @test occursin("of the short stock value, plus the full value of any USDG", settings_html(results))
+    @test occursin("The list leaves out 2 other notes.", backtest_html(merge(results, (funds = [entry_a,
+        results.funds[2]],))))
+    @test occursin("of its short stock, plus the full value of any USDG.", margin_html(results))
 end
 
 finally

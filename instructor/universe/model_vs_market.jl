@@ -1,6 +1,7 @@
 # The model price versus the market mid of near-the-money 30-day options, for each ticker of the course options
 # archive in the window that window_start and window_stop set below. Instructor only. The script writes
-# data/model-vs-market.csv, which the fund report reads (src/Report.jl).
+# data/model-vs-market.csv for the instructor. Since release 2026.3, the fund report does not read this file, and the
+# student release does not hold it.
 #
 # Run from the practicum folder:
 #

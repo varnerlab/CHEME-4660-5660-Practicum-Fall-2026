@@ -197,10 +197,16 @@ function report_results(paper_dir::String; partial::Bool = false)
     benchmarks_b = copy(benchmarks_a)
     benchmarks_b["Equal weight"] = report_path(0.9 .* z_market .+ 0.1 .* randn(rng, length(dates)), 0.07, 0.15)
 
-    fund_a = (name = "fund_a", design = "menu", equity = "utility_basket", options = "covered_calls",
-        fixed_income = "SGOV", leverage = 1.0)
-    fund_b = (name = "fund_b", design = "menu", equity = "minimum_variance", options = "cash_secured_puts",
-        fixed_income = "TLT", leverage = 1.5)
+    fund_a = (name = "fund_a", design = "menu", equity = "utility_basket", equity_weight = 0.4, tickers = String[],
+        listed_tickers = String[], basket_per_sector = 3, estimates = "fixed", options = "covered_calls",
+        option_tickers = ["AAPL", "APH"], put_kind = "each_stock", moneyness = 0.05, width = 0.05, spread = "bull_put",
+        days_to_expiration = 30, fixed_income = "SGOV", fixed_income_weight = 0.4, leverage = 1.0,
+        expert_settings = Dict{String,Any}())
+    fund_b = (name = "fund_b", design = "menu", equity = "minimum_variance", equity_weight = 0.5,
+        tickers = ["KO", "PEP", "WMT"], listed_tickers = ["KO", "PEP", "WMT"], basket_per_sector = 3,
+        estimates = "fixed", options = "cash_secured_puts", option_tickers = ["KMI", "SPY"], put_kind = "each_stock",
+        moneyness = 0.05, width = 0.05, spread = "bull_put", days_to_expiration = 30, fixed_income = "TLT",
+        fixed_income_weight = 0.3, leverage = 1.5, expert_settings = Dict{String,Any}())
 
     backtest_a = report_backtest(dates, wealth_a, ["AAPL", "APH"], "call", "SGOV")
     backtest_b = report_backtest(dates, wealth_b, ["KMI", "SPY"], "put", "TLT"; margin_days = [77, 78, 301])
@@ -218,6 +224,5 @@ function report_results(paper_dir::String; partial::Bool = false)
 
     funds = [(fund = fund_a, backtest = backtest_a, benchmarks = benchmarks_a, stress = stress_a, gates = gates_a),
         (fund = fund_b, backtest = backtest_b, benchmarks = benchmarks_b, stress = stress_b, gates = gates_b)]
-    return (track = "standard", deploy = "fund_a", settings = settings, funds = funds,
-        model_vs_market = load_model_vs_market(joinpath(_ROOT, "data", "model-vs-market.csv")), paper = paper)
+    return (track = "standard", deploy = "fund_a", settings = settings, funds = funds, paper = paper)
 end
