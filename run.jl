@@ -9,6 +9,7 @@
 #   run_report         builds the HTML report from the available saved results
 #   practicum_main     checks the command and runs the requested step, or the orders command of src/Orders.jl
 #   practicum_run      reads the funds and dispatches a validated command, or sends a ticket already written
+#   practicum_orders   runs the orders command of src/Orders.jl, which Include.jl just loaded
 #
 # Names used in this file:
 #   funds      the two fund settings and the name of the fund to deploy, from load_funds
@@ -271,7 +272,7 @@ function practicum_main(arguments::Vector{String})::Int
     try
         include(joinpath(@__DIR__, "Include.jl"));
         if orders_command
-            status = Base.invokelatest(orders_main, words[2:end]);
+            status = Base.invokelatest(practicum_orders, words[2:end]);
         else
             Base.invokelatest(practicum_run, words[1], send; ticket = ticket);
         end
@@ -324,6 +325,30 @@ function practicum_run(mode::String, send::Bool; ticket::String = "")::Nothing
         println("Wrote ", run_report(funds, _SETTINGS));
     end
     return nothing;
+end
+
+"""
+    practicum_orders(words)
+
+### Arguments
+
+- `words`: The words of the orders command after `orders`, such as `["cancel", "prac-20261203-02"]`.
+
+### Returns
+
+- `0` when the command ran, and `1` when the command was not valid or a request failed (see `orders_main`).
+
+### Method
+
+Pass the words to `orders_main` (src/Orders.jl). The function `practicum_main` calls this function with
+`Base.invokelatest`, so that the call reads `orders_main` after Include.jl defines it.
+
+### Course references
+
+None.
+"""
+function practicum_orders(words::Vector{String})::Int
+    return orders_main(words);
 end
 
 # Notebook cells call the functions directly after loading Include.jl -
