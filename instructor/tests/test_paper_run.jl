@@ -441,6 +441,8 @@ end
     @test !haskey(state, "ewls_sums")
     books = pr.read_log(joinpath(dir, "books.csv"))
     @test nrow(books) == 1 && books.date[1] == pr_days[1]
+    @test names(books)[end] == "written" && occursin(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$", string(books.written[1]))
+    @test TOML.parsefile(toml_path)["written"] == string(books.written[1])
 
     # One basket order for more than two shares fills one share and still works at the next run -
     working = [e["tag"] for e ∈ entries if e["asset"] == "stock" && e["reason"] == "equity sleeve (first pick)" &&

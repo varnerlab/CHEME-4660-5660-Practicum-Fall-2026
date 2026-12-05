@@ -329,6 +329,24 @@ end
     @test results.paper.tickets.ticket[1] == "ticket-2026-11-30"
     @test results.paper.tickets.symbol[4] == "AAPL261231C00360000" && results.paper.tickets.ordered[4] == 1.0
 
+    # The log of an earlier release has no times: the tiles show the trading days, and the captions only the file -
+    @test occursin("<p class=\"tile-note\">2026-11-30</p>", paper) && results.paper.tickets.written[1] == ""
+
+    # A log of this release shows the time each ticket was written and the time of each fill -
+    timed_books = copy(results.paper.books)
+    timed_books.written = ["2026-11-30 10:42:13", "", "", "", "", "2026-12-07 10:05:00"]
+    timed_tickets = copy(results.paper.tickets)
+    timed_tickets.written .= "2026-11-30 10:42:13"
+    timed_fills = copy(results.paper.fills)
+    timed_fills.received = fill("2026-11-30 10:43:00", nrow(timed_fills))
+    timed_fills.filled_at = vcat(["2026-11-30 10:43:02"], fill("", nrow(timed_fills) - 1))
+    timed = paper_html(merge(results, (paper = merge(results.paper, (books = timed_books, tickets = timed_tickets,
+        fills = timed_fills)),)))
+    @test occursin("<p class=\"ticket-name\"><code>ticket-2026-11-30</code>, written 2026-11-30 10:42:13 ET</p>", timed)
+    @test occursin("<th>Filled at (ET)</th>", timed) && occursin("2026-11-30 10:43:02", timed)
+    @test occursin("<p class=\"tile-note\">2026-11-30 10:42:13 ET</p>", timed)
+    @test occursin("<p class=\"tile-note\">2026-12-07 10:05:00 ET, up ", timed)
+
     # A second ticket whose fills are not recorded yet: an order replaced by the AI assistant, its replacement, an
     # order skipped at the prompt, and an order with no row in sent.csv. Each ticket gets its own table -
     dir = mktempdir()

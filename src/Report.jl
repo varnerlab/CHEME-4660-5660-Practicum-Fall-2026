@@ -145,9 +145,11 @@ Read the logs of the paper test for the report.
 
 - `nothing` when `books.csv` has no row yet. Otherwise a `NamedTuple` `(books, fills, ledger, sent, tickets)`:
   - `books`: the rows of `books.csv`, one per ticket, because the paper command writes one ticket and one row each
-    time it runs: `date`, `alpaca_equity`, `income`, `interest`, and `fund_value` (USD).
+    time it runs: `date`, `alpaca_equity`, `income`, `interest`, and `fund_value` (USD), and `written`, the New York
+    time the ticket was written. A log of an earlier release has no `written` column.
   - `fills`: the rows of `fills.csv`, one per order: `date`, `tag`, `symbol`, `side`, `ordered`, `filled`,
-    `average_price`, `status`, and `matched`. A table with no rows when the file does not exist.
+    `average_price`, `status`, and `matched`, and the New York times `received` and `filled_at`. A log of an earlier
+    release has no time columns. A table with no rows when the file does not exist.
   - `ledger`: the rows of `ledger.csv`, one per payment: `date`, `kind`, `symbol`, and `amount` (USD). A table with no
     rows when the file does not exist.
   - `sent`: the rows of `sent.csv`, one per order that was sent, skipped, or canceled: `tag`, `type` (`"limit"` or
@@ -156,14 +158,15 @@ Read the logs of the paper test for the report.
   - `tickets`: one row per order of the ticket files, in the order of the tags, with the columns `ticket` (the name of
     the ticket file without `.toml`, such as `ticket-2026-12-04-2`), `tag`, `date`, `symbol`, `side`, `ordered` (in
     Alpaca's units, from `ticket_orders`), `limit_price` (USD per share, per token, or per structure, and `NaN` for a
-    market order), and `reason`.
+    market order), `reason`, and `written` (the New York time the ticket was written, such as
+    `"2026-12-04 10:42:13"`, and `""` for a ticket of an earlier release).
 
 ### Method
 
 Read the four logs with `read_log` (src/Paper.jl), and the orders of the tickets in Alpaca's units with
-`ticket_orders` (src/Paper.jl). Read the file name, the limit price, and the reason of each order from the TOML file
-of each ticket, `ticket-YYYY-MM-DD.toml` or `ticket-YYYY-MM-DD-N.toml`. A market order has no limit price in its
-ticket.
+`ticket_orders` (src/Paper.jl). Read the file name, the limit price, the reason, and the time written of each order
+from the TOML file of each ticket, `ticket-YYYY-MM-DD.toml` or `ticket-YYYY-MM-DD-N.toml`. A market order has no
+limit price in its ticket.
 
 ### Course references
 
@@ -184,16 +187,21 @@ function read_paper_log(dir::String)::Union{Nothing,NamedTuple}
     file_of = Dict{String,String}();
     limit_of = Dict{String,Float64}();
     reason_of = Dict{String,String}();
+    written_of = Dict{String,String}();
     files = readdir(dir);
     for k ∈ 1:length(files)
         name = files[k];
         if !startswith(name, "ticket-") || !endswith(name, ".toml")
             continue;
         end
-        entries = get(TOML.parsefile(joinpath(dir, name)), "orders", []);
+        ticket = TOML.parsefile(joinpath(dir, name));
+        entries = get(ticket, "orders", []);
         for i ∈ 1:length(entries)
             tag = string(entries[i]["tag"]);
             file_of[tag] = chopsuffix(name, ".toml");
+
+            # A ticket of an earlier release has no time written -
+            written_of[tag] = string(get(ticket, "written", ""));
 
             # A market order has no limit price, and its entry holds NaN -
             limit_of[tag] = NaN;
@@ -208,11 +216,11 @@ function read_paper_log(dir::String)::Union{Nothing,NamedTuple}
     # the tags -
     orders = ticket_orders(dir);
     tickets = DataFrame(ticket = String[], tag = String[], date = Date[], symbol = String[], side = String[],
-        ordered = Float64[], limit_price = Float64[], reason = String[]);
+        ordered = Float64[], limit_price = Float64[], reason = String[], written = String[]);
     for k ∈ 1:nrow(orders)
         tag = string(orders.tag[k]);
         push!(tickets, (file_of[tag], tag, orders.date[k], orders.symbol[k], orders.side[k], orders.ordered[k],
-            limit_of[tag], reason_of[tag]));
+            limit_of[tag], reason_of[tag], written_of[tag]));
     end
     sort!(tickets, :tag);
     return (books = books, fills = fills, ledger = ledger, sent = sent, tickets = tickets);
@@ -2284,7 +2292,8 @@ Write the rows of the orders table for one ticket order and for the orders that 
   - `ticket`: the name of the ticket file that holds the ticket order, such as `ticket-2026-12-04-2`, or `""` when no
     ticket holds it.
   - `rows`: one list of cells per order: the tag, the symbol, the side, the quantity ordered, the quantity filled, the
-    limit, the average fill, and the status labels.
+    limit, the average fill, the New York time of the fill, and the status labels. The time is empty when `fills.csv`
+    records none.
   - `outcome`: how the ticket order ended, for the summary: `"full"`, `"partial"`, `"none"`, `"not placed"`,
     `"not matched"`, or `"not recorded"`.
   - `replacements`: the number of rows of replacement orders, whose tags add `-1`, `-2`, and so on to the ticket tag
@@ -2384,10 +2393,16 @@ function ticket_order_rows(paper::NamedTuple, group::String)::NamedTuple
             if filled > 0.0
                 average = exact_text(Float64(fills.average_price[k]), 2, 4);
             end
+
+            # The New York time of the fill. A log of an earlier release has no filled_at column -
+            filled_at = "";
+            if "filled_at" in names(fills)
+                filled_at = xml_escape(string(fills.filled_at[k]));
+            end
             push!(rows, ["<code>" * xml_escape(tag) * "</code>",
                 "<code>" * xml_escape(string(fills.symbol[k])) * "</code>", xml_escape(string(fills.side[k])),
                 exact_text(Float64(fills.ordered[k]), 0, 6), exact_text(filled, 0, 6),
-                sent_limit(sent, tag, ticket_limit), average, labels]);
+                sent_limit(sent, tag, ticket_limit), average, filled_at, labels]);
         end
 
         # How the ticket order ended -
@@ -2444,7 +2459,7 @@ function ticket_order_rows(paper::NamedTuple, group::String)::NamedTuple
         quantity = parse(Float64, string(sent.qty[last_row]));
         push!(rows, ["<code>" * xml_escape(tag) * "</code>",
             "<code>" * xml_escape(string(sent.symbol[last_row])) * "</code>", xml_escape(string(sent.side[last_row])),
-            exact_text(quantity, 0, 6), "", sent_limit(sent, tag, ticket_limit), "", label]);
+            exact_text(quantity, 0, 6), "", sent_limit(sent, tag, ticket_limit), "", "", label]);
     end
 
     # A ticket order without a row in sent.csv gets one row from its ticket -
@@ -2452,7 +2467,7 @@ function ticket_order_rows(paper::NamedTuple, group::String)::NamedTuple
         push!(rows, ["<code>" * xml_escape(group) * "</code>",
             "<code>" * xml_escape(string(tickets.symbol[ticket_row])) * "</code>",
             xml_escape(string(tickets.side[ticket_row])), exact_text(Float64(tickets.ordered[ticket_row]), 0, 6), "",
-            ticket_limit, "", pill_html("neutral", "Fill not recorded yet")]);
+            ticket_limit, "", "", pill_html("neutral", "Fill not recorded yet")]);
     end
     return (ticket = ticket_name, rows = rows, outcome = "not recorded", replacements = replacements,
         unmatched = unmatched);
@@ -2477,14 +2492,15 @@ income credited.
 
 1. Write the tiles from `books.csv`, which holds one row per ticket: the number of tickets and the trading days they
    cover, counted on the trading calendar as the checker counts them, the wealth (`fund_value`) at the first and at
-   the last ticket, the income credited, and the margin interest charged, which shows only when it is not zero. The
-   income and the interest columns hold the totals since the first ticket, so their tiles read the last row.
+   the last ticket, each with the time it was written (its trading day in a log of an earlier release), the income
+   credited, and the margin interest charged, which shows only when it is not zero. The income and the interest
+   columns hold the totals since the first ticket, so their tiles read the last row.
 2. Draw the fund's wealth and Alpaca's equity at each ticket with `svg_lines`, beside the tiles.
 3. Write the rows of each ticket order with `ticket_order_rows`: the ticket orders in the order of their tags, then
    the ticket order of each row of `fills.csv` with a practicum tag that no ticket holds. Each ticket gets its own
-   table, under the name of its file. The summary counts each ticket order once, by its outcome. A sentence on the
-   orders not recorded yet, on replacement orders, on rows that are not matched, and on the orders without a practicum
-   tag shows only when the log holds such orders.
+   table, under the name of its file and the time it was written. The summary counts each ticket order once, by its
+   outcome. A sentence on the orders not recorded yet, on replacement orders, on rows that are not matched, and on the
+   orders without a practicum tag shows only when the log holds such orders.
 4. Add up the rows of `ledger.csv` by kind.
 
 ### Course references
@@ -2532,9 +2548,18 @@ function paper_html(results::NamedTuple)::String
         days_note = "on $(days) trading days, at least the 5 that the paper test needs";
     end
 
-    # The tiles -
+    # The tiles. The first and the last ticket show the New York time each was written, or the trading day in a log of
+    # an earlier release -
     first_day = Dates.format(books.date[1], "yyyy-mm-dd");
     last_day = Dates.format(books.date[last_row], "yyyy-mm-dd");
+    if "written" in names(books)
+        if string(books.written[1]) != ""
+            first_day = string(books.written[1]) * " ET";
+        end
+        if string(books.written[last_row]) != ""
+            last_day = string(books.written[last_row]) * " ET";
+        end
+    end
     first_value = Float64(books.fund_value[1]);
     last_value = Float64(books.fund_value[last_row]);
     change = "up " * money_text(last_value - first_value, 2);
@@ -2672,15 +2697,25 @@ function paper_html(results::NamedTuple)::String
         end
         push!(parts, """<p class="note">""" * summary * "</p>");
 
-        # One table per ticket, under the name of its file -
+        # The New York time each ticket was written, by the name of its file. A ticket of an earlier release has none -
+        written_of = Dict{String,String}();
+        for j ∈ 1:nrow(paper.tickets)
+            written_of[string(paper.tickets.ticket[j])] = string(paper.tickets.written[j]);
+        end
+
+        # One table per ticket, under the name of its file and the time it was written -
         for i ∈ 1:length(ticket_names)
             caption = "<code>" * xml_escape(ticket_names[i]) * "</code>";
+            if get(written_of, ticket_names[i], "") != ""
+                caption = caption * ", written " * xml_escape(written_of[ticket_names[i]]) * " ET";
+            end
             if ticket_names[i] == ""
                 caption = "Orders with a practicum tag that no ticket holds";
             end
             push!(parts, """<p class="ticket-name">$(caption)</p>""");
             push!(parts, table_html(["Tag", "Symbol", "Side", "Ordered", "Filled", "Limit (USD)", "Average fill (USD)",
-                "Status"], [false, false, false, true, true, true, true, false], ticket_rows[i]));
+                "Filled at (ET)", "Status"], [false, false, false, true, true, true, true, false, false],
+                ticket_rows[i]));
         end
     end
     push!(parts, "</div>");

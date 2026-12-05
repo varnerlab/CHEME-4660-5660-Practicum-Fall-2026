@@ -122,7 +122,7 @@ Every date and time in these files is New York time, whatever the time zone of y
 
 | File | What it holds |
 |:--|:--|
-| `ticket-YYYY-MM-DD.md` | The day's ticket, for you and the AI assistant. A later ticket on the same day ends in `-2`, `-3`, and so on. |
+| `ticket-YYYY-MM-DD.md` | The ticket, for you and the AI assistant. Its title gives the date and the time the paper command wrote it. A later ticket on the same day ends in `-2`, `-3`, and so on. |
 | `ticket-YYYY-MM-DD.toml` | The same ticket for the code. The next time you run the paper command, it reads this file to match the fills. Keep both ticket files. |
 | `books.csv` | One row each time the paper command writes a ticket, written before the command sends any order. |
 | `fills.csv` | One row for each order of an earlier ticket that Alpaca has filled, canceled, expired, rejected, or replaced, and one row for each order of an earlier day's ticket that never reached Alpaca. |
@@ -137,6 +137,7 @@ Every date and time in these files is New York time, whatever the time zone of y
 | `books.csv` `income` | The sum of the ledger's distributions, USDG rewards, dividends owed, and their reversals (USD). |
 | `books.csv` `interest` | The sum of the ledger's margin interest and its reversals (USD). |
 | `books.csv` `fund_value` | The Alpaca equity plus the income minus the interest (USD). |
+| `books.csv` `written` | The date and the time the paper command wrote the ticket, such as `2026-12-05 10:42:13`. A row from an earlier release leaves it empty. |
 | `fills.csv` `date` | The date of the ticket that holds the tag, or the date Alpaca received an order without a ticket tag. |
 | `fills.csv` `tag` | The order's tag, such as `prac-20261203-01`, or `prac-20261203-01-1` for a replacement order. |
 | `fills.csv` `symbol`, `side` | The ticker, `USDG/USD`, or the option contracts, and `buy` or `sell` for each, separated by spaces. |
@@ -144,6 +145,7 @@ Every date and time in these files is New York time, whatever the time zone of y
 | `fills.csv` `average_price` | Alpaca's average fill price (USD), or `0.0` with no fill. |
 | `fills.csv` `status` | `filled`, `partially_filled`, `canceled`, `expired`, `rejected`, `replaced`, or `not placed`. |
 | `fills.csv` `matched` | `true` when the order counts for its ticket order: the tag, the symbol and side of each leg, and the ordered quantity match the ticket, or the order is a replacement that matches by the rule in [Read the paper results](#read-the-paper-results). |
+| `fills.csv` `received`, `filled_at` | The date and the time Alpaca received the order, and the date and the time of its fill as Alpaca records it, such as `2026-12-05 10:43:02`. The `filled_at` field is empty when Alpaca records no fill time. Both fields are empty for an order that was not placed and for a row from an earlier release. |
 | `ledger.csv` `date` | The ex-date of a distribution or a dividend owed, and of its reversal; the date of Alpaca's interest entry for a reversal of margin interest; and each calendar day for a USDG reward or margin interest. The ledger books every day since the last ticket with the positions, cash, and USDG that the account holds when the command runs. |
 | `ledger.csv` `kind` | `distribution`, `dividend owed`, `usdg reward`, `margin interest`, `distribution reversed`, `dividend owed reversed`, or `margin interest reversed`. |
 | `ledger.csv` `symbol` | The ticker of the position for a dividend, `USDG` for a reward, and `USD` for margin interest. |
@@ -158,6 +160,7 @@ Every date and time in these files is New York time, whatever the time zone of y
 | Ticket key | What it holds |
 |:--|:--|
 | `date`, `number` | The trading day of the ticket, and its number on that day: `1` for the first ticket, `2` for the second. |
+| `written` | The date and the time the paper command wrote the ticket, such as `2026-12-05 10:42:13`. A ticket from an earlier release has no `written` key. |
 | `notes` | The ticket's notes, such as an option moved to a listed contract or a dropped order. |
 | `orders` | One table for each order, with the keys below. |
 | `tag` | The prefix `prac-`, the date, and the order's number, counted across the day's tickets, such as `prac-20261203-01`. |

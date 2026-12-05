@@ -122,7 +122,8 @@ end
         rows = redirect_stdout(devnull) do
             reconcile!(client, dir; today = Date(2026, 11, 25))
         end
-        @test names(rows) == ["date", "tag", "symbol", "side", "ordered", "filled", "average_price", "status", "matched"]
+        @test names(rows) == ["date", "tag", "symbol", "side", "ordered", "filled", "average_price", "status",
+            "matched", "received", "filled_at"]
         @test eltype(rows.matched) == Bool
         @test nrow(rows) == 7
         row(tag) = rows[findfirst(==(tag), rows.tag), :]
@@ -159,6 +160,14 @@ end
         @test r.matched == false && r.symbol == "KO" && r.side == "buy" && r.filled == 5.0 && r.ordered == 5.0
         @test r.status == "filled" && r.date == Date(2026, 11, 24)
         @test row("prac-20261124-02").matched == true
+
+        # The New York times Alpaca received each order and filled it, in Eastern standard time on November 24. The
+        # USDG order filled the next morning, the partial fill has no fill time, and the order not placed has neither -
+        r = row("prac-20261124-02")
+        @test r.received == "2026-11-24 10:00:30" && r.filled_at == "2026-11-24 10:00:31"
+        @test row("prac-20261124-05").filled_at == "2026-11-25 09:30:00"
+        @test row("prac-20261124-01").received == "2026-11-24 10:00:00" && row("prac-20261124-01").filled_at == ""
+        @test row("prac-20261124-07").received == "" && row("prac-20261124-07").filled_at == ""
 
         # The ticket of today is not placed yet, so it gets no row -
         @test !("prac-20261125-01" in rows.tag)
@@ -816,6 +825,38 @@ end
     @test required_tickers(fund, held) == ["SPY", "AAPL", "MSFT", "TLT", "SGOV", "KO"]
     fund = (tickers = String[], option_tickers = String[], fixed_income = "USDG")
     @test required_tickers(fund, reconcile_empty_positions) == ["SPY"]
+end
+
+# ---------------------------------------------------------------------------------------------------------
+# A log of an earlier release, without the time columns, gets them when the paper command adds a row.
+# ---------------------------------------------------------------------------------------------------------
+
+@testset "log of an earlier release" begin
+    dir = mktempdir()
+
+    # books.csv of release 2026.2: five columns, and a fund value written with many digits -
+    path = joinpath(dir, "books.csv")
+    write(path, "date,alpaca_equity,income,interest,fund_value\n2026-12-03,100000.0,0.0,0.0,100000.123456789\n")
+    append_log(path, DataFrame(date = [Date(2026, 12, 4)], alpaca_equity = [100100.0], income = [1.5],
+        interest = [0.0], fund_value = [100101.5], written = ["2026-12-04 10:42:13"]))
+    lines = readlines(path)
+    @test lines == ["date,alpaca_equity,income,interest,fund_value,written",
+        "2026-12-03,100000.0,0.0,0.0,100000.123456789,", "2026-12-04,100100.0,1.5,0.0,100101.5,2026-12-04 10:42:13"]
+    books = read_log(path)
+    @test books.written == ["", "2026-12-04 10:42:13"] && books.date == [Date(2026, 12, 3), Date(2026, 12, 4)]
+
+    # A second row goes at the end without a second rewrite -
+    append_log(path, DataFrame(date = [Date(2026, 12, 5)], alpaca_equity = [100200.0], income = [1.5],
+        interest = [0.0], fund_value = [100201.5], written = ["2026-12-05 11:00:00"]))
+    @test length(readlines(path)) == 4 && readlines(path)[1:3] == lines
+
+    # A column added by hand stops the command with a message that names the column -
+    hand = joinpath(dir, "fills.csv")
+    write(hand, "date,tag,note\n2026-12-03,prac-20261203-01,mine\n")
+    @test_throws ArgumentError append_log(hand, DataFrame(date = [Date(2026, 12, 4)], tag = ["prac-20261204-01"]))
+    message = reconcile_message(() -> append_log(hand, DataFrame(date = [Date(2026, 12, 4)], tag = ["x"])))
+    @test occursin("has the column note, which the paper command does not write", message)
+    @test readlines(hand) == ["date,tag,note", "2026-12-03,prac-20261203-01,mine"]
 end
 
 # ---------------------------------------------------------------------------------------------------------

@@ -81,10 +81,15 @@ end
         Order(:option, "AAPL", :sell, 1.0, [Leg("AAPL", :call, 355.0, Date(2026, 12, 18), :sell, 1),
             Leg("AAPL", :call, 360.0, Date(2026, 12, 18), :buy, 1)], "", "bear call spread"),
         Order(:crypto, "USDG/USD", :buy, 10.0, Leg[], "", "fixed income sleeve")]
-    (toml_path, md_path) = write_ticket(orders, Date(2026, 11, 25), dir, book, quotes)
+    (toml_path, md_path) = write_ticket(orders, Date(2026, 11, 25), dir, book, quotes;
+        written = DateTime(2026, 11, 25, 10, 42, 13, 500))
     @test basename(toml_path) == "ticket-2026-11-25.toml" && basename(md_path) == "ticket-2026-11-25.md"
     @test isfile(toml_path) && isfile(md_path)
     ticket = TOML.parsefile(toml_path)
+
+    # The ticket records the New York time it was written, to the second, in both files -
+    @test ticket["written"] == "2026-11-25 10:42:13"
+    @test startswith(read(md_path, String), "# Ticket of 2026-11-25 10:42:13 ET\n")
     entries = ticket["orders"]
     tags = [entry["tag"] for entry ∈ entries]
     @test length(entries) == 5                                                        # the TLT order rounds to 0 shares

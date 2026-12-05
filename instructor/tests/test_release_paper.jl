@@ -125,7 +125,7 @@ try
     @test occursin("function update_ledger!(client::AlpacaClient, dir::String, settings::NamedTuple; today::Date = new_york_today())", text)
     @test occursin("    today::Date = new_york_today(), cancel_wait::Real = 20.0)::Nothing", text)
     @test !occursin("Hour(5))", text)
-    @test occursin("Date(new_york_time(received))", text)
+    @test occursin("received = new_york_time(received_utc);", text) && occursin("Date(received), time_text(received)", text)
 
     # Without a latest trade of SPY, the message gives the full command and when to run it -
     message = try
