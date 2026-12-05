@@ -2,9 +2,9 @@
 
 **How does the fund you design perform in a backtest, a stress test, and a live market?**
 
-## Release 2026.2
+## Release 2026.3
 
-This release replaces release 2026.1. It adds commands for the paper test, fixes bugs in the paper test, the backtest, and the stress test, and documents every setting. The due date has not changed.
+This release replaces release 2026.1. It adds commands for the paper test, fixes bugs in the paper test, the backtest, and the stress test, documents every setting, and shortens the fund report. The due date has not changed.
 
 ### Move your work to this release
 
@@ -30,14 +30,26 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
 
 ### What changed
 
+**The fund report**
+- The report is about half as long, and it shows the two funds side by side.
+- The backtest charts and the stress fans plot each fund's net present value (NPV): the wealth discounted at the T-bill rate, less the starting capital of USD 100,000. The y axis of each chart fits its own lines.
+- The backtest table adds the NPV on the last day of each fund and each benchmark. The stress table gives the median NPV of each fund, SPY, Equal weight, and 60/40. A note under the tables says what each benchmark holds.
+- The stress fans draw the median and the middle 50% of SPY's paths as gray lines.
+- The stress test now saves the T-bill discount of each day and SPY's paths, so the report needs stress results from this release. Run `julia --project=. --startup-file=no run.jl stress` again.
+- The Margin calls and Option trades sections show only for a fund that borrows, has a margin call, or trades options.
+- The Fund settings section shows each fund's settings as written in `config/funds.toml`, and marks the settings in which the two funds differ.
+- The Paper test section counts tickets and the trading days they cover, and shows the wealth at the first and the last ticket, the numbers that Question 3 asks for. It lists every order of every ticket with its fill, or with its status in `logs/paper/sent.csv` until the paper command records the fill.
+- The table that compared the model with the market is gone, and so is `data/model-vs-market.csv`.
+
 **The paper test**
+- Each ticket's title gives the date and the time the paper command wrote it, and the new `written` column of `logs/paper/books.csv` holds that time. The new `received` and `filled_at` columns of `logs/paper/fills.csv` give the times Alpaca received each order and filled it. A log from release 2026.1 gets the new columns, empty in its earlier rows.
 - When you run the paper command a second time on the same trading day, the new ticket now holds the orders that take the account from its current positions to the fund's targets for that day, the stock and bond orders included. In release 2026.1, the second ticket held only the option orders.
 - The new `julia --project=. --startup-file=no run.jl paper --send <ticket>` command sends a ticket that `run.jl paper` already wrote, until SPY first trades on the next trading day. The paper command prints this command with the ticket's path.
 - The new `order_type` line in `config/funds.toml` makes every order of a ticket a limit order (`"limit"`, the default) or a market order (`"market"`).
 - The new `julia --project=. --startup-file=no run.jl orders` command lists, cancels, and reprices the open orders, and changes an order to a market order. A changed order gets the tag of its ticket order with `-1`, `-2`, and so on added, and counts with its ticket order.
 - The new file `logs/paper/sent.csv` records each order with a `prac-` tag that `run.jl paper --send` or `run.jl orders` sends, skips, or cancels, and each one that the AI assistant's order tools submit or replace. The row of a sent or canceled order gives Alpaca's status of the order, and the row of a refused order gives the reason. The `--send` prompt also accepts `yes`.
 - The AI assistant's `replace_order` tool gives the new order the tag of its ticket order with `-1`, `-2`, and so on added, keeps the order's quantity, and refuses an order that has partly filled.
-- Every date in `logs/paper` is a New York date, whatever the time zone of your computer.
+- Every date and time in `logs/paper` is New York time, whatever the time zone of your computer.
 - The paper command waits up to 20 seconds for its cancels to finish before it reads the account, and stops when a cancel has not finished by then.
 - A position outside `data/universe.csv` now stops the paper command with a message that names the position and tells you to close it in the Alpaca paper dashboard.
 
