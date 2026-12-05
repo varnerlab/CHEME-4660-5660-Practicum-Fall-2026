@@ -1317,8 +1317,7 @@ both funds.
    starting capital at the T-bill rate, so the discount of a day is the starting capital divided by the wealth of
    T-bills on that day, and T-bills sits at zero. A fund without a T-bills line gets a line in place of its chart.
    Draw the NPV of the fund and of each benchmark with `svg_lines`: the fund in the first series color, then SPY,
-   T-bills, Equal weight, and 60/40 in the next four. The charts share one y axis, from the lowest to the highest
-   value of every chart.
+   T-bills, Equal weight, and 60/40 in the next four. Each chart's y axis covers its own lines.
 2. Write one row per measure of the backtest, with the terminal wealth and the NPV on the last day, and one row per
    benchmark with its NPV on the last day, with one cell per fund. T-bills has an NPV of zero, so it gets no row.
 3. Write the notes of each fund's backtest with `run_notes_html`.
@@ -1352,16 +1351,6 @@ function backtest_html(results::NamedTuple)::String
     benchmark_colors = ["var(--s2, #eb6834)", "var(--s3, #1baf7a)", "var(--s4, #eda100)", "var(--s5, #e87ba4)"];
     figures = String[];
     left_out = String[];
-
-    # The lines of each chart, drawn after the loop, so that the charts share one y axis from the lowest to the highest
-    # value of every chart -
-    chart_series = Vector{Vector{Float64}}[];
-    chart_labels = Vector{String}[];
-    chart_colors = Vector{String}[];
-    chart_dates = Vector{Date}[];
-    chart_slot = Int[];
-    lowest = Inf;
-    highest = -Inf;
 
     # The NPV on the last day of each fund, and of each benchmark of each fund, or "none" when the chart leaves the
     # benchmark out. Row j holds benchmark j, and column k holds fund k -
@@ -1454,29 +1443,10 @@ function backtest_html(results::NamedTuple)::String
             end
         end
 
-        # The lines of the chart, its place among the figures, and the lowest and the highest value of its lines -
-        push!(chart_series, series);
-        push!(chart_labels, labels);
-        push!(chart_colors, colors);
-        push!(chart_dates, dates);
-        push!(figures, "");
-        push!(chart_slot, length(figures));
-        for i ∈ 1:length(series)
-            for t ∈ 1:length(series[i])
-                if isfinite(series[i][t])
-                    lowest = min(lowest, series[i][t]);
-                    highest = max(highest, series[i][t]);
-                end
-            end
-        end
-    end
-
-    # The charts, with the dates of the backtest on the x axis and one y axis for all of them -
-    for c ∈ 1:length(chart_series)
-        name = chart_labels[c][1];
-        chart = svg_lines(chart_series[c], chart_labels[c], chart_colors[c]; title = "NPV of $(name) and the " *
-            "benchmarks", ylabel = "NPV at the close (USD)", dates = chart_dates[c], y_range = (lowest, highest));
-        figures[chart_slot[c]] = """<figure class="chart">$(chart)</figure>""";
+        # The chart, with the dates of the backtest on the x axis -
+        chart = svg_lines(series, labels, colors; title = "NPV of $(name) and the benchmarks",
+            ylabel = "NPV at the close (USD)", dates = dates);
+        push!(figures, """<figure class="chart">$(chart)</figure>""");
     end
     push!(parts, """<div class="fund-block"><div class="split">""" * join(figures, "\n") * "</div></div>");
 
@@ -1607,7 +1577,7 @@ function npv_percentiles(stress::NamedTuple, start_capital::Float64; spy::Bool =
 end
 
 """
-    fan_html(entry::NamedTuple, settings::NamedTuple, y_range::Tuple{Float64,Float64}) -> String
+    fan_html(entry::NamedTuple, settings::NamedTuple) -> String
 
 Draw the fan of one fund's NPV across the stress paths.
 
@@ -1615,8 +1585,6 @@ Draw the fan of one fund's NPV across the stress paths.
 
 - `entry`: The results of one fund (see `write_report`). The fund has stress results.
 - `settings`: The settings from `config/defaults.toml`, for the starting capital.
-- `y_range`: The lowest and the highest value that the y axis must cover, so that the fans of both funds share one y
-  axis.
 
 ### Returns
 
@@ -1633,7 +1601,7 @@ leaves out the chart. So do stress results without a discount, which come from a
 
 None. This function draws a chart and uses no method from the lectures.
 """
-function fan_html(entry::NamedTuple, settings::NamedTuple, y_range::Tuple{Float64,Float64})::String
+function fan_html(entry::NamedTuple, settings::NamedTuple)::String
 
     # A table without one column per percentile level, or with a value that is not a number, leaves out the chart -
     name = entry.fund.name;
@@ -1681,7 +1649,7 @@ function fan_html(entry::NamedTuple, settings::NamedTuple, y_range::Tuple{Float6
         spy_npv = zeros(0, 5);
     end
     chart = svg_fan(npv; title = "NPV of $(name) across the paths", ylabel = "NPV (USD)", reference = 0.0,
-        reference_label = "Cash at the T-bill rate: NPV", y_range = y_range, overlay = spy_npv, overlay_label = "SPY");
+        reference_label = "Cash at the T-bill rate: NPV", overlay = spy_npv, overlay_label = "SPY");
     return """<figure class="chart">$(chart)</figure>""";
 end
 
@@ -1702,8 +1670,7 @@ of each fund and its benchmarks, and the five gates of both funds.
 
 ### Method
 
-1. Draw the fan of each fund with `fan_html`, on one y axis from the lowest to the highest NPV percentile of every
-   fund.
+1. Draw the fan of each fund with `fan_html`, each on its own y axis.
 2. Write the medians across the paths: the fund's terminal wealth, then the NPV on the last day of the fund, of its
    comparison fund, and of SPY, Equal weight, and 60/40. Every path has the same discount on its last day, so a median
    NPV is the median terminal wealth times that discount, less the starting capital. The cell of the comparison fund
@@ -1747,34 +1714,7 @@ function stress_html(results::NamedTuple)::String
         "paths: the blue line is the median, the dark band holds the middle 50% of the paths, and the light band " *
         "holds the middle 90%. The gray lines show SPY on the same paths.</p>");
 
-    # Step 1: the fan of each fund. The fans share one y axis, from the lowest to the highest finite NPV percentile of
-    # every fund -
-    lowest = Inf;
-    highest = -Inf;
-    for k ∈ 1:length(funds)
-        if isnothing(funds[k].stress)
-            continue;
-        end
-        npv = npv_percentiles(funds[k].stress, Float64(settings.start_capital));
-        spy_npv = npv_percentiles(funds[k].stress, Float64(settings.start_capital); spy = true);
-        for t ∈ 1:size(npv, 1)
-            for j ∈ 1:size(npv, 2)
-                if isfinite(npv[t, j])
-                    lowest = min(lowest, npv[t, j]);
-                    highest = max(highest, npv[t, j]);
-                end
-            end
-        end
-        # The fans draw the 25th, the 50th, and the 75th percentile of SPY, the columns 2 to 4, and leave out the rest -
-        for t ∈ 1:size(spy_npv, 1)
-            for j ∈ 2:(size(spy_npv, 2) - 1)
-                if isfinite(spy_npv[t, j])
-                    lowest = min(lowest, spy_npv[t, j]);
-                    highest = max(highest, spy_npv[t, j]);
-                end
-            end
-        end
-    end
+    # Step 1: the fan of each fund, each on its own y axis -
     figures = String[];
     for k ∈ 1:length(funds)
         entry = funds[k];
@@ -1782,7 +1722,7 @@ function stress_html(results::NamedTuple)::String
             push!(figures, """<p class="empty">There are no stress test results for $(xml_escape(entry.fund.name)) """ *
                 """yet. Run <code>julia --project=. --startup-file=no run.jl stress</code> to make them.</p>""");
         else
-            push!(figures, fan_html(entry, settings, (lowest, highest)));
+            push!(figures, fan_html(entry, settings));
         end
     end
     push!(parts, """<div class="fund-block"><div class="split">""" * join(figures, "\n") * "</div></div>");

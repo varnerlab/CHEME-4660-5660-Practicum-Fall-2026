@@ -367,7 +367,7 @@ end
     @test size(npv) == size(entry_a.stress.percentiles)
     @test all(abs.(npv[1, :]) .< 1e-6)
     @test npv[end, 3] ≈ median(entry_a.stress.npv) rtol = 1e-9
-    fan = fan_html(entry_a, results.settings, (NaN, NaN))
+    fan = fan_html(entry_a, results.settings)
     @test occursin("NPV of fund_a across the paths", fan) && occursin("Cash at the T-bill rate: NPV 0", fan)
 
     # The fan draws SPY on the same paths. Its NPV is zero on day 0 -
@@ -378,14 +378,14 @@ end
     without_spy = (terminal = entry_a.stress.terminal, npv = entry_a.stress.npv,
         percentiles = entry_a.stress.percentiles, discount = entry_a.stress.discount)
     @test size(npv_percentiles(without_spy, 100_000.0; spy = true), 1) == 0
-    fan_without_spy = fan_html(merge(entry_a, (stress = without_spy,)), results.settings, (NaN, NaN))
+    fan_without_spy = fan_html(merge(entry_a, (stress = without_spy,)), results.settings)
     @test occursin("NPV of fund_a across the paths", fan_without_spy) && !occursin("SPY", fan_without_spy)
 
     # Stress results of an earlier release hold no discount, so the report names the command that makes them again -
     old_stress = (terminal = entry_a.stress.terminal, npv = entry_a.stress.npv,
         percentiles = entry_a.stress.percentiles)
     @test size(npv_percentiles(old_stress, 100_000.0), 1) == 0
-    old_fan = fan_html(merge(entry_a, (stress = old_stress,)), results.settings, (NaN, NaN))
+    old_fan = fan_html(merge(entry_a, (stress = old_stress,)), results.settings)
     @test occursin("come from an earlier release of the practicum, so the report leaves out the fan chart. Run " *
         "<code>julia --project=. --startup-file=no run.jl stress</code> to make them again.", old_fan)
 
