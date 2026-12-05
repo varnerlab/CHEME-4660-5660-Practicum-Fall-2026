@@ -960,8 +960,8 @@ end
     paper = read_paper_log(dir)
     html = paper_html((deploy = "fund_a", paper = paper))
     @test occursin("The tickets hold 3 orders: 2 filled in full, 1 filled in part, and 0 not filled. A tag that ends in " *
-        "-1, -2, and so on is an order that <code>julia --project=. --startup-file=no run.jl orders</code> changed, and " *
-        "it counts with its ticket order. An order marked Not matched does not count toward its ticket order, because " *
+        "-1, -2, and so on is an order that replaced its ticket order, through <code>julia --project=. " *
+        "--startup-file=no run.jl orders</code> or the AI assistant, and it counts with its ticket order. An order marked Not matched does not count toward its ticket order, because " *
         "its symbol, side, or quantity differs from that order, or its fill would go past the ticket's quantity.", html)
     @test count("Not matched</span>", html) == 1
 

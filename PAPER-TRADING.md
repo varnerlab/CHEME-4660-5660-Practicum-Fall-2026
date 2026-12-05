@@ -108,7 +108,7 @@ Each time you run the paper command, it records the fills of the earlier tickets
 julia --project=. --startup-file=no run.jl report
 ```
 
-Open `results/FundReport.html` in a web browser and compare the paper fills and the fund's wealth with the **Backtest** and **Stress test** sections. The paper section reads `logs/paper/fills.csv` and `logs/paper/books.csv`. The ledger, `logs/paper/ledger.csv`, credits distributions and USDG rewards, and charges dividends owed on shorts and interest on margin loans. A distribution is a cash payment, such as a dividend, that a stock or ETF makes to its holders. The fund's wealth in the report includes these credits and charges. Leave the files in `logs/paper` as the paper test wrote them.
+Open `results/FundReport.html` in a web browser and compare the paper fills and the fund's wealth with the **Backtest** and **Stress test** sections. The **Paper test** section reads the tickets, `logs/paper/books.csv`, `logs/paper/fills.csv`, and `logs/paper/sent.csv`. The ledger, `logs/paper/ledger.csv`, credits distributions and USDG rewards, and charges dividends owed on shorts and interest on margin loans. A distribution is a cash payment, such as a dividend, that a stock or ETF makes to its holders. The fund's wealth in the report includes these credits and charges. Leave the files in `logs/paper` as the paper test wrote them.
 
 ## Start the paper test over
 

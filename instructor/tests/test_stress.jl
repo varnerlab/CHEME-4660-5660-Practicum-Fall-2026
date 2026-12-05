@@ -60,7 +60,7 @@ end
     html = stress_html((settings = _SETTINGS, funds = [entry]));
     @test occursin("<svg", html)
     @test occursin("Median terminal wealth versus 60/40", html)
-    @test occursin("60/40, the comparison fund of the fourth gate", html)
+    @test occursin("NPV of 60/40 on the last day (the comparison fund of the fourth gate)", html)
     @test occursin("CVaR of the loss", html)
 
     # The comparison fund of an updated fund keeps its name after "versus ", and its row names it -
@@ -68,7 +68,7 @@ end
         gates = stress_sandbox.gates(stress_sandbox.updated_run, stress_sandbox.s)));
     @test comparison_label(updated_entry.gates) == "the same fund with fixed estimates"
     html = stress_html((settings = _SETTINGS, funds = [updated_entry]));
-    @test occursin("The comparison fund of the fourth gate", html)
+    @test occursin("NPV of the comparison fund of the fourth gate on the last day", html)
     @test occursin("(the same fund with fixed estimates)", html)
 
     # Two funds with different comparison funds share one gate row, and each cell holds its own limit -

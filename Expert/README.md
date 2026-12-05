@@ -106,7 +106,7 @@ julia --project=. --startup-file=no run.jl stress
 julia --project=. --startup-file=no run.jl report
 ```
 
-The **Stress test** section of the report shows the range of each fund's wealth across the paths. The investor judges that range with five **deployment gates**. The gates test the typical outcome, how often the fund fails, and how much the fund loses on the worst paths. The net present value (NPV) of a path is the wealth at the end of the path, discounted at the Treasury bill rate, less the starting capital of USD 100,000. A negative NPV means the fund ended with less than the same USD 100,000 invested in Treasury bills.
+The **Stress test** section of the report shows the range of each fund's net present value (NPV) across the paths. The NPV on a day is the wealth on that day, discounted at the Treasury bill rate, less the starting capital of USD 100,000. A negative NPV at the end of a path means the fund ended with less than the same USD 100,000 invested in Treasury bills. The investor judges each fund with five **deployment gates**. The gates test the typical outcome, how often the fund fails, and how much the fund loses on the worst paths.
 
 | Measure across the synthetic paths | Gate |
 |:--|:--|

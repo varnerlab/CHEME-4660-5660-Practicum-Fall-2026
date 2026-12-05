@@ -306,6 +306,14 @@ end
     @test all(first_run.percentiles[1, :] .== s.start_capital)
     @test all(t -> issorted(first_run.percentiles[t, :]), 1:(days + 1))
     @test first_run.percentiles[end, 3] ≈ median(first_run.terminal) rtol = 1e-12
+    # The discount: 1 on day 0, one entry per day, and the median wealth on the last day discounts to the median NPV -
+    @test length(first_run.discount) == days + 1 && first_run.discount[1] == 1.0
+    @test first_run.percentiles[end, 3] * first_run.discount[end] - s.start_capital ≈ median(first_run.npv) rtol = 1e-9
+    # SPY on the same paths: (days + 1) × 5, row 1 the start, and the median of the last row is the median of the SPY
+    # benchmark at the end of the paths -
+    @test size(first_run.spy_percentiles) == (days + 1, 5)
+    @test all(first_run.spy_percentiles[1, :] .== s.start_capital)
+    @test first_run.spy_percentiles[end, 3] ≈ median(first_run.benchmarks["SPY"]) rtol = 1e-12
     # The NPV discounts the terminal wealth at the T-bill rate over the length of the path, then subtracts the start -
     @test first_run.npv ≈ first_run.terminal .* exp(-last_rate * days * s.Δt) .- s.start_capital rtol = 1e-12
     # The gates of the result -

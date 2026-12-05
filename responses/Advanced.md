@@ -23,7 +23,7 @@ TODO: Answer Question 2.
 
 ## 3. Which fund did you deploy, and how did it do?
 
-Explain your choice with the gate results in the **Stress test** section. Then cite the fund's wealth at the first and the last paper run from the **Paper test** section, and the change between them. Explain one reason for the change, such as a price move in one of the fund's holdings or an order that did not fill.
+Explain your choice with the gate results in the **Stress test** section. Then cite the fund's wealth at the first and the last ticket from the **Paper test** section, and the change between them. Explain one reason for the change, such as a price move in one of the fund's holdings or an order that did not fill.
 
 <!-- answer-3:start -->
 TODO: Answer Question 3.

@@ -62,6 +62,17 @@ end
     with_nan = copy(percentiles)
     with_nan[10, 3] = NaN
     @test_throws ArgumentError svg_fan(with_nan; title = "x")
+
+    # An overlay draws SPY as a solid median and two dotted lines, with its own legend entries and its median in the
+    # readout. It must have the size of the percentiles -
+    spy = results.funds[1].stress.spy_percentiles
+    with_spy = svg_fan(percentiles; title = "With SPY", overlay = spy, overlay_label = "SPY")
+    @test report_parses_as_xml(with_spy)
+    @test occursin(">SPY median<", with_spy) && occursin(">SPY 25th to 75th percentile<", with_spy)
+    @test count("stroke-dasharray=\"2 3\"", with_spy) == 3
+    @test occursin("; SPY median ", with_spy)
+    @test !occursin("SPY", svg)
+    @test_throws ArgumentError svg_fan(percentiles; title = "x", overlay = spy[1:(end - 1), :], overlay_label = "SPY")
 end
 
 @testset "count_text and exact_text" begin
@@ -117,11 +128,23 @@ end
     @test occursin("Black–Scholes formula", html)
     @test !occursin("not in the archive", html) && !occursin("Contract quotes", html)
     @test occursin("No option of fund_a reached its expiration in the backtest.", html)
-    @test occursin("Equal weight holds the stocks of the fund's <code>tickers</code> setting", html)
+    @test occursin("Equal weight puts the same dollar amount in each stock of the fund's <code>tickers</code> setting",
+        html)
 
-    # One table holds the backtest measures of both funds, so each measure has one row -
+    # One table holds the backtest measures of both funds, so each measure has one row. The backtest table and the
+    # stress table each give the NPV of SPY on the last day, and T-bills, at zero, gets no row -
     @test count("Maximum drawdown (share of the peak wealth)", html) == 1
-    @test count("Terminal wealth of SPY", html) == 1
+    @test count("NPV of SPY on the last day", html) == 2
+    @test !occursin("NPV of T-bills", html)
+
+    # The NPV of fund_a on the last day of the backtest discounts its wealth with the T-bills benchmark -
+    entry_a = results.funds[1]
+    w0 = Float64(results.settings.start_capital)
+    tbills = entry_a.benchmarks["T-bills"]
+    backtest_npv = Float64(entry_a.backtest.records[end].equity) * w0 / Float64(tbills[end]) - w0
+    spy_npv = Float64(entry_a.benchmarks["SPY"][end]) * w0 / Float64(tbills[end]) - w0
+    @test occursin("NPV on the last day</td><td class=\"num\">" * money_text(backtest_npv, 0), html)
+    @test occursin("NPV of SPY on the last day</td><td class=\"num\">" * money_text(spy_npv, 0), html)
 
     # The paper test counts the 8 ticket orders and leaves out the order without a practicum tag (KO) -
     @test occursin("The tickets hold 8 orders: 3 filled in full, 2 filled in part, 2 not filled, and 1 not placed. " *
@@ -142,13 +165,17 @@ end
     @test occursin(">0.9998<", html)
     @test occursin(">0.9997<", html)
 
-    # 60/40 is the comparison fund of both funds, so its row holds the median of comparison_terminal, not of the 60/40
-    # benchmark, and the table has no separate comparison row -
+    # The stress table gives the median NPV of the fund on the last day. 60/40 is the comparison fund of both funds, so
+    # its row holds the median NPV of comparison_terminal, not of the 60/40 benchmark, and the table has no separate
+    # comparison row -
     stress_a = results.funds[1].stress
-    @test occursin("60/40, the comparison fund of the fourth gate</td><td class=\"num\">" *
-        money_text(median(stress_a.comparison_terminal), 0), html)
-    @test !occursin(money_text(median(stress_a.benchmarks["60/40"]), 0), html)
-    @test !occursin("The comparison fund of the fourth gate", html)
+    last_discount = stress_a.discount[end]
+    @test occursin("<td>NPV on the last day</td><td class=\"num\">" * money_text(median(stress_a.npv), 0), html)
+    @test occursin("NPV of 60/40 on the last day (the comparison fund of the fourth gate)</td><td class=\"num\">" *
+        money_text(median(stress_a.comparison_terminal) * last_discount - w0, 0), html)
+    @test !occursin(money_text(median(stress_a.benchmarks["60/40"]) * last_discount - w0, 0), html)
+    @test !occursin("NPV of the comparison fund of the fourth gate", html)
+    @test count("The SPY benchmark buys the S&amp;P 500 ETF on the first day and holds it.", html) == 2
 
     # The fund settings: one row per setting, and a label on each setting that differs -
     @test occursin("<code>equity</code> <span class=\"pill neutral\">· Differs</span>", html)
@@ -207,7 +234,7 @@ end
     days = length(entry_a.backtest.records)
     @test occursin("The benchmark SPY of fund_a holds $(days - 1) daily values for the $(days) days of the backtest, " *
         "so the chart and the table leave it out.", html)
-    @test occursin("Terminal wealth of SPY</td><td class=\"num\">none</td>", html)
+    @test occursin("NPV of SPY on the last day</td><td class=\"num\">none</td>", html)
     @test occursin("The stress results of fund_b hold no count of margin calls per path, so the table leaves the " *
         "stress columns of fund_b blank.", html)
 
@@ -269,6 +296,88 @@ end
     values = fund_settings(expert)
     @test sort(collect(keys(values))) == ["design", "expert_settings.weights"]
     @test values["expert_settings.weights"] == "[0.6, 0.4]"
+
+    # The paper section counts tickets, one per row of books.csv, and the trading days they cover -
+    paper = paper_html(results)
+    @test occursin("<p class=\"tile-label\">Tickets</p><p class=\"tile-value\">6</p>", paper)
+    @test occursin("on 6 trading days, at least the 5 that the paper test needs", paper)
+    @test occursin("Wealth at the last ticket", paper) && !occursin("run</p>", paper)
+    @test occursin("<p class=\"ticket-name\"><code>ticket-2026-11-30</code></p>", paper)
+    @test results.paper.tickets.ticket[1] == "ticket-2026-11-30"
+    @test results.paper.tickets.symbol[4] == "AAPL261231C00360000" && results.paper.tickets.ordered[4] == 1.0
+
+    # A second ticket whose fills are not recorded yet: an order replaced by the AI assistant, its replacement, an
+    # order skipped at the prompt, and an order with no row in sent.csv. Each ticket gets its own table -
+    dir = mktempdir()
+    log = report_paper(joinpath(dir, "paper"))
+    day = Date(2026, 12, 7)
+    second = Dict{String,Any}("date" => day, "number" => 1, "notes" => String[], "orders" => [
+        Dict{String,Any}("tag" => "prac-20261207-01", "asset" => "stock", "symbol" => "AAPL", "side" => "buy",
+            "qty" => 5, "type" => "limit", "limit_price" => 340.0, "time_in_force" => "day", "tool" => "submit_order",
+            "reason" => "equity sleeve"),
+        Dict{String,Any}("tag" => "prac-20261207-02", "asset" => "stock", "symbol" => "XOM", "side" => "sell",
+            "qty" => 3, "type" => "limit", "limit_price" => 110.0, "time_in_force" => "day", "tool" => "submit_order",
+            "reason" => "equity sleeve"),
+        Dict{String,Any}("tag" => "prac-20261207-03", "asset" => "stock", "symbol" => "TLT", "side" => "buy",
+            "qty" => 2, "type" => "limit", "limit_price" => 86.0, "time_in_force" => "day", "tool" => "submit_order",
+            "reason" => "fixed income sleeve")])
+    open(joinpath(dir, "paper", "ticket-2026-12-07.toml"), "w") do io
+        TOML.print(io, second; sorted = true)
+    end
+    write(joinpath(dir, "paper", "sent.csv"), "date,time,tag,symbol,side,qty,type,limit_price,route,status,message\n" *
+        "2026-12-07,10:01:00,prac-20261207-01,AAPL,buy,5,limit,340.0,assistant,sent,pending_new\n" *
+        "2026-12-07,10:05:00,prac-20261207-01-1,AAPL,buy,5,market,,assistant,sent,pending_new\n" *
+        "2026-12-07,10:01:00,prac-20261207-02,XOM,sell,3,limit,110.0,paper,skipped,\n")
+    pending = paper_html(merge(results, (paper = read_paper_log(joinpath(dir, "paper")),)))
+    @test occursin("The tickets hold 11 orders: 3 filled in full, 2 filled in part, 2 not filled, 1 not placed, and 3 " *
+        "not recorded yet. The paper command records the fill of an order the next time you run it.", pending)
+    @test count("<p class=\"ticket-name\">", pending) == 2
+    later = split(pending, "<code>ticket-2026-12-07</code>")[2]
+    row_of(tag) = split(split(later, "<code>$(tag)</code>")[2], "</tr>")[1]
+    @test occursin("Replaced", row_of("prac-20261207-01")) && occursin("340.00", row_of("prac-20261207-01"))
+    @test occursin("Sent, fill not recorded yet", row_of("prac-20261207-01-1")) && occursin("market", row_of("prac-20261207-01-1"))
+    @test occursin("Not sent (skipped)", row_of("prac-20261207-02"))
+    @test occursin("Fill not recorded yet", row_of("prac-20261207-03")) && occursin("86.00", row_of("prac-20261207-03"))
+
+    # The stress fan draws the NPV: zero on day 0, and the median NPV of the paths on the last day -
+    npv = npv_percentiles(entry_a.stress, 100_000.0)
+    @test size(npv) == size(entry_a.stress.percentiles)
+    @test all(abs.(npv[1, :]) .< 1e-6)
+    @test npv[end, 3] ≈ median(entry_a.stress.npv) rtol = 1e-9
+    fan = fan_html(entry_a, results.settings, (NaN, NaN))
+    @test occursin("NPV of fund_a across the paths", fan) && occursin("Cash at the T-bill rate: NPV 0", fan)
+
+    # The fan draws SPY on the same paths. Its NPV is zero on day 0 -
+    spy_npv = npv_percentiles(entry_a.stress, 100_000.0; spy = true)
+    @test size(spy_npv) == size(entry_a.stress.spy_percentiles)
+    @test all(abs.(spy_npv[1, :]) .< 1e-6)
+    @test occursin(">SPY median<", fan)
+    without_spy = (terminal = entry_a.stress.terminal, npv = entry_a.stress.npv,
+        percentiles = entry_a.stress.percentiles, discount = entry_a.stress.discount)
+    @test size(npv_percentiles(without_spy, 100_000.0; spy = true), 1) == 0
+    fan_without_spy = fan_html(merge(entry_a, (stress = without_spy,)), results.settings, (NaN, NaN))
+    @test occursin("NPV of fund_a across the paths", fan_without_spy) && !occursin("SPY", fan_without_spy)
+
+    # Stress results of an earlier release hold no discount, so the report names the command that makes them again -
+    old_stress = (terminal = entry_a.stress.terminal, npv = entry_a.stress.npv,
+        percentiles = entry_a.stress.percentiles)
+    @test size(npv_percentiles(old_stress, 100_000.0), 1) == 0
+    old_fan = fan_html(merge(entry_a, (stress = old_stress,)), results.settings, (NaN, NaN))
+    @test occursin("come from an earlier release of the practicum, so the report leaves out the fan chart. Run " *
+        "<code>julia --project=. --startup-file=no run.jl stress</code> to make them again.", old_fan)
+
+    # The backtest charts draw the NPV, with T-bills at zero on every day. Without T-bills, the chart is left out -
+    backtest = backtest_html(results)
+    @test occursin("NPV of fund_a and the benchmarks", backtest) && occursin("NPV at the close (USD)", backtest)
+    readout = split(split(backtest, "<g class=\"chart-hover\"><title>")[end], "</title>")[1]
+    @test occursin("T-bills 0;", readout)
+    no_tbills = copy(entry_a.benchmarks)
+    delete!(no_tbills, "T-bills")
+    without = backtest_html(merge(results, (funds = [merge(entry_a, (benchmarks = no_tbills,)), results.funds[2]],)))
+    @test occursin("The backtest of fund_a has no T-bills benchmark with one value for each day, so the report " *
+        "leaves out its chart and its NPV.", without)
+    @test occursin("<td>NPV on the last day</td><td class=\"num\">none</td>", without)
+    @test count("<figure class=\"chart\">", without) == 1
 end
 
 @testset "read_paper_log" begin

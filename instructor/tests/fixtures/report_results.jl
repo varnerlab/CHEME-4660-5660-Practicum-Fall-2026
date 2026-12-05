@@ -5,7 +5,7 @@
 #   backtest(fund, settings)        → (records::Vector{DayRecord}, trades::DataFrame, notes::Vector{String}, metrics)
 #   benchmarks_real(fund, settings) → Dict("SPY", "T-bills", "Equal weight", "60/40" => wealth on each backtest day)
 #   stress(fund, settings; paths)   → (terminal, drawdown, sharpe, npv, margin_calls, comparison_terminal, benchmarks,
-#                                      percentiles)
+#                                      percentiles, discount, spy_percentiles)
 #   gates(result, settings)         → DataFrame(gate, value, limit, passed), five rows
 #   the paper log                   → books.csv, fills.csv, ledger.csv, and ticket TOML files, as src/Paper.jl writes them
 # The numbers come from seeded random draws, so every run builds the same results.
@@ -105,8 +105,15 @@ function report_stress(seed::Int, drift::Float64, volatility::Float64, leverage_
     for t in 1:(days + 1)
         percentiles[t, :] = quantile(panel[t, :], [0.05, 0.25, 0.50, 0.75, 0.95])
     end
+    # The T-bill discount of each day: T-bills ends at 104,000, so the discount of the last day is 1/1.04 -
+    discount = [1.04^(-(t - 1) / days) for t in 1:(days + 1)]
+    # The percentiles of SPY: a drift of 8% and a volatility of 18% a year, at the 5 levels on each day -
+    z = [-1.645, -0.674, 0.0, 0.674, 1.645]
+    spy_percentiles = [100_000.0 * exp(0.08 * (t - 1) / days + 0.18 * sqrt((t - 1) / days) * z[j])
+        for t in 1:(days + 1), j in 1:5]
     result = (terminal = terminal, drawdown = drawdown, sharpe = sharpe, npv = npv, margin_calls = margin_calls,
-        comparison_terminal = comparison_terminal, benchmarks = benchmarks, percentiles = percentiles)
+        comparison_terminal = comparison_terminal, benchmarks = benchmarks, percentiles = percentiles,
+        discount = discount, spy_percentiles = spy_percentiles)
 
     # The five gates, as gates(result, settings) returns them. The CVaR averages the losses, minus the NPV, at or above
     # their gate_cvar_level quantile, as a fraction of the starting capital -
