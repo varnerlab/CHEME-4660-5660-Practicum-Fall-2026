@@ -1765,8 +1765,9 @@ function stress_html(results::NamedTuple)::String
                 end
             end
         end
+        # The fans draw the 25th, the 50th, and the 75th percentile of SPY, the columns 2 to 4, and leave out the rest -
         for t ∈ 1:size(spy_npv, 1)
-            for j ∈ 1:size(spy_npv, 2)
+            for j ∈ 2:(size(spy_npv, 2) - 1)
                 if isfinite(spy_npv[t, j])
                     lowest = min(lowest, spy_npv[t, j]);
                     highest = max(highest, spy_npv[t, j]);

@@ -181,9 +181,14 @@ Choose round values for the ticks of an axis that covers `low` to `high`.
 
 ### Method
 
-Divide the range by `count` for a raw step. Write the raw step as a residual between 1 and 10 times a power of 10, and
-take the smallest of 1, 2, 2.5, 5, and 10 at or above the residual. The ticks run from the multiple of the step at or
-below `low` to the multiple at or above `high`. A flat range, with `high` equal to `low`, gets 1% of room on each side.
+1. Divide the range by `count` for a raw step. Write the raw step as a residual between 1 and 10 times a power of 10,
+   and start from the smallest of 1, 2, 2.5, 5, and 10 at or above the residual.
+2. Try each step of 1, 2, 2.5, and 5 times a tenth of that power of 10, that power, and ten times it. A step that
+   gives between `count - 1` and `count + 3` steps on the axis replaces the step of Step 1 when its ticks span less of
+   the axis. So the axis ends close to the values it must show.
+3. The ticks run from the multiple of the step at or below `low` to the multiple at or above `high`.
+
+A flat range, with `high` equal to `low`, gets 1% of room on each side.
 
 ### Course references
 
@@ -198,7 +203,7 @@ function nice_ticks(low::Float64, high::Float64, count::Int)::Vector{Float64}
         high = high + room;
     end
 
-    # The raw step, written as a residual between 1 and 10 times a power of 10 -
+    # Step 1: the raw step, written as a residual between 1 and 10 times a power of 10 -
     raw = (high - low) / count;
     magnitude = 10.0^floor(log10(raw));
     residual = raw / magnitude;
@@ -214,8 +219,26 @@ function nice_ticks(low::Float64, high::Float64, count::Int)::Vector{Float64}
     elseif residual <= 5.0
         step = 5.0 * magnitude;
     end
+    span = ceil(high / step) * step - floor(low / step) * step;
 
-    # The ticks from the multiple of the step at or below low to the multiple at or above high -
+    # Step 2: try the round steps from a tenth of the power of 10 to ten times it. A step with between count - 1 and
+    # count + 3 steps on the axis replaces the step when its ticks span less. The tolerance of 1e-9 of the span keeps
+    # a rounding error from counting as less -
+    multiples = [1.0, 2.0, 2.5, 5.0];
+    powers = [magnitude / 10.0, magnitude, 10.0 * magnitude];
+    for i ∈ 1:length(powers)
+        for k ∈ 1:length(multiples)
+            candidate = multiples[k] * powers[i];
+            candidate_span = ceil(high / candidate) * candidate - floor(low / candidate) * candidate;
+            steps = Int(round(candidate_span / candidate));
+            if steps >= count - 1 && steps <= count + 3 && candidate_span < span - 1e-9 * span
+                step = candidate;
+                span = candidate_span;
+            end
+        end
+    end
+
+    # Step 3: the ticks from the multiple of the step at or below low to the multiple at or above high -
     first_tick = floor(low / step) * step;
     last_tick = ceil(high / step) * step;
     number_of_ticks = Int(round((last_tick - first_tick) / step)) + 1;
@@ -235,7 +258,9 @@ Write the label of one tick of the y axis.
 
 - `x`: The value of the tick.
 - `step`: The step between two ticks, which sets the number of decimals.
-- `compact`: Set to `true` to write thousands with a K, such as `95K` for 95,000, for an axis that reaches 10,000.
+- `compact`: Set to `true` to write thousands with a K, such as `95K` for 95,000, for an axis that reaches 10,000
+  with a step of at least 1,000. A smaller step, such as 20 on an axis near 100,000, reads better in full, such as
+  `100,020`.
 
 ### Returns
 
@@ -734,13 +759,13 @@ function svg_lines(series::Vector{Vector{Float64}}, labels::Vector{String}, colo
         highest = max(highest, y_range[2]);
     end
 
-    # The y ticks, and the y axis from the first tick to the last. An axis that reaches 10,000 counts thousands, and
-    # values from 1,000 up are written without cents -
+    # The y ticks, and the y axis from the first tick to the last. An axis that reaches 10,000 with a step of at least
+    # 1,000 counts thousands, and values from 1,000 up are written without cents -
     ticks = nice_ticks(lowest, highest, 5);
     low = ticks[1];
     high = ticks[end];
     step = ticks[2] - ticks[1];
-    compact = max(abs(low), abs(high)) >= 10000.0;
+    compact = max(abs(low), abs(high)) >= 10000.0 && step >= 1000.0;
     digits = 2;
     if max(abs(lowest), abs(highest)) >= 1000.0
         digits = 0;
@@ -932,8 +957,8 @@ median.
 
 ### Method
 
-1. Choose the y ticks with `nice_ticks` from the lowest and the highest percentile, the overlay, the reference, and
-   `y_range`.
+1. Choose the y ticks with `nice_ticks` from the lowest and the highest percentile, the lines of the overlay, the
+   reference, and `y_range`.
 2. Draw the title, the legend, the gridlines, and the x axis with a tick every 63, 21, or 5 trading days (see
    `day_ticks`).
 3. Pair the columns from the outside in: the first with the last, the second with the second to last, and so on. Each
@@ -980,7 +1005,7 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
         end
     end
 
-    # An overlay has the size of the percentiles and finite values, and the y axis covers it -
+    # An overlay has the size of the percentiles and finite values -
     has_overlay = size(overlay, 1) > 0;
     if has_overlay && size(overlay) != size(percentiles)
         throw(ArgumentError("The overlay of svg_fan must have one row per day and one column per level."));
@@ -991,9 +1016,32 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
                 if !isfinite(overlay[t, j])
                     throw(ArgumentError("The overlay of svg_fan must hold finite numbers."));
                 end
-                lowest = min(lowest, overlay[t, j]);
-                highest = max(highest, overlay[t, j]);
             end
+        end
+    end
+
+    # The columns of the overlay that the chart draws: the second and the second-to-last levels dotted, and the median
+    # solid. The y axis covers these columns only, so that the levels the chart leaves out do not stretch it -
+    middle = 0;
+    if mod(m, 2) == 1
+        middle = div(m + 1, 2);
+    end
+    overlay_columns = Int[];
+    overlay_dashes = String[];
+    if has_overlay && m >= 4
+        push!(overlay_columns, 2);
+        push!(overlay_dashes, "2 3");
+        push!(overlay_columns, m - 1);
+        push!(overlay_dashes, "2 3");
+    end
+    if has_overlay && middle > 0
+        push!(overlay_columns, middle);
+        push!(overlay_dashes, "none");
+    end
+    for i ∈ 1:length(overlay_columns)
+        for t ∈ 1:n
+            lowest = min(lowest, overlay[t, overlay_columns[i]]);
+            highest = max(highest, overlay[t, overlay_columns[i]]);
         end
     end
 
@@ -1012,7 +1060,7 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
     low = ticks[1];
     high = ticks[end];
     step = ticks[2] - ticks[1];
-    compact = max(abs(low), abs(high)) >= 10000.0;
+    compact = max(abs(low), abs(high)) >= 10000.0 && step >= 1000.0;
     digits = 2;
     if max(abs(lowest), abs(highest)) >= 1000.0
         digits = 0;
@@ -1020,10 +1068,6 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
 
     # The legend: one box per band, from the outside in, and one line for the middle column -
     number_of_bands = div(m, 2);
-    middle = 0;
-    if mod(m, 2) == 1
-        middle = div(m + 1, 2);
-    end
 
     # The legend entries, and the opacity of each band, which the paths of the bands in Step 3 use again -
     legend_labels = String[];
@@ -1153,20 +1197,7 @@ function svg_fan(percentiles::Matrix{Float64}; title::String, levels::Vector{Int
         push!(parts, "<path d=\"$(path) Z\" style=\"fill: var(--s1, #2a78d6); fill-opacity: $(band_opacity[j])\"/>");
     end
 
-    # The overlay sits on the bands and under the median line: the second and the second-to-last levels dotted, and the
-    # median solid. Each line runs through its column on each day -
-    overlay_columns = Int[];
-    overlay_dashes = String[];
-    if has_overlay && m >= 4
-        push!(overlay_columns, 2);
-        push!(overlay_dashes, "2 3");
-        push!(overlay_columns, m - 1);
-        push!(overlay_dashes, "2 3");
-    end
-    if has_overlay && middle > 0
-        push!(overlay_columns, middle);
-        push!(overlay_dashes, "none");
-    end
+    # The overlay sits on the bands and under the median line. Each line runs through its column on each day -
     for i ∈ 1:length(overlay_columns)
         path = "";
         for t ∈ 1:n

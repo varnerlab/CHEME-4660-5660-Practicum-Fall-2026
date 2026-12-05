@@ -48,6 +48,18 @@ report_gate_names = ["Median Sharpe", "Median maximum drawdown", "Failure rate",
         dates = [Date(2025, 1, 2)])
 end
 
+@testset "nice_ticks" begin
+    # A round step that ends the axis closer to the values replaces the first round step: 10,000 ends at 50,000, and
+    # 20,000 would end at 60,000 -
+    @test nice_ticks(-15799.0, 45619.0, 5) == [-20000.0, -10000.0, 0.0, 10000.0, 20000.0, 30000.0, 40000.0, 50000.0]
+    # A step that spans the same keeps the first round step -
+    @test nice_ticks(-17159.0, 37645.0, 5) == [-20000.0, 0.0, 20000.0, 40000.0]
+    @test nice_ticks(0.0, 1.0, 5) ≈ [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+    # The ticks cover the range -
+    ticks = nice_ticks(90000.0, 135000.0, 5)
+    @test ticks[1] <= 90000.0 && ticks[end] >= 135000.0
+end
+
 @testset "svg_fan" begin
     dir = mktempdir()
     results = report_results(joinpath(dir, "paper"))
@@ -73,6 +85,17 @@ end
     @test occursin("; SPY median ", with_spy)
     @test !occursin("SPY", svg)
     @test_throws ArgumentError svg_fan(percentiles; title = "x", overlay = spy[1:(end - 1), :], overlay_label = "SPY")
+
+    # The y axis covers the lines of the overlay that the chart draws, not its 5th and 95th percentiles. So an overlay
+    # with far outer columns draws the same chart as one with outer columns on its dotted lines -
+    narrow = copy(spy)
+    narrow[:, 1] = spy[:, 2]
+    narrow[:, 5] = spy[:, 4]
+    wide = copy(spy)
+    wide[:, 1] = spy[:, 2] .- 1.0e6
+    wide[:, 5] = spy[:, 4] .+ 1.0e6
+    @test svg_fan(percentiles; title = "x", overlay = wide, overlay_label = "SPY") ==
+        svg_fan(percentiles; title = "x", overlay = narrow, overlay_label = "SPY")
 end
 
 @testset "count_text and exact_text" begin
