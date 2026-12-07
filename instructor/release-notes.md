@@ -76,7 +76,7 @@ You can submit with either release, and you do not need to redo work that you di
 - The check "Wealth recorded at the last paper run" is now named "Wealth recorded at the last ticket". It checks the same thing.
 
 **The docs**
-- The comments of `config/funds.toml` and the [fund settings](4660/README.md#fund-settings) table list every setting of a Standard or Advanced fund's table, its default, and its allowed values.
+- The comments of `config/funds.toml` and the [fund settings](https://github.com/varnerlab/CHEME-4660-5660-Practicum-Fall-2026/blob/practicum-cheme-4660-5660-2026.3/4660/README.md#fund-settings) table list every setting of a Standard or Advanced fund's table, its default, and its allowed values.
 - The comments of `config/defaults.toml` give the allowed values of each setting.
 - The paper-trading guide, `PAPER-TRADING.md`, describes every file and column in `logs/paper`.
 - The handouts, the guide, and the comments of the two settings files correct several statements, checked against the code. For example, the nightly check rejects a track file that defines any other function, an Expert fund cannot set `tickers`, and many of the AI assistant's other tools change the account.
