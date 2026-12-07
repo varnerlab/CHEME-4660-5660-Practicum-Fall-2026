@@ -7,7 +7,7 @@ checker reads those lines.
 
 ## 1. Which fund do you expect to pass more deployment gates?
 
-Answer before you write any code. Name the settings in the `expert_settings` tables that differ between your two funds. Predict which fund will pass more of the five deployment gates in the stress test, and explain how those settings lead to your prediction.
+Answer before you write any code. Name the settings in the `expert_settings` tables of `config/funds.toml` that differ between your two funds. Predict which fund will pass more of the five deployment gates in the stress test, and explain how those settings lead to your prediction.
 
 <!-- answer-1:start -->
 TODO: Answer Question 1.

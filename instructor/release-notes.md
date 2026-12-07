@@ -69,12 +69,14 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
 **The checks and the submission**
 - Loading `config/funds.toml` stops when a Standard or Advanced fund holds no sleeve, or when the two funds have the same settings.
 - The `julia --project=. --startup-file=no submit.jl` command stops when `results/FundReport.html` is missing, and adds `logs/paper/sent.csv` to the ZIP.
-- The checker accepts the `config/defaults.toml` of both releases.
+- The checker accepts the `config/defaults.toml` of every release.
+- The check "Wealth recorded at the last paper run" is now named "Wealth recorded at the last ticket". It checks the same thing.
 
 **The docs**
 - The comments of `config/funds.toml` and the [fund settings](4660/README.md#fund-settings) table list every setting of a Standard or Advanced fund's table, its default, and its allowed values.
 - The comments of `config/defaults.toml` give the allowed values of each setting.
 - The paper-trading guide, `PAPER-TRADING.md`, describes every file and column in `logs/paper`.
+- The handouts, the guide, and the comments of the two settings files correct several statements, checked against the code. For example, the nightly check rejects a track file that defines any other function, an Expert fund cannot set `tickers`, and many of the AI assistant's other tools change the account.
 
 ## About the practicum
 

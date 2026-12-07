@@ -22,13 +22,13 @@ A fund can hold one, two, or three **sleeves**: an equity sleeve, an options sle
 
 | Sleeve | Choices |
 |:--|:--|
-| Equity | **Minimum variance** weights your list of tickers to give the sleeve the lowest variance. The **utility basket** holds the stocks with the highest preference weights in each sector. **Betting against beta** buys low-beta stocks and sells short high-beta stocks. |
+| Equity | **Minimum variance** weights your list of tickers for low variance, with no short sales. The **utility basket** holds the stocks with the highest preference weights in each sector. **Betting against beta** buys low-beta stocks and sells short high-beta stocks. |
 | Options | Use **covered calls**, **cash-secured puts**, **protective puts**, or **vertical spreads** from the Standard menu. The **wheel** sells a cash-secured put, writes covered calls on the shares bought at assignment, and returns to selling puts after the shares are called away. |
 | Fixed income | **TLT** holds long-term US Treasury bonds. **SGOV** holds short-term Treasury bills. **USDG** is a stablecoin that earns the fund a daily reward. |
 
 - Choose fixed estimates fitted on the 2016–2024 prices or updated estimates of the single-index model. Updated estimates use exponentially weighted least squares to give recent trading days more weight. To give a fund updated estimates, change the line `estimates = "fixed"` to `estimates = "updated"` in that fund's table in `config/funds.toml`.
 - Betting against beta sells stocks short, so list only stocks with `true` in the `shortable` and `easy_to_borrow` columns of the [list of available tickers](../data/universe.csv). Betting against beta needs at least two tickers, and an empty `tickers` list uses every stock with `true` in both columns, except the wheel's tickers.
-- The wheel sells options that expire in about a week, so change the line `days_to_expiration = 30` to `days_to_expiration = 7` in that fund's table. A wheel ticker cannot also be one of the fund's tickers. Choose wheel tickers with `true` in the `weekly_options` column of the [list of available tickers](../data/universe.csv), because the paper command stops on a day when a wheel ticker has no tradable option that expires within 10 days.
+- To sell options that expire in about a week, change the line `days_to_expiration = 30` to `days_to_expiration = 7` in the wheel fund's table. A wheel ticker cannot also be one of the fund's tickers. Choose wheel tickers with `true` in the `weekly_options` column of the [list of available tickers](../data/universe.csv), because the paper command stops on a day when a wheel ticker has no tradable option that expires within 10 days.
 - The `leverage` setting in each fund's table of `config/funds.toml` ranges from `1.0` to `2.0` and multiplies the equity sleeve's share of the fund. A fund that borrows or sells short follows the [margin rules](../PAPER-TRADING.md#margin-and-fixed-income).
 
 See the list of [available tickers](../data/universe.csv), the [Standard menu](../4660/README.md#design-two-funds), and the [fund settings](../4660/README.md#fund-settings), which list every setting of a fund's table, its allowed values, and the pick days of the equity and fixed income sleeves.
@@ -36,7 +36,7 @@ See the list of [available tickers](../data/universe.csv), the [Standard menu](.
 Choose two funds that differ in the settings you want to test.
 
 1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Advanced.md).
-2. Complete the nine functions in [`src/Advanced.jl`](../src/Advanced.jl): the six Standard functions, `ewls_update` for updated estimates, `bab_weights` for betting against beta, and `wheel_next` for the wheel. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments, and add no other functions, because the teaching team's nightly check runs a file that holds only these nine functions.
+2. Complete the nine functions in [`src/Advanced.jl`](../src/Advanced.jl): the six Standard functions, `ewls_update(...)` for updated estimates, `bab_weights(...)` for betting against beta, and `wheel_next(...)` for the wheel. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments, and add no other functions, because the teaching team's nightly check rejects a file that defines any other function.
 3. Edit the two example funds in [`config/funds.toml`](../config/funds.toml) to choose the sleeves, the tickers, and each sleeve's share of the fund.
 
 ## Step 1. Backtest both funds
@@ -71,7 +71,7 @@ The **Stress test** section of the report shows the range of each fund's net pre
 | Median terminal wealth, the median value at the end of the paths | At least the comparison fund's median terminal wealth |
 | Conditional value at risk (CVaR), the average loss on the worst 5% of paths, where a path's loss is minus its NPV | At most 20% of the starting capital |
 
-When your fund uses updated estimates, the comparison fund runs the same design with fixed estimates. When your fund uses fixed estimates, the comparison fund is the 60% SPY and 40% TLT benchmark.
+When your fund uses updated estimates, the comparison fund is the same fund with fixed estimates. When your fund uses fixed estimates, the comparison fund is the 60% SPY and 40% TLT benchmark.
 
 Answer Question 2 with the gate results in the **Stress test** section. You can deploy a fund that fails a gate and make the case to the investor in Question 3.
 
@@ -83,9 +83,9 @@ Both tests use past or synthetic prices. Before the firm trades the USD 100,000,
 
 Pick one of your two funds. How does that fund do when its orders fill at live market prices?
 
-An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled ticket order, in any sleeve of the fund. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
+An Alpaca paper account fills each order with simulated money. Set the `deploy` line of `config/funds.toml` to the name of your chosen fund, such as `"fund_a"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
 
-Each time you run the paper command, the command writes a ticket: the day's orders. The `order_type` line in `config/funds.toml` makes every order of the ticket a limit order (`"limit"`, the default) or a market order (`"market"`). You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
+Each time you run the paper command, the command writes a ticket: the fund's orders. Your paper test needs at least one filled order from a ticket, in any sleeve of the fund. The `order_type` line in `config/funds.toml` makes every order of the ticket a limit order (`"limit"`, the default) or a market order (`"market"`). You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send
@@ -97,7 +97,7 @@ To place the orders with an AI assistant instead, write the ticket with this com
 julia --project=. --startup-file=no run.jl paper
 ```
 
-To list, cancel, or reprice the open orders of your tickets, or to change an order to a market order, use the `run.jl orders` command in the [paper-trading guide](../PAPER-TRADING.md#change-or-cancel-an-open-order).
+To list, cancel, or reprice the open orders of your tickets, or to change an order to a market order, use the commands in the [paper-trading guide](../PAPER-TRADING.md#change-or-cancel-an-open-order).
 
 Each time you run the paper command, the command reads the fills of the earlier tickets from Alpaca, so the fills of your last ticket count only after you run the paper command once more. Then run `julia --project=. --startup-file=no run.jl report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Stress test** and **Paper test** sections.
 

@@ -153,7 +153,7 @@ leverage = 1.0
 # above with it, and delete its #. Add a line only when the fund has no line for that setting yet.
 # ------------------------------------------------------------------------------------------------------------------
 
-# Protective puts: buy 1 put for each 100 shares of each stock ("each_stock"), or SPY puts that hedge the whole
+# Protective puts: buy about 1 put per 100 shares of each stock ("each_stock"), or SPY puts that hedge the whole
 # sleeve ("spy"). Protective puts need an equity sleeve. With "each_stock", each option ticker must be one of the
 # fund's tickers, and an empty option_tickers list buys puts on every stock the sleeve holds. With "spy", the fund
 # buys only SPY puts, so set option_tickers = [].
@@ -188,8 +188,8 @@ leverage = 1.0
 # estimates = "updated"
 
 # The wheel on the option tickers: sell a cash-secured put, sell covered calls on the shares an assignment buys, and
-# sell a put again after the calls take the shares away. The wheel sells options that expire in about a week,
-# so replace the fund's line days_to_expiration = 30 with the line days_to_expiration = 7 below. A wheel ticker
+# sell a put again after the calls take the shares away. To sell options that expire in about a week,
+# replace the fund's line days_to_expiration = 30 with the line days_to_expiration = 7 below. A wheel ticker
 # cannot also be one of the fund's tickers. Choose wheel tickers with true in the weekly_options column of
 # data/universe.csv, because the paper command stops on a day when a wheel ticker has no tradable option that
 # expires within 10 days.
@@ -198,11 +198,11 @@ leverage = 1.0
 
 # ------------------------------------------------------------------------------------------------------------------
 # Example funds for the Expert track: the example decide function of src/Expert.jl, with 60% and with 80% of the
-# equity in SPY. To use them, replace standard with expert in TRACK.txt, delete fund A and fund B above, and delete
+# equity in SPY. To use them, write expert in TRACK.txt, delete fund A and fund B above, and delete
 # the # at the start of each line below that holds a table name or a setting, such as # [fund_a] and
 # # spy_weight = 0.60. Keep the # of the comment sentences. The two Expert funds must differ in a setting of
 # expert_settings that your decide function reads. Your decide function does not see the menu settings of a fund.
-# The tickers setting still sets the equal-weight benchmark, and an Expert fund cannot set estimates = "updated".
+# An Expert fund cannot set estimates = "updated".
 # ------------------------------------------------------------------------------------------------------------------
 
 # Fund A of the Expert track. Each test runs your decide function in place of the menu.

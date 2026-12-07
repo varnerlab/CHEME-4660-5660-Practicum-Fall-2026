@@ -16,10 +16,14 @@ using SHA: sha256;
 const PRACTICUM_DEFAULTS_SHA256 = "1046cd514180127e4f00be0e9d79177b61cc785b840f65b9eed04f1da42d9e45";
 
 # The SHA-256 of the config/defaults.toml of release 2026.2, which adds the allowed values to the comments -
-const PRACTICUM_DEFAULTS_SHA256_NEW = "cbd795159b3b729810e5aba6b6963f422d34ba59c2cd267c8d153616a5f22554";
+const PRACTICUM_DEFAULTS_SHA256_2026_2 = "cbd795159b3b729810e5aba6b6963f422d34ba59c2cd267c8d153616a5f22554";
+
+# The SHA-256 of the config/defaults.toml of release 2026.3, which corrects three comments -
+const PRACTICUM_DEFAULTS_SHA256_NEW = "30d92ce6d88d3e2dfab29c922c8d155afa91b0f3faceb0ced1ca9477021cdb2d";
 
 # Every supplied copy of config/defaults.toml. The checker accepts a file whose SHA-256 is on this list -
-const PRACTICUM_DEFAULTS_SHA256_LIST = [PRACTICUM_DEFAULTS_SHA256, PRACTICUM_DEFAULTS_SHA256_NEW];
+const PRACTICUM_DEFAULTS_SHA256_LIST = [PRACTICUM_DEFAULTS_SHA256, PRACTICUM_DEFAULTS_SHA256_2026_2,
+    PRACTICUM_DEFAULTS_SHA256_NEW];
 
 """
 Run a check and record its error message if it fails.

@@ -22,7 +22,7 @@ A fund can hold one, two, or three **sleeves**: an equity sleeve, an options sle
 
 | Sleeve | Choices |
 |:--|:--|
-| Equity | **Minimum variance** weights your list of tickers to give the sleeve the lowest variance. The **utility basket** holds the stocks with the highest preference weights in each sector. |
+| Equity | **Minimum variance** weights your list of tickers for low variance, with no short sales. The **utility basket** holds the stocks with the highest preference weights in each sector. |
 | Options | **Covered calls** use shares to cover the calls the fund sells. **Cash-secured puts** set aside collateral for shares the fund may have to buy. **Protective puts** hedge individual stock positions, or hedge the whole equity sleeve with SPY puts sized to the sleeve's beta. SPY is the exchange-traded fund that tracks the S&P 500. **Vertical spreads** pair a bought option and a sold option of the same kind and expiration at different strikes. |
 | Fixed income | **TLT** holds long-term US Treasury bonds. **SGOV** holds short-term Treasury bills. **USDG** is a stablecoin that earns the fund a daily reward. |
 
@@ -31,7 +31,7 @@ Both funds use fixed estimates of the single-index model fitted on the 2016–20
 Choose two funds that differ in the settings you want to test.
 
 1. Sketch the two funds and answer Question 1 before you write code. See the [response file](../responses/Standard.md).
-2. Complete the six functions in [`src/Standard.jl`](../src/Standard.jl). Two functions weight the equity sleeve, and four choose the strikes of the option orders. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments, and add no other functions, because the teaching team's nightly check runs a file that holds only these six functions.
+2. Complete the six functions in [`src/Standard.jl`](../src/Standard.jl). Two functions weight the equity sleeve, and four choose the strikes of the option orders. Replace each `error("Complete ...")` line with the code in the comment above it. Keep the function names and arguments, and add no other functions, because the teaching team's nightly check rejects a file that defines any other function.
 3. Edit the two example funds in [`config/funds.toml`](../config/funds.toml) to choose the sleeves, the tickers, and each sleeve's share of the fund. The table below lists every setting of a fund's table.
 
 ### Fund settings
@@ -43,7 +43,7 @@ Each fund is a table in `config/funds.toml` that starts with its name in square 
 | `design` | `"menu"`; `"expert"` on the Expert track | `"menu"` | every fund |
 | `equity` | `"minimum_variance"`, `"utility_basket"`, `"none"`; `"betting_against_beta"` on the Advanced track | required | the equity sleeve |
 | `equity_weight` | `0.0` to `1.0`; `0.0` when `equity = "none"` | required | the equity sleeve |
-| `tickers` | tickers from the [list of available tickers](../data/universe.csv), in capitals, each listed once; at least two for minimum variance; for betting against beta, at least two, each with `true` in the `shortable` and `easy_to_borrow` columns; empty when `equity = "none"` | `[]`. With `[]`, the utility basket picks from every stock in the list, without its ETFs and the wheel's tickers, and betting against beta picks from those stocks with `true` in the `shortable` and `easy_to_borrow` columns. | the equity sleeve |
+| `tickers` | tickers from the [list of available tickers](../data/universe.csv), in capitals, each listed once; at least two for minimum variance; for betting against beta, at least two, each with `true` in the `shortable` and `easy_to_borrow` columns; empty when `equity = "none"` | `[]`. With `[]`, the utility basket picks from every stock in `data/universe.csv`, without its ETFs and the wheel's tickers, and betting against beta picks from those stocks with `true` in the `shortable` and `easy_to_borrow` columns. | the equity sleeve |
 | `basket_per_sector` | a whole number of at least `1` | `3` | the utility basket |
 | `estimates` | `"fixed"`; `"updated"` on the Advanced track | `"fixed"` | every fund |
 | `options` | `"none"`, `"covered_calls"`, `"cash_secured_puts"`, `"protective_puts"`, `"vertical_spreads"`; `"wheel"` on the Advanced track | required | the options sleeve |
@@ -105,9 +105,9 @@ Both tests use past or synthetic prices. Before the firm trades the USD 100,000,
 
 Pick one of your two funds. How does that fund do when its orders fill at live market prices?
 
-An Alpaca paper account fills each order with simulated money. Set `deploy` in `config/funds.toml` to the name of your chosen fund, `"fund_a"` or `"fund_b"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. Your paper test needs at least one filled ticket order, in any sleeve of the fund. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
+An Alpaca paper account fills each order with simulated money. Set the `deploy` line of `config/funds.toml` to the name of your chosen fund, such as `"fund_a"`. Run the paper test on at least five distinct trading days, after 10:00 AM ET, in a fresh Alpaca paper account. Start early enough to see fills by Friday, December 18, the last trading day before the deadline. See the [paper-trading guide](../PAPER-TRADING.md) for more information.
 
-Each time you run the paper command, the command writes a ticket: the day's orders. The `order_type` line in `config/funds.toml` makes every order of the ticket a limit order (`"limit"`, the default) or a market order (`"market"`). You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
+Each time you run the paper command, the command writes a ticket: the fund's orders. Your paper test needs at least one filled order from a ticket, in any sleeve of the fund. The `order_type` line in `config/funds.toml` makes every order of the ticket a limit order (`"limit"`, the default) or a market order (`"market"`). You can place the orders from the terminal, without an AI assistant. This command writes the ticket and asks `y` or `n` before it sends each order.
 
 ```text
 julia --project=. --startup-file=no run.jl paper --send
@@ -119,7 +119,7 @@ To place the orders with an AI assistant instead, write the ticket with this com
 julia --project=. --startup-file=no run.jl paper
 ```
 
-To list, cancel, or reprice the open orders of your tickets, or to change an order to a market order, use the `run.jl orders` command in the [paper-trading guide](../PAPER-TRADING.md#change-or-cancel-an-open-order).
+To list, cancel, or reprice the open orders of your tickets, or to change an order to a market order, use the commands in the [paper-trading guide](../PAPER-TRADING.md#change-or-cancel-an-open-order).
 
 Each time you run the paper command, the command reads the fills of the earlier tickets from Alpaca, so the fills of your last ticket count only after you run the paper command once more. Then run `julia --project=. --startup-file=no run.jl report` again and read the **Paper test** section, which shows the paper fills and the fund's wealth. Answer Question 3 with numbers from the **Stress test** and **Paper test** sections.
 
