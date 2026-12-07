@@ -218,15 +218,18 @@ function grading_test_release_tree(tree::String)::Nothing
     grading = joinpath(tree, "instructor", "grading");
     mkpath(grading);
     script = """
-        downloads = ARGS[1];
-        output = joinpath(@__DIR__, "output", ARGS[2]);
-        mkpath(output);
-        text = "student,canvas_name,track,checks_passed,checks_total,check_score,failing_checks\\n";
-        for filename ∈ sort(readdir(downloads))
-            parts = split(filename, "_");
-            text *= "\$(parts[2]),\$(parts[1]),standard,13,13,4-eligible,\\n";
+        function stand_in(downloads::String, date::String)::Nothing
+            output = joinpath(@__DIR__, "output", date);
+            mkpath(output);
+            text = "student,canvas_name,track,checks_passed,checks_total,check_score,failing_checks\\n";
+            for filename ∈ sort(readdir(downloads))
+                parts = split(filename, "_");
+                text *= "\$(parts[2]),\$(parts[1]),standard,13,13,4-eligible,\\n";
+            end
+            write(joinpath(output, "checks.csv"), text);
+            return nothing;
         end
-        write(joinpath(output, "checks.csv"), text);
+        stand_in(ARGS[1], ARGS[2]);
         """;
     write(joinpath(grading, "grade_night.jl"), script);
     return nothing;
@@ -293,8 +296,14 @@ end
         notag = only(eachrow(checks[checks.student .== "110", :]));
         @test notag.release == "2025.9" && notag.check_score == "0" && notag.track == "unavailable";
         @test occursin("Grade this ZIP by hand", notag.failing_checks);
-        current = checks[(checks.student .!= "109") .& (checks.student .!= "110"), :];
-        @test all(current.release .== GRADING_RELEASE);
+        # The ZIPs of this release name it. The ZIP with a credential filename cannot be read, so its release is empty -
+        for row ∈ eachrow(checks)
+            if row.student == "103"
+                @test ismissing(row.release)
+            elseif !(row.student in ("109", "110"))
+                @test row.release == GRADING_RELEASE
+            end
+        end
         starter = only(eachrow(checks[checks.student .== "101", :]));
         solution = only(eachrow(checks[checks.student .== "102", :]));
         credentials = only(eachrow(checks[checks.student .== "103", :]));

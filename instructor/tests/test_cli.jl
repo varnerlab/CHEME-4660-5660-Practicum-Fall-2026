@@ -110,7 +110,7 @@ end
                 push!(archived, replace(entry.captures[1], '\\' => '/'));
             end
         end
-        @test sort(archived) == sort(files)
+        @test sort(archived) == sort(vcat(files, ["RELEASE.txt"]))
     finally
         rm(temporary; recursive = true, force = true);
     end
