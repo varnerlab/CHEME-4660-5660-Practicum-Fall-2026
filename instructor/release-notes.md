@@ -4,9 +4,9 @@
 
 ## Release 2026.3
 
-This release replaces release 2026.1. It adds commands for the paper test, fixes bugs in the paper test, the backtest, and the stress test, documents every setting, and shortens the fund report. The due date has not changed.
+This release updates release 2026.1. It adds commands that make the orders of the paper test easier to manage, fixes bugs in the paper test, the backtest, and the stress test, documents every setting, and shortens the fund report. The bug fixes can change the numbers in your report. The due date has not changed.
 
-If you already submitted with release 2026.1, you do not need to do anything. The teaching team grades each submission with the checker of the release that built it.
+You can submit with either release, and you do not need to redo work that you did with release 2026.1. The teaching team grades each submission with the checker of the release that built it. The course [FAQ](https://varnerlab.org/CHEME-5660-CourseRepository-Fall-2026/dev/faq/questions/practicum-release-2026-3.html) explains the main changes.
 
 ### Move your work to this release
 
