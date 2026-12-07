@@ -6,7 +6,7 @@ Run the nightly checks on the original files downloaded from Canvas.
 julia --project=. instructor/grading/grade_night.jl <Canvas-download-folder> <YYYY-MM-DD>
 ```
 
-Read `instructor/grading/output/<YYYY-MM-DD>/checks.csv`. Identify each student by the Canvas user ID in `student`. Use the display name shown in Canvas for the feedback heading. If a student appears twice, use the attempt Canvas lists as current.
+Read `instructor/grading/output/<YYYY-MM-DD>/checks.csv`. Identify each student by the Canvas user ID in `student`. Use the display name shown in Canvas for the feedback heading. If a student appears twice, use the attempt Canvas lists as current. The `release` column names the practicum release that built the ZIP, and the grader of that release wrote the row.
 
 For scores of 0, 1, or 2, use the failed checks to tell the student what to fix and where to look. For a rejected ZIP or a checker error, explain the reported problem and how to rebuild or resubmit. If a submission reached the time limit, report the timeout and ask the student to check for a loop that never finishes.
 

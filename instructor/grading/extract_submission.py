@@ -21,6 +21,9 @@ RESULTS = {
 # The paper logs that submit.jl ships and the checker may read. sent.csv records each practicum order that was sent,
 # skipped, canceled, or refused.
 PAPER_INPUTS = {"logs/paper/" + name for name in ("books.csv", "fills.csv", "ledger.csv", "sent.csv")}
+# The submit.jl of release 2026.3 and later writes the release into RELEASE.txt. A ZIP without the file comes from
+# release 2026.1.
+FIRST_RELEASE = "2026.1"
 
 
 class SubmissionError(Exception):
@@ -72,6 +75,22 @@ def required_inputs(archive, members):
     return track, required
 
 
+def read_release(zip_path):
+    """Read the release that built the ZIP from RELEASE.txt, without copying any file of the ZIP."""
+    if zip_path.stat().st_size > MAX_ARCHIVE_BYTES:
+        raise SubmissionError("ZIP exceeds the grading size limit.")
+    with zipfile.ZipFile(zip_path) as archive:
+        members = validate_entries(archive)
+        if "RELEASE.txt" not in members:
+            return FIRST_RELEASE
+        if members["RELEASE.txt"].file_size > 64:
+            raise SubmissionError("ZIP needs a valid RELEASE.txt.")
+        release = archive.read(members["RELEASE.txt"]).decode("utf-8").strip()
+    if re.fullmatch(r"\d{4}\.\d+", release) is None:
+        raise SubmissionError("ZIP needs a valid RELEASE.txt.")
+    return release
+
+
 def extract_inputs(zip_path, workdir):
     """Stage only student files the trusted checker needs. Read results from the fresh run alone."""
     if zip_path.stat().st_size > MAX_ARCHIVE_BYTES:
@@ -79,7 +98,8 @@ def extract_inputs(zip_path, workdir):
     with zipfile.ZipFile(zip_path) as archive:
         members = validate_entries(archive)
         track, required = required_inputs(archive, members)
-        allowed = required | DIRECTORIES | RESULTS | PAPER_INPUTS | {"logs/paper/state.toml", "logs/paper/.gitkeep"}
+        allowed = required | DIRECTORIES | RESULTS | PAPER_INPUTS | {"RELEASE.txt", "logs/paper/state.toml",
+                                                                     "logs/paper/.gitkeep"}
 
         # Ticket paths use the same date and sequence format as submit.jl. The paper check reads the TOML tickets.
         ticket = re.compile(r"logs/paper/ticket-\d{4}-\d{2}-\d{2}(?:-\d+)?\.(toml|md)")
@@ -104,7 +124,12 @@ def extract_inputs(zip_path, workdir):
 
 
 def main():
+    # With --release, print the release that built the ZIP. Otherwise copy the grading inputs into the working copy.
     try:
+        if sys.argv[1] == "--release":
+            release = read_release(Path(sys.argv[2]))
+            print(f"release={release}")
+            return 0
         track = extract_inputs(Path(sys.argv[1]), Path(sys.argv[2]))
     except SubmissionError as error:
         print(error)

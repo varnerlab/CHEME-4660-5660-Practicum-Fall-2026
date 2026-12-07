@@ -6,6 +6,8 @@
 
 This release replaces release 2026.1. It adds commands for the paper test, fixes bugs in the paper test, the backtest, and the stress test, documents every setting, and shortens the fund report. The due date has not changed.
 
+If you already submitted with release 2026.1, you do not need to do anything. The teaching team grades each submission with the checker of the release that built it.
+
 ### Move your work to this release
 
 1. Download **Source code (zip)** under **Assets** and extract the archive into a new folder.
@@ -70,6 +72,7 @@ This release replaces release 2026.1. It adds commands for the paper test, fixes
 - Loading `config/funds.toml` stops when a Standard or Advanced fund holds no sleeve, or when the two funds have the same settings.
 - The `julia --project=. --startup-file=no submit.jl` command stops when `results/FundReport.html` is missing, and adds `logs/paper/sent.csv` to the ZIP.
 - The checker accepts the `config/defaults.toml` of every release.
+- The submission ZIP holds `RELEASE.txt`, which names the release, so that the teaching team grades each submission with the checker of the release that built it.
 - The check "Wealth recorded at the last paper run" is now named "Wealth recorded at the last ticket". It checks the same thing.
 
 **The docs**

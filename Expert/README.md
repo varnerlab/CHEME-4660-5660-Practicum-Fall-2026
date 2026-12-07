@@ -158,6 +158,6 @@ Each time you run the paper command, the command reads the fills of the earlier 
    julia --project=. --startup-file=no submit.jl
    ```
 
-   The ZIP holds `TRACK.txt`, `config/funds.toml`, `src/Expert.jl`, `responses/Expert.md`, and `results/FundReport.html`. It also holds each of these files that exists: `results/backtest.jld2`, `results/stress.jld2`, `results/Report.md`, and the files of `logs/paper`: `books.csv`, `fills.csv`, `ledger.csv`, `sent.csv`, `state.toml`, and each ticket. The command stops when `results/FundReport.html` is missing, or when the practicum folder holds a file named `apidata.toml`. The command copies the files as they are, so run the checker and the report first.
+   The ZIP holds `TRACK.txt`, `config/funds.toml`, `src/Expert.jl`, `responses/Expert.md`, `results/FundReport.html`, and `RELEASE.txt`, which names the practicum release. It also holds each of these files that exists: `results/backtest.jld2`, `results/stress.jld2`, `results/Report.md`, and the files of `logs/paper`: `books.csv`, `fills.csv`, `ledger.csv`, `sent.csv`, `state.toml`, and each ticket. The command stops when `results/FundReport.html` is missing, or when the practicum folder holds a file named `apidata.toml`. The command copies the files as they are, so run the checker and the report first.
 
 3. Upload `dist/practicum-submission.zip` to the practicum assignment on Canvas.

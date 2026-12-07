@@ -8,6 +8,7 @@
 #   root      the practicum folder
 #   paths     the files of the submission, relative to root
 #   archive   the finished ZIP, dist/practicum-submission.zip
+#   PRACTICUM_RELEASE   the release of this practicum folder, which the ZIP holds in RELEASE.txt
 #
 # Julia notes for this file:
 #   walkdir(root)        lists every folder under root, with its folders and files, without following links
@@ -15,6 +16,10 @@
 #   `program arguments`  backticks form a command (a Cmd) that run starts as a separate program
 
 using Pkg;
+
+# The release of this practicum folder. The ZIP holds it in RELEASE.txt, so that the teaching team checks each
+# submission with the checker of the release that built it -
+const PRACTICUM_RELEASE = "2026.3";
 
 """
     submission_files(root, track)
@@ -99,7 +104,8 @@ The path to `dist/practicum-submission.zip`.
 
 ### Method
 
-Check for credentials before staging files. Copy only the listed deliverables to a temporary folder.
+Check for credentials before staging files. Copy only the listed deliverables to a temporary folder, and write the
+release in RELEASE.txt.
 Use the archive program that ships with Julia to write the ZIP and replace the previous ZIP after success.
 
 ### Course references
@@ -156,9 +162,14 @@ function build_submission(root::String)::String
             cp(source, destination);
         end
 
+        # Name the release in the ZIP, so that the teaching team checks the submission with the checker of this
+        # release -
+        write(joinpath(staging, "RELEASE.txt"), "$(PRACTICUM_RELEASE)\n");
+
         # Zip the staging folder, then move the finished ZIP over the old one -
         zipper = Pkg.PlatformEngines.exe7z();
-        command = Cmd(`$zipper a -tzip $temporary_archive TRACK.txt config src responses results logs`; dir = staging);
+        command = Cmd(`$zipper a -tzip $temporary_archive RELEASE.txt TRACK.txt config src responses results logs`;
+            dir = staging);
         run(pipeline(command; stdout = devnull));
         Base.Filesystem.rename(temporary_archive, archive);
     finally

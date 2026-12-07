@@ -807,19 +807,33 @@ end
                 push!(archived, replace(entry.captures[1], '\\' => '/'))
             end
         end
-        @test sort(archived) == sort(vcat(files, ["results/FundReport.html"]))
+        @test sort(archived) == sort(vcat(files, ["results/FundReport.html", "RELEASE.txt"]))
 
-        # The grading extractor accepts the ZIP and copies sent.csv into the working copy -
+        # The grading extractor accepts the ZIP, reads its release, and copies sent.csv into the working copy -
         work = mktempdir()
         extractor = joinpath(_ROOT, "instructor", "grading", "extract_submission.py")
         response = read(`python3 -I $extractor $archive $work`, String)
         @test Base.strip(response) == "track=standard"
+        release = read(`python3 -I $extractor --release $archive`, String)
+        @test Base.strip(release) == "release=2026.3"
         @test read(joinpath(work, "logs", "paper", "sent.csv"), String) ==
             read(joinpath(temporary, "logs", "paper", "sent.csv"), String)
         rm(work; recursive = true, force = true)
     finally
         rm(temporary; recursive = true, force = true)
     end
+end
+
+@testset "submit.jl, the grader, and the release notes name the same release" begin
+    # The grader sends a ZIP to the grader of another release when RELEASE.txt names one -
+    submit = read(joinpath(_ROOT, "submit.jl"), String)
+    grader = read(joinpath(_ROOT, "instructor", "grading", "grade_night.jl"), String)
+    notes = read(joinpath(_ROOT, "instructor", "release-notes.md"), String)
+    written = match(r"const PRACTICUM_RELEASE = \"(\d{4}\.\d+)\";", submit)
+    graded = match(r"const GRADING_RELEASE = \"(\d{4}\.\d+)\";", grader)
+    released = match(r"(?m)^## Release (\d{4}\.\d+)$", notes)
+    @test !isnothing(written) && !isnothing(graded) && !isnothing(released)
+    @test written.captures[1] == graded.captures[1] == released.captures[1]
 end
 
 @testset "The checker accepts each supplied config/defaults.toml" begin

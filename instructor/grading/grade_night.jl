@@ -5,6 +5,8 @@
 # instructor, because the track file loads into the process that writes the report.
 # Run the nightly grading under an account that has no Alpaca credentials file, because student code can read any
 # absolute path.
+# Each ZIP names the release that built it in RELEASE.txt, and a ZIP without the file comes from release 2026.1. This
+# script grades the ZIPs of its own release, and runs the grader of an earlier release's tag on that release's ZIPs.
 #
 # Functions in this file:
 #   canvas_identity        read the Canvas name and user ID from a downloaded filename
@@ -32,11 +34,16 @@
 #   run_nightly_checker    run the checker with a time limit and clean up the process group
 #   read_nightly_report    read the check totals and failed check names
 #   grade_archive          grade one submission and return a CSV row
+#   archive_release        read the release that built one ZIP
+#   release_checkout       write the files of an earlier release's tag into a folder
+#   grade_release          grade the ZIPs of an earlier release with that release's own grader
 #   grade_night            write this night's checks.csv
 #   grading_main           read the command-line arguments
 #
 # Names:
 #   root         String                    the instructor's checkout
+#   release      String                    the practicum release that built a ZIP, such as "2026.3"
+#   tree         String                    a copy of the files of an earlier release, with its own grader
 #   work         String                    one submission's temporary working copy
 #   lint_names   Dict{String,Set{String}}  the function names of each trusted starter, by track, and under
 #                                          "supplied" the names the trusted checker defines on the Expert track
@@ -55,6 +62,10 @@ using CSV, DataFrames, Dates, TOML;
 const GRADING_ROOT = normpath(joinpath(@__DIR__, "..", ".."));
 const GRADING_TIMEOUT_SECONDS = 600;
 const GRADING_CHECK_COUNTS = Dict("standard" => 13, "advanced" => 16, "expert" => 8);
+
+# The release of this checkout, which its submit.jl writes into RELEASE.txt, and the prefix of each release's tag -
+const GRADING_RELEASE = "2026.3";
+const GRADING_TAG_PREFIX = "practicum-cheme-4660-5660-";
 
 # The lint allowlist. A submitted track file may use only these names, fields, and expression kinds, and anything else
 # goes to the instructor. Nothing on the lists touches a file, starts a process, a task, a thread, or a timer,
@@ -1668,13 +1679,169 @@ function grade_archive(zip::String, identity::NamedTuple, root::String, python::
 end
 
 """
-    grade_night(downloads, date; root)
+    archive_release(zip, python)
+
+### Arguments
+
+- `zip`: One ZIP downloaded from Canvas.
+- `python`: The path to Python 3.
+
+### Returns
+
+The release named in the ZIP's RELEASE.txt, `"2026.1"` for a ZIP without RELEASE.txt, or `""` when the ZIP is a link
+or cannot be read.
+
+### Method
+
+Run `extract_submission.py --release`, which reads RELEASE.txt without copying any file of the ZIP.
+
+### Course references
+
+None.
+"""
+function archive_release(zip::String, python::String)::String
+    # A link or an unreadable ZIP goes to this release's grader, which writes the row that explains the problem -
+    if islink(zip)
+        return "";
+    end
+    extractor = joinpath(@__DIR__, "extract_submission.py");
+    command = ignorestatus(`$python -I $extractor --release $zip`);
+    response = Base.strip(read(pipeline(command; stdin = devnull, stderr = devnull), String));
+    found = match(r"^release=(\d{4}\.\d+)$", response);
+    if isnothing(found)
+        return "";
+    end
+    return String(found.captures[1]);
+end
+
+"""
+    release_checkout(release, folder, root)
+
+### Arguments
+
+- `release`: An earlier release, such as `"2026.1"`.
+- `folder`: A temporary folder for the copy.
+- `root`: The instructor's checkout, a git repository that holds the release's tag.
+
+### Returns
+
+The path to a copy of the files of the tag `practicum-cheme-4660-5660-<release>`, inside `folder`.
+
+### Errors
+
+An `ArgumentError` when the checkout has no tag for the release.
+
+### Method
+
+Read the tag into a temporary git index, and write its files with `git checkout-index`. Unlike `git archive`, this
+keeps the `instructor` folder, which holds the release's grader. The checkout's own index and files do not change.
+
+### Course references
+
+None.
+"""
+function release_checkout(release::String, folder::String, root::String)::String
+    # Stop when the checkout has no tag for the release -
+    tag = GRADING_TAG_PREFIX * release;
+    commit = tag * "^{commit}";
+    found = run(pipeline(ignorestatus(`git -C $root rev-parse --verify --quiet $commit`); stdout = devnull,
+        stderr = devnull));
+    if found.exitcode != 0
+        throw(ArgumentError("No grader for release $(release): the checkout has no tag $(tag)."));
+    end
+
+    # Write the tag's files through an index of their own -
+    tree = joinpath(folder, release);
+    environment = copy(ENV);
+    environment["GIT_INDEX_FILE"] = joinpath(folder, "$(release).index");
+    run(pipeline(setenv(`git -C $root read-tree $tag`, environment); stdout = devnull));
+    run(pipeline(setenv(`git -C $root checkout-index --all --prefix=$(tree)/`, environment); stdout = devnull));
+    return tree;
+end
+
+"""
+    grade_release(filenames, downloads, release, tree, date)
+
+### Arguments
+
+- `filenames`: The Canvas filenames of the ZIPs that one earlier release built, sorted.
+- `downloads`: The folder of the Canvas downloads.
+- `release`: The earlier release, such as `"2026.1"`.
+- `tree`: A copy of the files of that release. An empty string means that no copy could be made.
+- `date`: Date of this grading batch.
+
+### Returns
+
+A `DataFrame` with one row for each ZIP, in the order of `filenames`, from that release's own grader. When that
+grader cannot finish, each ZIP gets a row that says so.
+
+### Method
+
+Copy the ZIPs into a folder of the tree, run the tree's `instructor/grading/grade_night.jl` on that folder, and read
+the `checks.csv` it writes.
+
+### Course references
+
+None.
+"""
+function grade_release(filenames::Vector{String}, downloads::String, release::String, tree::String,
+    date::Date)::DataFrame
+    rows = DataFrame(filename = String[], student = String[], canvas_name = String[], track = String[],
+        checks_passed = Int[], checks_total = Int[], check_score = String[], failing_checks = String[],
+        release = String[]);
+
+    # Run the release's own grader on a folder that holds only that release's ZIPs -
+    path = "";
+    if !isempty(tree)
+        folder = joinpath(tree, "canvas-downloads");
+        mkpath(folder);
+        for k ∈ 1:length(filenames)
+            cp(joinpath(downloads, filenames[k]), joinpath(folder, filenames[k]));
+        end
+        script = joinpath(tree, "instructor", "grading", "grade_night.jl");
+        command = `$(Base.julia_cmd()) --project=$(tree) --startup-file=no $script $folder $(string(date))`;
+        process = run(pipeline(ignorestatus(command); stdin = devnull, stdout = devnull, stderr = devnull));
+        written = joinpath(tree, "instructor", "grading", "output", string(date), "checks.csv");
+        if process.exitcode == 0 && isfile(written)
+            path = written;
+        end
+    end
+
+    # The grader writes one row for each ZIP, sorted by filename. An empty cell reads as missing -
+    if !isempty(path)
+        checks = CSV.read(path, DataFrame; types = Dict(:student => String, :canvas_name => String,
+            :track => String, :checks_passed => Int, :checks_total => Int, :check_score => String,
+            :failing_checks => String));
+        if nrow(checks) == length(filenames)
+            for k ∈ 1:nrow(checks)
+                row = checks[k, :];
+                push!(rows, (filenames[k], coalesce(row.student, ""), coalesce(row.canvas_name, ""),
+                    coalesce(row.track, ""), row.checks_passed, row.checks_total, coalesce(row.check_score, ""),
+                    coalesce(row.failing_checks, ""), release));
+            end
+            return rows;
+        end
+    end
+
+    # Without the release's grader, each ZIP gets a row that sends it to the instructor -
+    for k ∈ 1:length(filenames)
+        identity = canvas_identity(filenames[k]);
+        push!(rows, (filenames[k], identity.student, identity.canvas_name, "unavailable", 0, 0, "0",
+            "Could not grade with the grader of release $(release). Grade this ZIP by hand.", release));
+    end
+    return rows;
+end
+
+"""
+    grade_night(downloads, date; root, releases)
 
 ### Arguments
 
 - `downloads`: Folder of ZIP files downloaded from Canvas.
 - `date`: Date of this grading batch.
 - `root`: Instructor checkout with the supplied practicum files.
+- `releases`: Copies of the files of earlier releases, by release. A release that is not listed is copied from its
+  tag in `root`.
 
 ### Returns
 
@@ -1682,13 +1849,15 @@ The path to `instructor/grading/output/YYYY-MM-DD/checks.csv`.
 
 ### Method
 
-Run each ZIP through the trusted checker. Write one row per download, sorted by filename.
+Run each ZIP of this release through the trusted checker, and the ZIPs of each earlier release through that release's
+own grader. Write one row per download, sorted by filename, with the release that built the ZIP.
 
 ### Course references
 
 None.
 """
-function grade_night(downloads::String, date::Date; root::String = GRADING_ROOT)::String
+function grade_night(downloads::String, date::Date; root::String = GRADING_ROOT,
+    releases::Dict{String,String} = Dict{String,String}())::String
     # The ZIP parser uses Python's standard library. The checker runs in Julia -
     python = Sys.which("python3");
     if isnothing(python)
@@ -1697,13 +1866,15 @@ function grade_night(downloads::String, date::Date; root::String = GRADING_ROOT)
     if !isdir(downloads)
         throw(ArgumentError("Choose the folder that contains the Canvas ZIP downloads."));
     end
-    grades = DataFrame(student = String[], canvas_name = String[], track = String[], checks_passed = Int[],
-        checks_total = Int[], check_score = String[], failing_checks = String[]);
+    grades = DataFrame(filename = String[], student = String[], canvas_name = String[], track = String[],
+        checks_passed = Int[], checks_total = Int[], check_score = String[], failing_checks = String[],
+        release = String[]);
 
     # The lint reads the track names from the trusted starters -
     lint_names = lint_name_lists(root);
 
-    # Grade all ZIP files even when one submission cannot be read -
+    # Grade all ZIP files even when one submission cannot be read. The ZIPs of an earlier release wait for its grader -
+    earlier = Dict{String,Vector{String}}();
     for filename ∈ sort(readdir(downloads))
         zip = joinpath(downloads, filename);
         if !endswith(lowercase(filename), ".zip") || !(isfile(zip) || islink(zip))
@@ -1711,11 +1882,46 @@ function grade_night(downloads::String, date::Date; root::String = GRADING_ROOT)
         end
         identity = canvas_identity(filename);
         if isnothing(identity)
-            push!(grades, ("", "", "unavailable", 0, 0, "0", "Use the original Canvas download filename."));
+            push!(grades, (filename, "", "", "unavailable", 0, 0, "0", "Use the original Canvas download filename.",
+                ""));
+            continue;
+        end
+        release = archive_release(zip, python);
+        if isempty(release) || release == GRADING_RELEASE
+            row = grade_archive(zip, identity, root, python, lint_names);
+            push!(grades, merge((filename = filename,), row, (release = release,)));
         else
-            push!(grades, grade_archive(zip, identity, root, python, lint_names));
+            if !haskey(earlier, release)
+                earlier[release] = String[];
+            end
+            push!(earlier[release], filename);
         end
     end
+
+    # Grade the ZIPs of each earlier release with the grader of that release's tag -
+    folder = mktempdir();
+    try
+        for release ∈ sort(collect(keys(earlier)))
+            tree = get(releases, release, "");
+            if isempty(tree)
+                try
+                    tree = release_checkout(release, folder, root);
+                catch err
+                    if !(err isa ArgumentError || err isa ProcessFailedException)
+                        rethrow();
+                    end
+                    tree = "";
+                end
+            end
+            append!(grades, grade_release(earlier[release], downloads, release, tree, date));
+        end
+    finally
+        rm(folder; recursive = true, force = true);
+    end
+
+    # One row per download, sorted by filename -
+    sort!(grades, :filename);
+    select!(grades, Not(:filename));
 
     # Replace the previous table once the new batch has been written -
     output = joinpath(root, "instructor", "grading", "output", string(date));

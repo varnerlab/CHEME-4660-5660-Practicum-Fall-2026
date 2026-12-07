@@ -148,10 +148,13 @@ function grading_test_fill(path::String)::Nothing
     return nothing;
 end
 
-"""Write a submission fixture from one track file and package it as a Canvas download."""
+"""
+Write a submission fixture from one track file and package it as a Canvas download. The ZIP names `release` in
+RELEASE.txt, as submit.jl does. An empty `release` leaves RELEASE.txt out, as the submit.jl of release 2026.1 did.
+"""
 function grading_test_zip(root::String, downloads::String, filename::String; source::String = "",
     track::String = "standard", paper::Bool = false, credentials::Bool = false, appended::String = "",
-    fill::Bool = false)::Nothing
+    fill::Bool = false, release::String = GRADING_RELEASE)::Nothing
 
     # Stage only the files a student is asked to submit -
     fixture = mktempdir();
@@ -189,6 +192,10 @@ function grading_test_zip(root::String, downloads::String, filename::String; sou
 
         # Place only a dummy filename and harmless content in the rejected archive -
         paths = ["TRACK.txt", "config", "src", "responses", "results", "logs"];
+        if !isempty(release)
+            write(joinpath(fixture, "RELEASE.txt"), "$(release)\n");
+            push!(paths, "RELEASE.txt");
+        end
         if credentials
             write(joinpath(fixture, "apidata.toml"), "# dummy credential filename\n");
             push!(paths, "apidata.toml");
@@ -200,6 +207,28 @@ function grading_test_zip(root::String, downloads::String, filename::String; sou
     finally
         rm(fixture; recursive = true, force = true);
     end
+    return nothing;
+end
+
+"""
+Write a stand-in for the grader of an earlier release in `tree`: it gives each ZIP of its folder full marks on the
+Standard track, so the test can tell its rows from the rows of this release's grader.
+"""
+function grading_test_release_tree(tree::String)::Nothing
+    grading = joinpath(tree, "instructor", "grading");
+    mkpath(grading);
+    script = """
+        downloads = ARGS[1];
+        output = joinpath(@__DIR__, "output", ARGS[2]);
+        mkpath(output);
+        text = "student,canvas_name,track,checks_passed,checks_total,check_score,failing_checks\\n";
+        for filename ∈ sort(readdir(downloads))
+            parts = split(filename, "_");
+            text *= "\$(parts[2]),\$(parts[1]),standard,13,13,4-eligible,\\n";
+        end
+        write(joinpath(output, "checks.csv"), text);
+        """;
+    write(joinpath(grading, "grade_night.jl"), script);
     return nothing;
 end
 
@@ -236,11 +265,36 @@ end
         grading_test_zip(project, downloads, "docstringexpertcase_108_9908_practicum-submission.zip"; track = "expert",
             source = joinpath(reference, "Expert.jl"), appended = grading_test_doc_forgery("expert"));
 
-        path = grade_night(downloads, Date(2026, 12, 7); root = root);
+        # A starter ZIP of release 2026.1, which has no RELEASE.txt, and a ZIP of a release that has no tag -
+        grading_test_zip(project, downloads, "oldreleasecase_109_9909_practicum-submission.zip"; release = "");
+        grading_test_zip(project, downloads, "notagcase_110_9910_practicum-submission.zip"; release = "2025.9");
+        tree = joinpath(workspace, "release-2026.1");
+        grading_test_release_tree(tree);
+
+        path = grade_night(downloads, Date(2026, 12, 7); root = root, releases = Dict("2026.1" => tree));
         @test path == joinpath(root, "instructor", "grading", "output", "2026-12-07", "checks.csv");
-        checks = CSV.read(path, DataFrame; types = Dict(:student => String, :check_score => String));
-        @test names(checks) == ["student", "canvas_name", "track", "checks_passed", "checks_total", "check_score", "failing_checks"];
-        @test nrow(checks) == 8;
+        checks = CSV.read(path, DataFrame; types = Dict(:student => String, :check_score => String,
+            :release => String));
+        @test names(checks) == ["student", "canvas_name", "track", "checks_passed", "checks_total", "check_score",
+            "failing_checks", "release"];
+        @test nrow(checks) == 10;
+
+        # The rows stay sorted by filename, whichever grader wrote them -
+        @test checks.canvas_name == ["credentialcase", "docstringcase", "docstringexpertcase", "filledcase",
+            "forgerycase", "helpercase", "notagcase", "oldreleasecase", "solutioncase", "startercase"];
+
+        # A ZIP without RELEASE.txt goes to the grader of release 2026.1. Here the stand-in gives a starter full marks,
+        # which this release's grader never does -
+        old = only(eachrow(checks[checks.student .== "109", :]));
+        @test old.release == "2026.1" && old.check_score == "4-eligible" && old.checks_passed == 13;
+        @test ismissing(old.failing_checks);
+
+        # A release without a tag sends the ZIP to the instructor -
+        notag = only(eachrow(checks[checks.student .== "110", :]));
+        @test notag.release == "2025.9" && notag.check_score == "0" && notag.track == "unavailable";
+        @test occursin("Grade this ZIP by hand", notag.failing_checks);
+        current = checks[(checks.student .!= "109") .& (checks.student .!= "110"), :];
+        @test all(current.release .== GRADING_RELEASE);
         starter = only(eachrow(checks[checks.student .== "101", :]));
         solution = only(eachrow(checks[checks.student .== "102", :]));
         credentials = only(eachrow(checks[checks.student .== "103", :]));
